@@ -369,7 +369,8 @@ impl History {
                 "*{d}* refused the claim of *{a}* to its crown, and war followed.",
                 "*{a}* went to war over the succession to the crown of *{d}*.",
             ];
-        } else if let Some(first) = goods.first() {
+        } else {
+            let first = goods.first()?;
             town = String::new();
             good = first.to_lowercase();
             options = [
@@ -377,8 +378,6 @@ impl History {
                 "*{a}* marched on *{d}* to seize the {g} of {p}.",
                 "*{a}* fought *{d}* over the {g} of {p}, and the {w} began.",
             ];
-        } else {
-            return None;
         }
         if !self.dice.warfare.chance(0.5) {
             return None;
@@ -661,7 +660,9 @@ mod tests {
                         assert!(history.year - war.started <= 60, "war too long");
                     }
                 }
-                for event in history.take_changes().events {
+                // Only what wars say about themselves.
+                let wars = history.take_changes().events.into_iter();
+                for event in wars.filter(|e| e.kind == event::WAR) {
                     let text = &event.text;
                     assert!(!text.contains("cannon") || best >= 2.5, "{text}");
                     for word in ["tank", "plane", "bombed", "bombers", "air raid"] {

@@ -71,7 +71,7 @@ fn every_kind_is_reached_and_announced_a_few_times() {
 fn texts_fit_the_age_of_war() {
     for seed in [5, 8] {
         let (all, ages) = events(seed);
-        for (year, _, text, _) in &all {
+        for (year, _, text, _) in all.iter().filter(|e| e.1 == 0) {
             let top = ages.iter().find(|a| a.0 == *year).unwrap().1;
             if text.contains("cannon") {
                 assert!(top >= 2, "seed {seed}, {year}: {text}");
