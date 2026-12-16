@@ -7,14 +7,14 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    contract::{event, government, land_state, person_kind, stage, status},
+    contract::{START_YEAR, event, government, land_state, person_kind, stage, status},
     diplomacy::pair,
     effects::Effect,
     hash::StateHasher,
     history::History,
 };
 
-/// No more events than this in one world.
+/// No more events than this in one world, spread over the whole history.
 const EVENT_CAP: u32 = 170;
 /// Below this age a ruler counts as a child.
 const CHILD: i32 = 16;
@@ -278,7 +278,8 @@ impl History {
 
     /// Says something, if the world has not talked enough about rulers yet.
     fn speak(&mut self, civs: &[u16], region: u16, major: bool, odds: f64, text: String) {
-        if self.dynasty.spoken >= EVENT_CAP || !self.dice.dynasty.chance(odds) {
+        let allowed = 20 + EVENT_CAP * (self.year - START_YEAR).max(0) as u32 / 5_500;
+        if self.dynasty.spoken >= EVENT_CAP.min(allowed) || !self.dice.dynasty.chance(odds) {
             return;
         }
         self.dynasty.spoken += 1;
@@ -360,14 +361,13 @@ impl History {
     /// The first ruler of a realm, or the heir of a fallen one.
     fn found_court(&mut self, id: u16, scan: &Scan) -> Court {
         let mut court = self.new_court(id, scan);
-        if court.dynastic {
-            if let Some(person) = self.take_from_fallen(id) {
-                let (house, since) = person.1;
-                court.house = house;
-                court.since = since;
-                self.install(id, &mut court, person.0, scan, false);
-                return court;
-            }
+        if court.dynastic
+            && let Some((person, (house, since))) = self.take_from_fallen(id)
+        {
+            court.house = house;
+            court.since = since;
+            self.install(id, &mut court, person, scan, false);
+            return court;
         }
         self.crown_stranger(id, &mut court, scan, false);
         court
@@ -450,7 +450,9 @@ impl History {
         if announce && court.dynastic && self.traits_of(person).skill >= 0.85 {
             let (name, civ) = (self.full_name(person), self.civ(id).name.clone());
             let text = match self.dice.dynasty.below(3) {
-                0 => format!("*{name}* was crowned in *{civ}*, and much was hoped of the new ruler."),
+                0 => {
+                    format!("*{name}* was crowned in *{civ}*, and much was hoped of the new ruler.")
+                }
                 1 => format!("*{name}* took the crown of *{civ}* to wide praise."),
                 _ => format!("*{civ}* crowned *{name}*, a ruler of great promise."),
             };
@@ -493,9 +495,9 @@ impl History {
             Some(Cause::War)
         } else if scan.plague[i] * 6 > scan.regions[i] && dice.chance(0.01) {
             Some(Cause::Plague)
-        } else if dice.chance(
-            0.0012 + 0.005 * (0.5 - stability).max(0.0) + 0.0008 * (1.0 - traits.mercy),
-        ) {
+        } else if dice
+            .chance(0.0012 + 0.005 * (0.5 - stability).max(0.0) + 0.0008 * (1.0 - traits.mercy))
+        {
             Some(Cause::Murder)
         } else if court.term_end != 0 && self.year >= court.term_end {
             Some(Cause::Term)
@@ -552,7 +554,7 @@ impl History {
                 _ => format!("*{name}* has ruled *{civ}* for fifty years."),
             };
             let region = self.civ(id).home;
-            self.speak(&[id], region, false, 0.7, text);
+            self.speak(&[id], region, false, 0.12, text);
         }
         if (self.year + i32::from(id)) % 5 != 0 {
             return;
@@ -562,11 +564,11 @@ impl History {
             court.byname.clear();
             self.person_mut(court.ruler).note.clear();
         }
-        if court.byname.is_empty() {
-            if let Some(name) = self.find_byname(id, court, scan) {
-                court.byname = name.clone();
-                self.person_mut(court.ruler).note = name;
-            }
+        if court.byname.is_empty()
+            && let Some(name) = self.find_byname(id, court, scan)
+        {
+            court.byname = name.clone();
+            self.person_mut(court.ruler).note = name;
         }
     }
 
@@ -684,7 +686,7 @@ impl History {
         };
         let big = scan.regions[id as usize] >= 6;
         let region = self.civ(id).home;
-        self.speak(&[id], region, false, if big { 0.5 } else { 0.05 }, text);
+        self.speak(&[id], region, false, if big { 0.2 } else { 0.02 }, text);
     }
 
     /// Child first, then sibling, then any kin, then a distant cousin.
@@ -709,7 +711,12 @@ impl History {
         }
         let earliest = self.person(parent).born_year + 16;
         let born = (self.person(dead).born_year + self.dice.dynasty.between(-6, 10)).max(earliest);
-        let cousin = self.add_person(person_kind::RULER, id, &court.house, (self.year - born).max(0));
+        let cousin = self.add_person(
+            person_kind::RULER,
+            id,
+            &court.house,
+            (self.year - born).max(0),
+        );
         self.person_mut(cousin).parent = parent;
         let traits = self.fresh_traits(Some(dead));
         self.dynasty.traits.insert(cousin, traits);
@@ -740,7 +747,11 @@ impl History {
             1 => format!("A war of succession broke out in *{civ}* when *{dead_name}* died."),
             _ => format!("Rival heirs of *{dead_name}* tore *{civ}* apart."),
         };
-        let odds = if scan.regions[id as usize] >= 8 { 0.35 } else { 0.0 };
+        let odds = if scan.regions[id as usize] >= 8 {
+            0.2
+        } else {
+            0.0
+        };
         let region = self.civ(id).home;
         self.speak(&[id], region, true, odds, text);
     }
@@ -752,17 +763,20 @@ impl History {
         let (civ, house) = (self.civ(id).name.clone(), court.house.clone());
         let region = self.civ(id).home;
         let text = match self.dice.dynasty.below(3) {
-            0 => format!("The House of {house} died out after {years} years on the throne of *{civ}*."),
+            0 => format!(
+                "The House of {house} died out after {years} years on the throne of *{civ}*."
+            ),
             1 => format!("The line of {house} ended in *{civ}* after {years} years."),
             _ => format!("*{civ}* lost the last of the House of {house} after {years} years."),
         };
-        let odds = if years >= 90 { 0.8 } else { 0.05 };
+        let odds = if years >= 90 { 0.25 } else { 0.02 };
         self.speak(&[id], region, years >= 200, odds, text);
 
         court.ties.retain(|&(_, since)| year - since <= 80);
-        let claimant = court.ties.iter().map(|t| t.0).find(|&b| {
-            self.is_alive(b) && self.dynasty.courts.get(&b).is_some_and(|k| k.dynastic)
-        });
+        let claimant =
+            court.ties.iter().map(|t| t.0).find(|&b| {
+                self.is_alive(b) && self.dynasty.courts.get(&b).is_some_and(|k| k.dynastic)
+            });
         if let Some(b) = claimant {
             let near = self.pacts.get(&pair(id, b)).is_some_and(|p| p.border > 0);
             let smaller = scan.regions[id as usize].min(scan.regions[b as usize]);
@@ -777,7 +791,7 @@ impl History {
                     1 => format!("*{other}* pressed an old marriage claim on *{civ}*."),
                     _ => format!("*{other}* denied that the new ruler of *{civ}* was rightful."),
                 };
-                self.speak(&[id, b], region, true, 0.6, text);
+                self.speak(&[id, b], region, true, 0.3, text);
             }
         }
         court.kin.clear();
@@ -795,10 +809,7 @@ impl History {
             (b, id)
         };
         let house = court.house.clone();
-        let (s, l) = (
-            self.civ(small).name.clone(),
-            self.civ(large).name.clone(),
-        );
+        let (s, l) = (self.civ(small).name.clone(), self.civ(large).name.clone());
         let text = match self.dice.dynasty.below(3) {
             0 => format!("The House of {house} died out, and *{s}* was joined to *{l}*."),
             1 => format!("*{s}* passed to *{l}* by an old marriage claim."),
@@ -822,7 +833,11 @@ impl History {
             return false;
         }
         // The claimant's house now rules here.
-        let theirs = self.dynasty.courts.remove(&b).expect("claimant has a court");
+        let theirs = self
+            .dynasty
+            .courts
+            .remove(&b)
+            .expect("claimant has a court");
         *court = theirs;
         court.ties.clear();
         let region = self.court_region(id);
@@ -874,10 +889,9 @@ impl History {
             if !self.dice.dynasty.chance(0.12) {
                 continue;
             }
-            let (Some(first), Some(second)) = (
-                self.dynasty.courts.get(&a),
-                self.dynasty.courts.get(&b),
-            ) else {
+            let (Some(first), Some(second)) =
+                (self.dynasty.courts.get(&a), self.dynasty.courts.get(&b))
+            else {
                 continue;
             };
             let (x, y) = (first.ruler, second.ruler);
@@ -908,7 +922,7 @@ impl History {
                 _ => format!("The rulers of *{na}* and *{nb}* were wed."),
             };
             let region = self.pacts[&(a, b)].focus;
-            self.speak(&[a, b], region, false, 0.15, text);
+            self.speak(&[a, b], region, false, 0.12, text);
         }
     }
 }
