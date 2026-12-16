@@ -212,7 +212,7 @@ impl History {
         }
         let (name, lost) = (self.civ(id).name.clone(), self.civ(tribe).name.clone());
         let place = self.region_name(region).to_owned();
-        let text = match self.dice.realms.below(14) {
+        let text = match self.dice.realms.below(8) {
             0 => format!("The *{lost}* bent the knee to *{name}*."),
             1 => format!("*{name}* took in the *{lost}* and their land."),
             2 => format!("The *{lost}* joined *{name}* in return for protection."),
@@ -220,12 +220,9 @@ impl History {
             4 => format!("Hunger drove the *{lost}* of {place} into the arms of *{name}*."),
             5 => format!("*{name}* won over the *{lost}* with gifts of grain and cloth."),
             6 => format!("A marriage brought the *{lost}* of {place} under *{name}*."),
-            // Most small tribes join without anyone writing it down.
-            _ => String::new(),
+            _ => format!("*{name}* claimed {place}, and the *{lost}* became its subjects."),
         };
-        if !text.is_empty() {
-            self.log(event::DIPLOMACY, &[id, tribe], region, false, text);
-        }
+        self.log(event::DIPLOMACY, &[id, tribe], region, false, text);
         let town = &mut self.settlements[settlement as usize];
         if town.size == size::CAMP {
             town.size = size::VILLAGE;

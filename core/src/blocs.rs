@@ -321,6 +321,15 @@ impl History {
 
     /// Takes the dead out of every bloc and ends the ones that are left too small.
     pub fn prune_blocs(&mut self) {
+        for index in 0..self.blocs.puppets.len() {
+            let (civ, lord) = (
+                self.blocs.puppets[index].civ,
+                self.blocs.puppets[index].lord,
+            );
+            if !self.is_alive(lord) && self.civ(civ).overlord == lord {
+                self.civ_mut(civ).overlord = 0;
+            }
+        }
         for index in 1..self.blocs.blocs.len() {
             if self.blocs.blocs[index].ended_year.is_some() {
                 continue;

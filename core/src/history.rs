@@ -351,6 +351,7 @@ impl History {
         self.follow_dynasties();
         self.mend_space_sites();
         self.prune_blocs();
+        self.free_orphans();
         // Looking back.
         self.remember();
         self.grow_old();

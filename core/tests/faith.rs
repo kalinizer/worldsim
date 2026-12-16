@@ -68,7 +68,11 @@ fn run(seed: u32) -> Report {
             report.sects_by_2000 = faiths.values().filter(|f| f["kind"] == 2).count();
         }
         for event in changes["events"].as_array().unwrap() {
-            if event["type"] == 5 && event["text"].as_str().unwrap().contains("holy") {
+            if event["type"] == 5
+                && [" holy war ", " holy cause "]
+                    .iter()
+                    .any(|word| event["text"].as_str().unwrap().contains(word))
+            {
                 report.holy_wars += 1;
             }
         }

@@ -771,7 +771,7 @@ impl History {
     }
 
     /// Subjects whose mother fell, failed or changed hands are free.
-    fn free_orphans(&mut self) {
+    pub fn free_orphans(&mut self) {
         let mut index = 0;
         while index < self.voyages.subjects.len() {
             let (child, mother) = {
