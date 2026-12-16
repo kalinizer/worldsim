@@ -350,6 +350,7 @@ impl History {
         self.govern();
         self.follow_dynasties();
         self.mend_space_sites();
+        self.prune_blocs();
         // Looking back.
         self.remember();
         self.grow_old();

@@ -9,6 +9,7 @@ use crate::{
     hash::StateHasher,
     history::History,
     records::hash_records,
+    rng::Rng,
 };
 
 /// Knowledge from which a realm may build nuclear weapons.
@@ -185,6 +186,17 @@ fn plain(name: &str) -> String {
     }
 }
 
+fn alliance_name(rng: &mut Rng, side: &str, homes: &[String]) -> String {
+    match rng.below(7) {
+        0 | 1 => format!("The {side} Pact"),
+        2 => format!("The {side} Accord"),
+        3 => format!("The {side} Alliance"),
+        4 => format!("The {side} Front"),
+        5 => format!("The {} Treaty", rng.pick(homes)),
+        _ => format!("The {} Entente", rng.pick(homes)),
+    }
+}
+
 impl History {
     /// Runs once, when the world is made.
     pub fn begin_blocs(&mut self) {
@@ -278,10 +290,10 @@ impl History {
     }
 
     fn nudge(&mut self, a: u16, b: u16, target: f64, rate: f64) {
-        if let Some(pact) = self.pacts.get_mut(&pair(a, b)) {
-            if pact.status != status::WAR {
-                pact.warmth = (pact.warmth + rate * (target - pact.warmth)).clamp(-1.0, 1.0);
-            }
+        if let Some(pact) = self.pacts.get_mut(&pair(a, b))
+            && pact.status != status::WAR
+        {
+            pact.warmth = (pact.warmth + rate * (target - pact.warmth)).clamp(-1.0, 1.0);
         }
     }
 
@@ -444,10 +456,11 @@ impl History {
             for &b in &powers[i + 1..] {
                 let year = self.year;
                 let calm = self.dice.blocs.chance(0.97);
-                if let Some(pact) = self.pacts.get_mut(&pair(a, b)) {
-                    if pact.status != status::WAR && calm {
-                        pact.truce = pact.truce.max(year + 3);
-                    }
+                if let Some(pact) = self.pacts.get_mut(&pair(a, b))
+                    && pact.status != status::WAR
+                    && calm
+                {
+                    pact.truce = pact.truce.max(year + 3);
                 }
             }
         }
@@ -543,11 +556,19 @@ impl History {
 
     fn form_coalition(&mut self, giant: u16, members: Vec<u16>) {
         let name_of = self.civ(giant).name.clone();
-        let pattern = self.dice.blocs.below(3);
-        let name = self.namer.special(|_| match pattern {
-            0 => format!("The Coalition against {name_of}"),
-            1 => format!("The League against {name_of}"),
-            _ => format!("The Wary Pact of {name_of}'s Neighbors"),
+        let homes = self.homes_of(&members);
+        let name = self.namer.special(|rng| {
+            let home = rng.pick(&homes).clone();
+            match rng.below(8) {
+                0 => format!("The Coalition against {name_of}"),
+                1 => format!("The League against {name_of}"),
+                2 => format!("The Wary Pact of {name_of}'s Neighbors"),
+                3 => format!("The {home} Coalition"),
+                4 => format!("The Oath of {home}"),
+                5 => format!("The Brotherhood of {home}"),
+                6 => format!("The Sworn League of {home}"),
+                _ => format!("The Shield of {home}"),
+            }
         });
         let years = self.dice.blocs.between(20, 80);
         let until = self.year + years;
@@ -621,13 +642,18 @@ impl History {
             members.extend(friends.iter().map(|f| f.1));
             members.sort_unstable();
             let count = NUMBERS[members.len() - 2];
-            let home = self.region_name(self.civ(founder).home).to_owned();
-            let pattern = self.dice.blocs.below(4);
-            let name = self.namer.special(|_| match pattern {
-                0 => format!("The League of {count} Ports"),
-                1 => format!("The {home} Trade League"),
-                2 => format!("The {count} Cities Compact"),
-                _ => format!("The Hansa of {home}"),
+            let homes = self.homes_of(&members);
+            let name = self.namer.special(|rng| {
+                let home = rng.pick(&homes).clone();
+                match rng.below(7) {
+                    0 => format!("The League of {count} Ports"),
+                    1 => format!("The {home} Trade League"),
+                    2 => format!("The {count} Cities Compact"),
+                    3 => format!("The Hansa of {home}"),
+                    4 => format!("The {home} Exchange"),
+                    5 => format!("The Merchants' Bond of {home}"),
+                    _ => format!("The {home} Customs League"),
+                }
             });
             self.found(
                 bloc_kind::TRADE_LEAGUE,
@@ -708,12 +734,8 @@ impl History {
             let mut members = vec![founder];
             members.extend(friends.iter().map(|f| f.1));
             let (north, _) = self.direction_name(founder, members[1]);
-            let pattern = self.dice.blocs.below(3);
-            let name = self.namer.special(|_| match pattern {
-                0 => format!("The {north} Pact"),
-                1 => format!("The {north} Accord"),
-                _ => format!("The {north} Alliance"),
-            });
+            let homes = self.homes_of(&members);
+            let name = self.namer.special(|rng| alliance_name(rng, &north, &homes));
             let text = format!(
                 "*{}* and its friends signed {}.",
                 self.civ(founder).name,
@@ -820,14 +842,10 @@ impl History {
             }
         }
         let (first, second) = self.direction_name(la, lb);
-        let pattern = self.dice.blocs.below(3);
         let mut ids = [0u16; 2];
         for (k, dir) in [first, second].into_iter().enumerate() {
-            let name = self.namer.special(|_| match pattern {
-                0 => format!("The {dir} Pact"),
-                1 => format!("The {dir} Accord"),
-                _ => format!("The {dir} Alliance"),
-            });
+            let homes = self.homes_of(&camps[k]);
+            let name = self.namer.special(|rng| alliance_name(rng, &dir, &homes));
             ids[k] = self.found(
                 bloc_kind::ALLIANCE,
                 name,
@@ -845,7 +863,7 @@ impl History {
             ),
             1 => format!("*{a}* and *{b}* each gathered allies, and the world split in two."),
             _ => format!(
-                "{} rose around *{a}*, and {} around *{b}*.",
+                "*{a}* gathered {} around it, and *{b}* answered with {}.",
                 names[0], names[1]
             ),
         };
@@ -936,12 +954,16 @@ impl History {
                     && fit(self, a, b)
             });
             let Some(b) = partner else { continue };
-            let home = self.region_name(self.civ(a).home).to_owned();
-            let pattern = self.dice.blocs.below(3);
-            let name = self.namer.special(|_| match pattern {
-                0 => format!("The Union of {home}"),
-                1 => format!("The {home} Concord"),
-                _ => format!("The {home} Commonwealth"),
+            let homes = self.homes_of(&[a, b]);
+            let name = self.namer.special(|rng| {
+                let home = rng.pick(&homes).clone();
+                match rng.below(5) {
+                    0 => format!("The Union of {home}"),
+                    1 => format!("The {home} Concord"),
+                    2 => format!("The {home} Commonwealth"),
+                    3 => format!("The {home} Community"),
+                    _ => format!("The Council of {home}"),
+                }
             });
             let (an, bn) = (self.civ(a).name.clone(), self.civ(b).name.clone());
             let text = match self.dice.blocs.below(3) {
@@ -1010,6 +1032,14 @@ impl History {
         }
     }
 
+    /// The names of the members' home lands, to name a bloc after.
+    fn homes_of(&self, members: &[u16]) -> Vec<String> {
+        members
+            .iter()
+            .map(|&id| self.region_name(self.civ(id).home).to_owned())
+            .collect()
+    }
+
     fn fight_in_world_war(&mut self, a: u16, b: u16, name: &str) {
         let same_union = self
             .in_bloc(a, bloc_kind::UNION)
@@ -1023,7 +1053,7 @@ impl History {
         let camps = self.blocs.camps;
         if camps == [0; 2]
             || self.blocs.wars_fought >= MOST_WORLD_WARS
-            || self.year < self.blocs.last_war_end + 25
+            || self.year < self.blocs.last_war_end + 35
         {
             return;
         }
@@ -1051,7 +1081,9 @@ impl History {
         } else {
             0.0
         };
-        if !self.dice.blocs.chance(odds) {
+        // Each world war makes the next one less likely.
+        let sobered = [1.0, 0.25, 0.08][usize::from(self.blocs.wars_fought.min(2))];
+        if !self.dice.blocs.chance(odds * sobered) {
             return;
         }
         let (attacker, defender) =
