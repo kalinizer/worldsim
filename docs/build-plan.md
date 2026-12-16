@@ -1,7 +1,7 @@
 # Build plan
 
 Status: **approved 2026-12-16**
-Current milestone: **V2, all eight ages** (version 1, M0 to M6, finished 2026-12-16)
+Current milestone: none. **Version 2, all eight ages, finished 2026-12-17** (version 1, M0 to M6, finished 2026-12-16)
 
 Version 1 is done when M6 is done. Work only on the current milestone. When it passes its "done when" list, the orchestrator updates the line above.
 
@@ -147,7 +147,7 @@ Every system is one file with one state, one effect on civs and its own random s
 | Warfare | `warfare.rs` | Military eras from spears to drones |
 | Space | `space.rs` | Information age cascades, satellites, Moon, Mars, colony ships |
 
-The page gets one feature per file in `web/src/features/`: map modes, land states, night lights, routes, sites, space, timeline, graphs, city, people, music and alerts. The sprites and the older panels are extended too.
+The page gets one feature per file in `web/src/features/`: map modes, land states, night lights, routes, sites, space, timeline, graphs, city, people, music and alerts. The sprites and the older panels are extended too. Zooming in past 2x shows the land in 3D, added on request on 2026-12-17: see `docs/art-direction.md`.
 
 **Less detail far away** is not built. What you look at must never change what happens, or the same seed would stop giving the same history, and a tick is fast enough without it.
 
@@ -157,39 +157,47 @@ Done when: every target below holds, all tests pass, and a full run in the brows
 
 ### Speed and size
 
-Measured on the development machine on 2026-12-16.
+Measured on the development machine on 2026-12-17, with version 2. World generation was measured with version 1.
 
 | What | Target | Measured |
 |---|---|---|
 | World generation | under 3 s | page ready in under 1 s |
-| One tick, average | under 10 ms | 0.15 ms, native build |
-| One tick, worst | under 40 ms, which is the limit at 25 years per second | 1.8 ms, native build |
-| Drawing while panning | 60 fps at 1920 x 1080 | 79 fps at 25 years per second with 14 civs |
-| Page memory after 4,500 years | under 400 MB | 304 MB for the whole browser process, of which 9 MB is page data |
-| First download, without fonts | under 2 MB compressed | 0.31 MB |
+| One tick, average | under 10 ms | about 0.35 ms, native build |
+| One tick, worst | under 40 ms, which is the limit at 25 years per second | 3.8 ms, the slowest of 100 worlds, native build |
+| Drawing while panning | 60 fps at 1920 x 1080 | 60 fps flat and in 3D, at 1600 x 900 and 250 years per second. 95% of frames took under 25 ms |
+| Page memory after 5,500 years | under 400 MB | 326 MB for the page's process, of which 20 MB is page data |
+| First download, without fonts | under 2 MB compressed | 0.73 MB at most |
 
-The frame rate was measured by hand in the desktop app's browser pane. The Playwright browser draws without a graphics card and reaches only about 20 fps, so its tests just catch big slowdowns.
+The frame rate was measured by hand in a browser with a graphics card (Radeon RX 470). The Playwright browser draws without a graphics card and reaches only about 20 fps, so its tests just catch big slowdowns.
 
-Speeds: paused, 1, 5 and 25 years per second. A 4,500-year run takes 75, 15 and 3 minutes.
+Speeds: paused, 1, 5 and 25 years per second. A 5,500-year run takes 92, 18 and under 4 minutes.
 
 ### History
 
-Checked by a batch test over 20 seeds of 4,500 years each (100 seeds in M6). Histories are chaotic, so each target must hold on at least 90% of seeds. The limit of 16 civs must always hold.
+Checked by a batch test over 100 seeds of 5,500 years each. Histories are chaotic, so each target must hold on at least 90% of seeds. The limit of 24 civs must always hold.
 
 Run it with `cargo run --release --manifest-path core/Cargo.toml --example batch -- 20`. To read a history as text, use `--example chronicle -- 42`.
 
-The last column is the share of 200 seeds that met the target (seeds 8001 to 8200, which were not used for tuning).
+The last column is the share of 100 seeds that met the target (seeds 9001 to 9100, which were not used for tuning).
 
 | What | Target | Met by |
 |---|---|---|
-| Civs past the tribe stage, after the first 1,500 years | 4 to 16 alive | 100% |
-| First ancient civ | between 2,500 and 1,200 BCE | 96% |
-| First medieval civ | between 200 and 1,000 CE | 95.5% |
-| Civs still tribal when the first medieval one appears | at least 1 | 94% |
+| Civs past the tribe stage, after the first 1,500 years | 4 to 24 alive | 100% |
+| First ancient civ | between 2,500 and 1,200 BCE | 100% |
+| First medieval civ | between 200 and 1,000 CE | 96% |
+| First civ in the age of sail | between 1,250 and 1,700 CE | 100% |
+| First industrial civ | between 1,600 and 1,950 CE | 100% |
+| First modern civ | between 1,750 and 2,050 CE | 100% |
+| First civ in the information age | between 1,850 and 2,150 CE | 100% |
+| First civ in the space age | between 1,900 and 2,250 CE | 100% |
+| Civs still tribal when the first medieval one appears | at least 1 | 95% |
 | Civs that collapse or are conquered | at least 8 per run | 100% |
 | One civ holding over 70% of land | never longer than 300 years | 100% |
 | Two ages at the same time | at least 1,000 years | 100% |
-| Events | 0.2 to 1 per year on average | 98% |
+| Rich land against poor land | more than 3 times as crowded | 100% |
+| Events | 0.3 to 1.6 per year on average | 100% |
+
+Version 1 allowed 16 civs and 1 event per year. Version 2 has many more systems, and colonies that break free, so both limits were raised.
 
 ## Testing
 

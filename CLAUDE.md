@@ -1,8 +1,8 @@
 # World history sim
 
-A zero-player world history simulator. You press start and watch a generated world go from wandering tribes to kingdoms and empires, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
+A zero-player world history simulator. You press start and watch a generated world go from wandering tribes to the space age, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
 
-Version 1 (tribal, ancient and medieval ages) is finished. Version 2 covers everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut.
+Versions 1 and 2 are finished. Together they cover everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut.
 
 ## Read first
 
