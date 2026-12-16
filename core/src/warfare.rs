@@ -606,3 +606,71 @@ fn lines(line: Line, era: u8) -> &'static [&'static str] {
         ],
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        names::Namer,
+        rng::{Rng, Stream},
+        worldgen::World,
+    };
+
+    fn history(seed: u32) -> History {
+        let mut namer = Namer::new(Rng::new(seed, Stream::Names));
+        let _ = namer.world();
+        let world = World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer);
+        History::new(seed, world, namer)
+    }
+
+    /// Highest kind a realm knows enough for.
+    fn eligible(history: &History, id: u16) -> u8 {
+        let knowledge = history.civ(id).knowledge;
+        KINDS
+            .iter()
+            .take_while(|k| knowledge >= k.knowledge - 0.3)
+            .count() as u8
+    }
+
+    #[test]
+    fn levels_hold_and_wars_stay_short() {
+        for seed in [3, 11] {
+            let mut history = history(seed);
+            let mut seen: BTreeMap<u16, u8> = BTreeMap::new();
+            let (mut best, mut checked) = (0.0_f64, 0);
+            for _ in 0..5_500 {
+                history.tick();
+                for id in history.realms() {
+                    best = best.max(history.civ(id).knowledge);
+                    let level = history.arms_level(id);
+                    match seen.insert(id, level) {
+                        Some(before) => assert!(level >= before, "level fell, civ {id}"),
+                        None => {
+                            // Realms that raised their neighbors' levels in the same year may be a step ahead.
+                            let top = history.contact_levels(id).into_iter().max().unwrap_or(0);
+                            let wanted = top.min(eligible(&history, id));
+                            assert!(
+                                level + 2 >= wanted,
+                                "civ {id} born at {level}, wanted {wanted}"
+                            );
+                        }
+                    }
+                }
+                for pact in history.pacts.values() {
+                    if let Some(war) = &pact.war {
+                        assert!(history.year - war.started <= 60, "war too long");
+                    }
+                }
+                for event in history.take_changes().events {
+                    let text = &event.text;
+                    assert!(!text.contains("cannon") || best >= 2.5, "{text}");
+                    for word in ["tank", "plane", "bombed", "bombers", "air raid"] {
+                        assert!(!text.contains(word) || best >= 4.8, "{text}");
+                    }
+                    checked += 1;
+                }
+            }
+            assert!(checked > 100);
+        }
+    }
+}
