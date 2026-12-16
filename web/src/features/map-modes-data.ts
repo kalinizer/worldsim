@@ -84,8 +84,8 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
       if (id && own) {
         const parent = own.parent ? (mode === "religion" ? s.faiths.get(own.parent) : s.folks.get(own.parent)) : undefined;
         group = id;
-        base = color(parent ? parent.color : own.color);
-        hatch = parent ? color(own.color) : 0;
+        base = color(own.color);
+        hatch = parent ? color(parent.color) : 0;
         alpha = FOLK_ALPHA;
       }
     } else if (mode === "wealth") {

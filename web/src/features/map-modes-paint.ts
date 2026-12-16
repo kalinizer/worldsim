@@ -4,7 +4,7 @@ export interface RegionPaint {
   group: Uint16Array;
   /** Packed 0xRRGGBB, 0 for none. */
   color: Uint32Array;
-  /** A second color drawn as diagonal stripes, 0 for none. Also used for the border. */
+  /** A second color drawn as thin diagonal stripes, 0 for none: the parent's. */
   hatch: Uint32Array;
   alpha: Uint8Array;
   /** 1 draws a small diamond. */
@@ -130,8 +130,8 @@ export class RegionPainter {
       const [x, y] = [i % this.#width, Math.floor(i / this.#width)];
       let [color, a] = [0, 0];
       if (this.#land[i]) {
-        if (base) [color, a] = [hat && (x + y) % 3 === 0 ? hat : base, alpha];
-        if (p.borders && g && this.#differs(i, x, (n) => p.group[this.#region[n]!] !== g)) [color, a] = [hat || base, 255];
+        if (base) [color, a] = [hat && (x + y) % 6 === 0 ? hat : base, alpha];
+        if (p.borders && g && this.#differs(i, x, (n) => p.group[this.#region[n]!] !== g)) [color, a] = [base, 255];
         else if (owner && this.#differs(i, x, (n) => p.owner[this.#region[n]!] !== owner)) [color, a] = [INK, CIV_LINE];
         if (p.mark[region]) {
           const d = Math.abs(x - ax) + Math.abs(y - ay);

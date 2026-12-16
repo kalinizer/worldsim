@@ -12,6 +12,13 @@
   .mm-more { display: block; }
 }
 
+/* A panel on the right leaves less room, so the extra modes fold up sooner. */
+@media (max-width: 1559px) {
+  .civ-open .modes .mm-extra { display: none; }
+  .civ-open .mm-more { display: block; }
+  .civ-open:has(#timeline:not([hidden])) .mm-legend { display: none; }
+}
+
 .mm-legend { position: fixed; z-index: 5; width: 232px; padding: 10px 12px; }
 .mm-legend[hidden] { display: none; }
 .mm-legend h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
