@@ -79,8 +79,8 @@ test("legend lists the biggest faiths with shares that add up, and sects hatch",
   expect(legend.rows.reduce((a, r) => a + (r.share ?? 0), 0)).toBe(100);
   const p = makePaint(3);
   fillPaint("religion", s, p);
-  expect(p.hatch[2]).not.toBe(0);
-  expect(p.color[2]).toBe(p.color[1]);
+  expect(p.hatch[2]).toBe(p.color[1]);
+  expect(p.color[2]).not.toBe(p.color[1]);
   expect(p.mark[3]).toBe(1);
 });
 

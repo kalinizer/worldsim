@@ -100,8 +100,8 @@ impl History {
     fn world_pace(&self, best: f64) -> f64 {
         const SCHEDULE: [(f64, f64); 8] = [
             (-2300.0, 0.5),
-            (-1600.0, 1.0),
-            (500.0, 2.0),
+            (-1650.0, 1.0),
+            (540.0, 2.0),
             (1480.0, 3.0),
             (1800.0, 4.0),
             (1940.0, 5.0),
@@ -120,7 +120,9 @@ impl History {
             });
         let gap = expected - best;
         if gap > 0.0 {
-            1.0 + 2.2 * gap.min(1.3)
+            // The first farms and towns are the hardest step, so help is stronger there.
+            let help = if best < 1.0 { 3.0 } else { 2.2 };
+            1.0 + help * gap.min(1.3)
         } else {
             1.0 / (1.0 + 6.0 * (-gap - 0.04).max(0.0))
         }
@@ -156,7 +158,7 @@ impl History {
             let settled = self.settlements[civ.capital as usize].size > 0;
             let fertile = (self.world.regions[civ.home as usize].fertility / 14.0).min(1.3);
             gain += if settled {
-                0.00075 * fertile * civ.vigor
+                0.00075 * fertile * civ.vigor * world.max(1.0)
             } else {
                 0.0001
             };
@@ -175,10 +177,15 @@ impl History {
             };
             // Being far ahead of everyone means finding everything out alone.
             let alone = 1.0 + 1.5 * (civ.knowledge - usual - 0.15).max(0.0);
-            gain += pace * if civ.knowledge >= 1.0 { world } else { 1.0 } / alone
-                * (0.55 + 0.75 * crowd)
-                * calm
-                * civ.vigor;
+            gain +=
+                pace * if civ.knowledge >= 1.0 {
+                    world
+                } else {
+                    world.max(1.0)
+                } / alone
+                    * (0.55 + 0.75 * crowd)
+                    * calm
+                    * civ.vigor;
             // Alone, without a single neighbor to learn from, ideas come slowly.
             if civ.knowledge >= 1.0 && self.contacts_of(id).is_empty() {
                 gain *= 0.8;

@@ -512,8 +512,8 @@ impl History {
         id
     }
 
-    /// The living faith colors in use least, starting from a random color.
-    fn pick_color(&mut self) -> u8 {
+    /// The living faith colors in use least, starting from a random color. Never `not`.
+    fn pick_color(&mut self, not: u8) -> u8 {
         let mut used = [0u32; 12];
         for faith in self
             .faith
@@ -527,6 +527,7 @@ impl History {
         let start = self.dice.faith.below(12) as usize;
         let best = (0..12)
             .map(|step| (start + step) % 12)
+            .filter(|&color| color + 1 != usize::from(not))
             .min_by_key(|&color| used[color])
             .unwrap_or(0);
         best as u8 + 1
@@ -638,7 +639,7 @@ impl History {
         let person = self.person_mut(prophet);
         person.region = holy;
         person.note = format!("who founded the {}", strip_the(&name));
-        let color = self.pick_color();
+        let color = self.pick_color(0);
         let id = self.add_faith(Faith {
             id: 0,
             name,
@@ -706,7 +707,7 @@ impl History {
         let person = self.person_mut(thinker);
         person.region = holy;
         person.note = format!("who wrote the case for {name}");
-        let color = self.pick_color();
+        let color = self.pick_color(0);
         let id = self.add_faith(Faith {
             id: 0,
             name,
@@ -1023,7 +1024,7 @@ impl History {
             root = self.faith.get(root.parent);
         }
         let root_name = root.name.clone();
-        let color = self.faith.get(parent).color % 12 + 1;
+        let color = self.pick_color(self.faith.get(parent).color);
         let creed = organized_creed(&mut self.dice.faith);
         let years = self.dice.faith.between(30, 55);
         let prophet = self.add_person(person_kind::PROPHET, civ, "", years);

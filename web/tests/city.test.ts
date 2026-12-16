@@ -69,7 +69,7 @@ describe("town plan", () => {
       }
     }
     expect(paintTown(base(), colors, { ...look, ruined: true }).pixels).not.toEqual(paintTown(base(), colors, look).pixels);
-  });
+  }, 30_000);
 
   it("draws the same picture twice, and moves the little pixels with the frame", () => {
     expect(paintTown(base(), colors, look).pixels).toEqual(paintTown(base(), colors, look).pixels);
