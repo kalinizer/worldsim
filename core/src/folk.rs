@@ -15,6 +15,8 @@ const NONE: i32 = i32::MIN;
 const COLORS: usize = 12;
 const MOST_ALIVE: usize = 28;
 const MOST_EVER: usize = 58;
+/// A world renames at most this many places.
+const MOST_RENAMES: u16 = 48;
 
 /// Sound changes: what to find, what it becomes, and where (0 anywhere, 1 at
 /// the start, 2 at the end).
@@ -74,6 +76,7 @@ pub struct FolkState {
     last_migration: i32,
     last_great: i32,
     great: u8,
+    renames: u16,
 }
 
 impl Default for FolkState {
@@ -103,6 +106,7 @@ impl Default for FolkState {
             last_migration: NONE,
             last_great: NONE,
             great: 0,
+            renames: 0,
         }
     }
 }
@@ -132,6 +136,7 @@ impl FolkState {
         hasher.i32(self.last_migration);
         hasher.i32(self.last_great);
         hasher.bytes(&[self.great]);
+        hasher.u16(self.renames);
     }
 }
 
@@ -182,6 +187,15 @@ pub fn sound_change(name: &str, rules: &[u8]) -> String {
 }
 
 /// "Ostrani" speak "Ostranian"; names that end in a consonant get "ish".
+/// How many peoples a landmass of one culture starts with.
+fn parts_wanted(regions: usize) -> usize {
+    match regions {
+        0..=79 => 1,
+        80..=199 => 2,
+        _ => 3,
+    }
+}
+
 fn language_name(folk: &str) -> String {
     match folk.chars().last() {
         Some('a') => format!("{folk}n"),
@@ -210,8 +224,13 @@ impl History {
                 .or_default()
                 .push(region);
         }
-        for ((culture, _), regions) in groups {
-            for part in self.parts_of(&regions) {
+        let groups = self.merge_small(groups);
+        // Extra peoples beyond one per group, so the start stays near a dozen.
+        let mut spare = 13usize.saturating_sub(groups.len());
+        for (culture, regions) in groups {
+            let parts = self.parts_of(&regions, 1 + spare);
+            spare -= parts.len() - 1;
+            for part in parts {
                 let name = self.namer.people(culture);
                 let rules = self.random_rules(3, 6);
                 let id = self.add_folk(name, 0, rules);
@@ -225,6 +244,41 @@ impl History {
             let home = self.civ(id).home;
             self.civ_mut(id).folk = self.folk_of[home as usize];
         }
+    }
+
+    /// Tiny islands share the folk of the nearest big group, so the world
+    /// starts with a dozen peoples rather than one for every rock.
+    fn merge_small(&self, groups: BTreeMap<(u8, u16), Vec<u16>>) -> Vec<(u8, Vec<u16>)> {
+        let count = |regions: &Vec<u16>| parts_wanted(regions.len());
+        let mut least = 0;
+        for &limit in &[12, 20, 30, 45, 70, 100] {
+            least = limit;
+            let total: usize = groups
+                .values()
+                .filter(|g| g.len() >= limit)
+                .map(count)
+                .sum();
+            if total <= 9 {
+                break;
+            }
+        }
+        let (big, small): (Vec<_>, Vec<_>) =
+            groups.into_iter().partition(|(_, g)| g.len() >= least);
+        let mut big: Vec<(u8, Vec<u16>)> = big.into_iter().map(|((c, _), g)| (c, g)).collect();
+        for (_, regions) in small {
+            let mut best = (f64::MAX, 0);
+            for (index, (_, group)) in big.iter().enumerate() {
+                let gap = group
+                    .iter()
+                    .map(|&other| self.distance(regions[0], other))
+                    .fold(f64::MAX, f64::min);
+                if gap < best.0 {
+                    best = (gap, index);
+                }
+            }
+            big[best.1].1.extend(regions);
+        }
+        big
     }
 
     /// Runs every year.
@@ -326,12 +380,8 @@ impl History {
     }
 
     /// Cuts a landmass worth of regions into one to three areas around far-apart seeds.
-    fn parts_of(&mut self, regions: &[u16]) -> Vec<Vec<u16>> {
-        let count = match regions.len() {
-            0..=49 => 1,
-            50..=109 => 2,
-            _ => 3,
-        };
+    fn parts_of(&mut self, regions: &[u16], most: usize) -> Vec<Vec<u16>> {
+        let count = parts_wanted(regions.len()).min(most);
         if count == 1 {
             return vec![regions.to_vec()];
         }
@@ -632,9 +682,9 @@ impl History {
                 self.folk.divided_since[slot] = self.year;
                 continue;
             }
-            let long = self.year - self.folk.divided_since[slot] >= 250;
+            let long = self.year - self.folk.divided_since[slot] >= 300;
             let room = self.alive_folks() < MOST_ALIVE && self.folk.folks.len() <= MOST_EVER;
-            if long && room && people >= 150.0 && self.dice.folk.chance(0.2) {
+            if long && room && people >= 150.0 && self.dice.folk.chance(0.08) {
                 let regions = regions.clone();
                 self.split_folk(folk, &regions);
             }
@@ -680,6 +730,7 @@ impl History {
             let town = &self.settlements[id as usize];
             if town.ended.is_some()
                 || town.size == size::CAMP
+                || self.folk.renames >= MOST_RENAMES
                 || self.folk.renamed[id as usize] >= 2
             {
                 continue;
@@ -702,8 +753,8 @@ impl History {
                 self.folk.alien_since[slot] = NONE;
             }
             let new_speech = self.folk.changed[slot] != NONE
-                && self.year - self.folk.changed[slot] >= 20
-                && self.dice.folk.chance(0.4);
+                && self.year - self.folk.changed[slot] >= 30
+                && self.dice.folk.chance(0.03);
             if new_speech {
                 self.folk.changed[slot] = NONE;
                 self.rename_by(id, here);
@@ -711,7 +762,7 @@ impl History {
             }
             let ruled = self.folk.alien_since[slot] != NONE
                 && self.year - self.folk.alien_since[slot] >= 100
-                && self.dice.folk.chance(0.08);
+                && self.dice.folk.chance(0.008);
             if ruled {
                 self.folk.alien_since[slot] = self.year;
                 self.rename_by(id, lead);
@@ -746,6 +797,7 @@ impl History {
         };
         self.rename_settlement(id, name.clone());
         self.folk.renamed[id as usize] += 1;
+        self.folk.renames += 1;
         let capital = self.civ(owner).capital == id;
         if town_size < size::TOWN && !capital {
             return;
@@ -778,7 +830,10 @@ impl History {
             if seen == 255 || rank < stage::KINGDOM || rank <= seen || capital == 0 {
                 continue;
             }
-            if self.folk.renamed[capital as usize] >= 2 || !self.dice.folk.chance(0.35) {
+            if self.folk.renames >= MOST_RENAMES
+                || self.folk.renamed[capital as usize] >= 2
+                || !self.dice.folk.chance(0.35)
+            {
                 continue;
             }
             let (old, culture) = (
@@ -788,6 +843,7 @@ impl History {
             let name = self.namer.place(culture);
             self.rename_settlement(capital, name.clone());
             self.folk.renamed[capital as usize] += 1;
+            self.folk.renames += 1;
             let realm = self.civ(id).name.clone();
             let region = self.settlements[capital as usize].region;
             let text = match self.dice.folk.below(3) {
@@ -798,7 +854,7 @@ impl History {
                 1 => format!(
                     "To mark its new rank, *{realm}* gave its capital *{old}* the name *{name}*."
                 ),
-                _ => format!("The capital of *{realm}* was renamed *{name}* after *{old}*."),
+                _ => format!("The capital of *{realm}* was renamed *{name}*, once called *{old}*."),
             };
             self.log(event::CULTURE, &[id], region, false, text);
         }
@@ -809,7 +865,7 @@ impl History {
     /// After a hard year, a people may pick up and go.
     fn check_migration(&mut self) {
         let recent = self.folk.last_migration != NONE && self.year - self.folk.last_migration < 15;
-        if recent || !self.dice.folk.chance(0.05) {
+        if recent || !self.dice.folk.chance(0.035) {
             return;
         }
         let cold = self.climate.temperature < -1.0;
@@ -918,7 +974,7 @@ impl History {
         let grand = arrived >= 2_500.0
             && self.folk.great < 3
             && (self.folk.last_great == NONE || self.year - self.folk.last_great >= 300);
-        if arrived < 400.0 && !grand {
+        if arrived < 600.0 && !grand {
             return;
         }
         let owner = self.owner[source as usize];
@@ -997,7 +1053,7 @@ impl History {
             let slot = id as usize;
             if (i32::from(id) + self.year).rem_euclid(10) != 0
                 || self.civ(id).age < age::INDUSTRIAL
-                || self.folk.unity[slot] >= 0.6
+                || self.folk.unity[slot] >= 0.75
                 || self.folk.nationalist[slot] >= 2
                 || !self.dice.folk.chance(0.1)
             {
