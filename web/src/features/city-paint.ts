@@ -1,7 +1,7 @@
 import { COAST_FOAM, LABEL_INK, LATER, PAPER, rgb, TERRAIN, type Rgb } from "../map/palette";
 import { paintSprite } from "../sprites/paint";
 import { kindGrid } from "./city-buildings";
-import { BUILDINGS, CX, CY, H, hash, planTown, unit, W, type Plan, type PlanInput, type Thing } from "./city-plan";
+import { BUILDINGS, CX, CY, H, hash, planTown, reach, road, unit, W, type Plan, type PlanInput, type Thing } from "./city-plan";
 
 export interface TownColors {
   civ: string;
@@ -69,6 +69,12 @@ export function paintTown(input: PlanInput, colors: TownColors, look: TownLook, 
   };
   const wet = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H && plan.water[y * W + x] === 1;
 
+  const old = input.age <= 2;
+  const roadBase = old ? (biome === 6 ? TERRAIN[7]![1]! : TERRAIN[6]![1]!) : input.age === 3 ? TERRAIN[7]![1]! : SMOG;
+  const roadEdge = old ? (biome === 6 ? TERRAIN[7]![0]! : TERRAIN[6]![0]!) : input.age === 3 ? TERRAIN[7]![0]! : TERRAIN[9]![0]!;
+
+  const yard = old ? (biome === 6 ? TERRAIN[7]![0]! : TERRAIN[6]![0]!) : TERRAIN[9]![2]!;
+
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (wet(x, y)) {
@@ -78,6 +84,12 @@ export function paintTown(input: PlanInput, colors: TownColors, look: TownLook, 
         continue;
       }
       const n = unit(input.id, x, y, 90);
+      // Feet and carts wear the grass away between the houses.
+      const inside = (plan.edge - reach(x, y)) / 10;
+      if (input.size >= 1 && n * 0.9 < inside) {
+        set(x, y, unit(input.id, x, y, 91) < 0.12 ? roadBase : yard);
+        continue;
+      }
       set(x, y, n < 0.09 ? high : n > 0.88 ? low : base);
       if ((x * 5 + y * 3) % 29 === 0 && n > 0.3) {
         set(x, y, low);
@@ -86,32 +98,28 @@ export function paintTown(input: PlanInput, colors: TownColors, look: TownLook, 
     }
   }
 
-  const old = input.age <= 2;
-  const roadBase = old ? (biome === 6 ? TERRAIN[7]![1]! : TERRAIN[6]![1]!) : input.age === 3 ? TERRAIN[7]![1]! : SMOG;
-  const roadEdge = old ? (biome === 6 ? TERRAIN[7]![0]! : TERRAIN[6]![0]!) : input.age === 3 ? TERRAIN[7]![0]! : TERRAIN[9]![0]!;
-
   for (const thing of plan.things) if (thing.kind === "field") paintField(thing, set, input, biome);
 
-  for (const street of plan.streets) {
-    const plaza = street.key === "plaza";
-    for (let y = street.y; y < street.y + street.h; y++) {
-      for (let x = street.x; x < street.x + street.w; x++) {
-        const bridge = wet(x, y);
-        const horizontal = street.w > street.h;
-        const edge = plaza ? false : horizontal ? y === street.y || y === street.y + street.h - 1 : x === street.x || x === street.x + street.w - 1;
-        if (bridge) set(x, y, edge ? DARK_STONE : (horizontal ? x : y) % 3 === 0 ? TERRAIN[9]![0]! : TERRAIN[9]![2]!);
-        else if (plaza) set(x, y, (x + y) % 2 ? TERRAIN[7]![1]! : TERRAIN[7]![2]!);
-        else {
-          const lane = input.age >= 5 && street.main && (horizontal ? y === street.y + 1 && x % 6 < 3 : x === street.x + 1 && y % 6 < 3);
-          set(x, y, lane ? PAPER_RGB : edge ? roadEdge : roadBase);
-          if (!look.ruined || unit(input.id, x, y, 61) > 0.3) surface[y * W + x] = 1;
-          else set(x, y, TERRAIN[4]![1]!);
-        }
+  const roadAt = (x: number, y: number): number => (x >= 0 && y >= 0 && x < W && y < H ? plan.road[y * W + x]! : road.MAIN);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const code = roadAt(x, y);
+      if (!code) continue;
+      const edge = !roadAt(x - 1, y) || !roadAt(x + 1, y) || !roadAt(x, y - 1) || !roadAt(x, y + 1);
+      if (wet(x, y)) set(x, y, edge ? DARK_STONE : (x + y) % 3 === 0 ? TERRAIN[9]![0]! : TERRAIN[9]![2]!);
+      else if (look.ruined && unit(input.id, x, y, 61) < 0.3) set(x, y, TERRAIN[4]![1]!);
+      else {
+        if (code === road.PLAZA) set(x, y, (x + y) % 2 ? TERRAIN[7]![1]! : TERRAIN[7]![2]!);
+        else set(x, y, edge && code === road.MAIN ? roadEdge : roadBase);
+        surface[y * W + x] = 1;
       }
     }
   }
+  if (input.age >= 5 && input.size >= 2) {
+    for (const arm of plan.arms) arm.forEach(([x, y], at) => at > 8 && at % 6 < 3 && surface[y * W + x] === 1 && set(x, y, PAPER_RGB));
+  }
 
-  paintMiddle(input, plan, look, set);
+  paintMiddle(input, look, set);
 
   const shadowOf = (x: number, y: number): Rgb | null => {
     if (x < 0 || y < 0 || x >= W || y >= H) return null;
@@ -181,21 +189,26 @@ function paintField(thing: Thing, set: (x: number, y: number, c: Rgb) => void, _
 }
 
 function paintWall(thing: Thing, set: (x: number, y: number, c: Rgb) => void, ruined: boolean, id: number): void {
-  const vertical = thing.variant === 1;
-  const stone = [TERRAIN[9]![2]!, TERRAIN[9]![1]!, DARK_STONE];
-  for (let y = thing.y; y < thing.y + thing.h; y++) {
-    for (let x = thing.x; x < thing.x + thing.w; x++) {
-      if (ruined && unit(id, x, y, 63) < 0.35) continue;
-      const depth = vertical ? x - thing.x : y - thing.y;
-      const along = vertical ? y : x;
-      if (depth === 0 && along % 4 === 3) set(x, y, INK);
-      else set(x, y, stone[depth]!);
+  if (ruined && unit(id, thing.x, thing.y, 63) < 0.4) return;
+  const [light, mid] = [TERRAIN[9]![2]!, TERRAIN[9]![1]!];
+  for (let j = 0; j < thing.h; j++) {
+    for (let i = 0; i < thing.w; i++) {
+      let c: Rgb;
+      if (thing.variant >= 0) {
+        if (j === 0 && thing.variant % 4 < 2) continue;
+        c = j <= 1 ? light : j < thing.h - 1 ? mid : INK;
+      } else {
+        if (j === 0 && i % 2) continue;
+        const rim = i === 0 || i === thing.w - 1 || j === thing.h - 1;
+        c = rim ? INK : j < 2 ? light : i < thing.w / 2 ? mid : DARK_STONE;
+      }
+      set(thing.x + i, thing.y + j, c);
     }
   }
 }
 
-/** The middle of the market square, and the towers of the gates. */
-function paintMiddle(input: PlanInput, plan: Plan, look: TownLook, set: (x: number, y: number, c: Rgb) => void): void {
+/** The middle of the market square. */
+function paintMiddle(input: PlanInput, look: TownLook, set: (x: number, y: number, c: Rgb) => void): void {
   const { size } = input;
   if (size < 2) {
     for (const [x, y] of [[-2, -1], [-1, -2], [1, -2], [2, -1], [2, 1], [1, 2], [-1, 2], [-2, 1]] as const) set(CX + x - 0, CY + y, TERRAIN[9]![1]!);
@@ -210,26 +223,6 @@ function paintMiddle(input: PlanInput, plan: Plan, look: TownLook, set: (x: numb
     for (const [x, y] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const) set(CX + x, CY + y, INK);
     set(CX, CY, look.ruined ? DARK_STONE : TERRAIN[1]![1]!);
   }
-  if (size >= 3) {
-    const tower = (x: number, y: number, w: number, h: number): void => {
-      for (let j = 0; j < h; j++)
-        for (let i = 0; i < w; i++) {
-          const edge = i === 0 || j === 0 || i === w - 1 || j === h - 1;
-          set(x + i, y + j, edge ? INK : i < w / 2 ? TERRAIN[9]![2]! : TERRAIN[9]![1]!);
-        }
-    };
-    if (!look.ruined || unit(input.id, 5) < 0.5) {
-      tower(CX - 9, 34, 5, 7);
-      tower(CX + 4, 34, 5, 7);
-      tower(CX - 9, 91, 5, 7);
-      tower(CX + 4, 91, 5, 7);
-      tower(32, CY - 9, 7, 5);
-      tower(32, CY + 4, 7, 5);
-      tower(157, CY - 9, 7, 5);
-      tower(157, CY + 4, 7, 5);
-    }
-  }
-  void plan;
 }
 
 function smoke(thing: Thing, frame: number, set: (x: number, y: number, c: Rgb) => void): void {
@@ -241,21 +234,21 @@ function smoke(thing: Thing, frame: number, set: (x: number, y: number, c: Rgb) 
 }
 
 function paintPeople(input: PlanInput, plan: Plan, colors: TownColors, look: TownLook, set: (x: number, y: number, c: Rgb) => void): void {
-  const count = Math.max(1, Math.min(14, Math.floor(Math.log2(look.population + 2)) - 1));
-  const road = plan.streets.find((s) => s.key === "h0");
-  const lane = plan.streets.find((s) => s.key === "v0");
+  const count = Math.max(1, Math.min(18, Math.floor(Math.log2(look.population + 2)) - 1));
   const civ = rgb(colors.civ);
   for (let n = 0; n < count; n++) {
-    const along = n % 3 !== 2 || !lane;
-    const street = along ? road : lane;
-    if (!street) continue;
-    const length = along ? street.w : street.h;
-    const dir = hash(input.id, n, 70) % 2 ? 1 : -1;
-    const speed = 1 + (hash(input.id, n, 71) % 2) * 0;
-    const at = (((hash(input.id, n, 72) % length) + dir * speed * look.frame) % length + length) % length;
-    const offset = hash(input.id, n, 73) % 2;
-    const x = along ? street.x + at : street.x + offset + (street.w > 3 ? 1 : 0);
-    const y = along ? street.y + offset + (street.h > 3 ? 1 : 0) : street.y + at;
+    const which = hash(input.id, n, 70) % 4;
+    const arm = plan.arms[which]!;
+    const along = which < 2;
+    const length = Math.min(arm.length, Math.round((plan.edge + 14) * (along ? 1.35 : 0.85)));
+    // Out along one side of the street and back along the other.
+    const walk = (hash(input.id, n, 72) + look.frame) % (length * 2);
+    const out = walk < length;
+    const [cx, cy] = arm[out ? walk : length * 2 - 1 - walk]!;
+    const side = out ? 1 : -1;
+    const x = cx + (along ? 0 : side);
+    const y = cy + (along ? side : 0);
+    const dir = (which % 2 ? -1 : 1) * side;
     if (Math.abs(x - CX) < 5 && Math.abs(y - CY) < 5) continue;
     const kind = hash(input.id, n, 74) % 5;
     if (input.age >= 5 && kind < 2) {

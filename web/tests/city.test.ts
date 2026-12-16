@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { kindGrid } from "../src/features/city-buildings";
 import { paintTown } from "../src/features/city-paint";
-import { BUILDINGS, H, overlaps, planTown, W, wetIn, type PlanInput } from "../src/features/city-plan";
+import { BUILDINGS, H, planTown, W, wetIn, type PlanInput } from "../src/features/city-plan";
 import { abandonedText, foundedText, formerNamesText, holdings, yearsText } from "../src/features/city-text";
 import { CIV_COLORS } from "../src/map/palette";
 
@@ -21,8 +21,11 @@ describe("town plan", () => {
         const plan = planTown(base({ id, size, age: id % 8, river: id % 2 === 0, coast: id % 3 === 0 }));
         for (const thing of plan.things) {
           if (!BUILDINGS.has(thing.kind) && thing.kind !== "tree" && thing.kind !== "field") continue;
-          expect(wetIn(plan.water, thing.x, thing.y, thing.w, thing.h), `${thing.kind} in water`).toBe(false);
-          for (const street of plan.streets) expect(overlaps(thing, street), `${thing.kind} on ${street.key}`).toBe(false);
+          // Only the ground counts: a roof may hide the street behind it.
+          const ground = thing.kind === "field" || thing.kind === "tree" ? thing.h : 6;
+          const rect = [thing.x + 1, thing.y + thing.h - ground, thing.w - 2, ground] as const;
+          expect(wetIn(plan.water, ...rect), `${thing.kind} in water`).toBe(false);
+          expect(wetIn(plan.road, ...rect), `${thing.kind} on a street`).toBe(false);
           expect(thing.x >= 0 && thing.y >= 0 && thing.x + thing.w <= W && thing.y + thing.h <= H).toBe(true);
         }
       }
@@ -34,11 +37,7 @@ describe("town plan", () => {
       for (let size = 0; size < 7; size++) {
         const small = planTown(base({ id, size }));
         const large = planTown(base({ id, size: size + 1 }));
-        for (const street of small.streets) {
-          const same = large.streets.find((s) => s.key === street.key);
-          expect(same, `${street.key} at ${size}`).toBeDefined();
-          expect(same!.x <= street.x && same!.y <= street.y && same!.x + same!.w >= street.x + street.w && same!.y + same!.h >= street.y + street.h).toBe(true);
-        }
+        expect(small.road.every((code, cell) => !code || large.road[cell]! > 0)).toBe(true);
       }
     }
   });
@@ -63,7 +62,7 @@ describe("town plan", () => {
     for (let size = 0; size <= 7; size++) {
       for (let age = 0; age <= 7; age++) {
         const input = base({ id: size * 8 + age, size, age, biome: 2 + ((size + age) % 8) });
-        expect(planTown(input).streets.length).toBeGreaterThan(0);
+        expect(planTown(input).road.some((code) => code > 0)).toBe(true);
         const picture = paintTown(input, colors, look);
         expect(picture.pixels.length).toBe(W * H * 4);
         expect(picture.pixels.every((v, i) => i % 4 !== 3 || v === 255)).toBe(true);
