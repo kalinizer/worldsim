@@ -1,13 +1,13 @@
 //! Knowledge grows, spreads between neighbors and can be lost. It decides each civ's age.
 
 use crate::{
-    contract::{age, event, stage, status},
+    contract::{age, biome, event, path, stage, status},
     effects::Effect,
     history::History,
 };
 
 /// Level at which each discovery is made, and how the log describes it.
-pub const DISCOVERIES: [(f64, &str); 11] = [
+pub const DISCOVERIES: [(f64, &str); 29] = [
     (0.45, "irrigate their fields"),
     (0.65, "weave cloth and fire pottery"),
     (0.85, "build carts with wheels"),
@@ -19,6 +19,24 @@ pub const DISCOVERIES: [(f64, &str); 11] = [
     (2.40, "turn soil with the heavy plough"),
     (2.60, "make paper"),
     (2.80, "steer by compass"),
+    (3.15, "print books with movable type"),
+    (3.35, "fire cannon with gunpowder"),
+    (3.55, "build ships for the open ocean"),
+    (3.80, "grind lenses for telescopes"),
+    (4.15, "drive engines with steam"),
+    (4.40, "lay railways across the land"),
+    (4.65, "send messages by telegraph"),
+    (4.85, "protect children with vaccines"),
+    (5.15, "light cities with electricity"),
+    (5.40, "fly in powered aircraft"),
+    (5.65, "broadcast by radio"),
+    (5.85, "split the atom"),
+    (6.20, "build electronic computers"),
+    (6.45, "weave the world web"),
+    (6.75, "edit the code of life"),
+    (7.15, "put satellites in orbit"),
+    (7.45, "harness fusion power"),
+    (7.75, "live and work off Earth"),
 ];
 const HIGHEST: f64 = 7.99;
 const TRIBAL_LIMIT: f64 = 0.50;
@@ -30,26 +48,107 @@ fn age_for(knowledge: f64) -> u8 {
 }
 
 impl History {
-    pub fn ages_effect(&self, _civ: u16) -> Effect {
-        Effect::NONE
+    /// Each tech path gives its civ a modest edge, 5 to 25 percent once it matures.
+    pub fn ages_effect(&self, civ: u16) -> Effect {
+        let c = self.civ(civ);
+        // Gunpowder only starts to matter at 2.6, the others at 1.6.
+        let (start, span) = if c.path == path::GUNPOWDER {
+            (2.6, 1.5)
+        } else {
+            (1.6, 2.0)
+        };
+        let bonus = 1.05 + 0.20 * ((c.knowledge - start) / span).clamp(0.0, 1.0);
+        let mut effect = Effect::NONE;
+        match c.path {
+            path::SHIPS | path::CRAFTS => effect.wealth = bonus,
+            path::GUNPOWDER => effect.arms = bonus,
+            path::LEARNING => effect.learning = bonus,
+            path::HORSES => {
+                effect.arms = bonus;
+                effect.governs = bonus;
+                if c.age >= age::INDUSTRIAL {
+                    effect.learning = 0.95;
+                }
+            }
+            _ => {}
+        }
+        effect
     }
 
     pub fn spread_knowledge(&mut self) {
         let realms = self.realms();
         let total: f64 = realms.iter().map(|&id| self.civ(id).knowledge).sum();
         let usual = total / (realms.len().max(1) as f64);
+        let best = realms
+            .iter()
+            .map(|&id| self.civ(id).knowledge)
+            .fold(0.0, f64::max);
+        let pace = self.world_pace(best);
         for id in self.alive.clone() {
-            self.learn(id, usual);
+            self.learn(id, usual, best, pace);
         }
         for id in self.realms() {
+            self.pick_path(id, usual);
             self.change_age(id);
             self.name_discoveries(id);
         }
         self.teach_regions();
     }
 
-    /// `usual` is the average knowledge of all realms.
-    fn learn(&mut self, id: u16, usual: f64) {
+    /// Where the leading realm is expected to stand. A world that lags the schedule
+    /// quickens a little (trade, schools and copying find a way), one ahead of it eases.
+    fn world_pace(&self, best: f64) -> f64 {
+        const SCHEDULE: [(f64, f64); 7] = [
+            (-1500.0, 1.0),
+            (500.0, 2.0),
+            (1480.0, 3.0),
+            (1800.0, 4.0),
+            (1940.0, 5.0),
+            (2030.0, 6.0),
+            (2100.0, 7.0),
+        ];
+        let year = f64::from(self.year);
+        if year < SCHEDULE[0].0 {
+            return 1.0;
+        }
+        let expected = SCHEDULE
+            .windows(2)
+            .find(|w| year <= w[1].0)
+            .map_or(7.0, |w| {
+                w[0].1 + (w[1].1 - w[0].1) * (year - w[0].0) / (w[1].0 - w[0].0)
+            });
+        let gap = expected - best;
+        if gap > 0.0 {
+            1.0 + 1.2 * gap.min(1.2)
+        } else {
+            1.0 / (1.0 + (-gap - 0.3).max(0.0))
+        }
+    }
+
+    /// Whether a civ has no region with this good and no trading partner that does.
+    /// Nothing is lacking while the whole world has no goods at all.
+    fn lacks_good(&self, id: u16, good: &str) -> bool {
+        let has = |civ: u16| {
+            (1..self.owner.len())
+                .filter(|&r| self.owner[r] == civ)
+                .any(|r| self.goods_of(r as u16).iter().any(|g| g == good))
+        };
+        if has(id) {
+            return false;
+        }
+        let partners = self
+            .contacts_of(id)
+            .into_iter()
+            .filter(|&o| matches!(self.status_between(id, o), status::TRADE | status::ALLIED));
+        if partners.into_iter().any(has) {
+            return false;
+        }
+        // Slow down only when somebody somewhere has goods to be short of.
+        (1..self.world.regions.len()).any(|r| !self.goods_of(r as u16).is_empty())
+    }
+
+    /// `usual` is the average knowledge of all realms, `best` the highest.
+    fn learn(&mut self, id: u16, usual: f64, best: f64, world: f64) {
         let civ = self.civ(id);
         let mut gain = 0.0;
         if civ.stage == stage::TRIBE {
@@ -75,7 +174,21 @@ impl History {
             };
             // Being far ahead of everyone means finding everything out alone.
             let alone = 1.0 + 1.5 * (civ.knowledge - usual - 0.15).max(0.0);
-            gain += pace / alone * (0.55 + 0.75 * crowd) * calm * civ.vigor;
+            gain += pace * if civ.knowledge >= 1.0 { world } else { 1.0 } / alone
+                * (0.55 + 0.75 * crowd)
+                * calm
+                * civ.vigor;
+            // Alone, without a single neighbor to learn from, ideas come slowly.
+            if self.contacts_of(id).is_empty() {
+                gain *= 0.8;
+            }
+            // Industry needs coal, and later oil.
+            let k = civ.knowledge;
+            if (3.9..4.9).contains(&k) && self.lacks_good(id, "Coal") {
+                gain *= 0.35;
+            } else if k >= 4.9 && self.lacks_good(id, "Oil") {
+                gain *= 0.5;
+            }
         }
         // Contact with someone who knows more is worth a lot. Trade doubles it.
         let mut traders = 0;
@@ -92,7 +205,15 @@ impl History {
                     0.00015
                 };
                 // Printing, steam and wires carry ideas faster.
-                gain += rate * ahead * (1.0 + 4.0 * (civ.knowledge - 2.0).max(0.0));
+                // Partners of the world leader copy it faster still.
+                let leader = if (best - self.civ(other).knowledge).abs() < 0.05
+                    && matches!(bond, status::TRADE | status::ALLIED)
+                {
+                    1.6
+                } else {
+                    1.0
+                };
+                gain += rate * leader * ahead * (1.0 + 4.0 * (civ.knowledge - 2.0).max(0.0));
             }
         }
         gain *= 1.0 + 0.06 * f64::from(traders.min(4));
@@ -103,6 +224,13 @@ impl History {
         if civ.stage > stage::TRIBE && civ.stability < 0.3 {
             civ.knowledge -= 0.0022;
         }
+        // Rarely, a shattered modern state loses factories, grids and know-how at once.
+        let shaky = civ.stage > stage::TRIBE && civ.knowledge >= 4.2 && civ.stability < 0.15;
+        let known = civ.knowledge;
+        if shaky && self.dice.learning.chance(1.0 / 250.0) {
+            self.civ_mut(id).knowledge = known - 0.4;
+        }
+        let civ = self.civ_mut(id);
         // Without towns and rulers, a people can only keep so much alive.
         let most = if civ.stage == stage::TRIBE {
             TRIBAL_LIMIT
@@ -110,6 +238,68 @@ impl History {
             HIGHEST
         };
         civ.knowledge = civ.knowledge.clamp(0.0, most);
+        // Once the world has printing, nobody who had it falls back past it.
+        if civ.age >= age::SAIL && self.furthest >= age::SAIL {
+            let civ = self.civ_mut(id);
+            civ.knowledge = civ.knowledge.max(f64::from(age::SAIL));
+        }
+    }
+
+    /// Chooses a tech path the first time a realm passes 1.6, from its land and character.
+    /// Rarely, a realm that lags behind the rest switches to another one.
+    fn pick_path(&mut self, id: u16, usual: f64) {
+        let civ = self.civ(id);
+        if civ.knowledge < 1.6 {
+            return;
+        }
+        let (old, name, home) = (civ.path, civ.name.clone(), civ.home);
+        let switching = old != path::NONE
+            && civ.knowledge < usual - 0.25
+            && self.dice.paths.chance(1.0 / 400.0);
+        if old != path::NONE && !switching {
+            return;
+        }
+        let new = self.best_path(id, old);
+        self.civ_mut(id).path = new;
+        // Most choices pass unrecorded.
+        if self.dice.paths.chance(0.4) {
+            let text = path_text(new, &name, self.dice.paths.below(3));
+            self.log(event::CULTURE, &[id], home, false, text);
+        }
+    }
+
+    fn best_path(&mut self, id: u16, old: u8) -> u8 {
+        let (mut total, mut coast, mut steppe, mut hard) = (0.0, 0.0, 0.0, 0.0);
+        for r in 1..self.owner.len() {
+            if self.owner[r] != id {
+                continue;
+            }
+            let region = &self.world.regions[r];
+            total += 1.0;
+            coast += f64::from(u8::from(region.coast));
+            steppe += f64::from(u8::from(region.biome == biome::STEPPE));
+            hard += f64::from(u8::from(matches!(
+                region.biome,
+                biome::MOUNTAIN | biome::FOREST
+            )));
+        }
+        let total = f64::max(total, 1.0);
+        let civ = self.civ(id);
+        let scores = [
+            (path::SHIPS, 2.2 * coast / total),
+            (path::HORSES, 2.4 * steppe / total),
+            (path::CRAFTS, 1.8 * hard / total),
+            (path::GUNPOWDER, 3.0 * (civ.temper - 0.5).max(0.0)),
+            (path::LEARNING, 0.2 + 2.0 * (civ.stability - 0.45).max(0.0)),
+        ];
+        let mut best = (path::LEARNING, -1.0);
+        for (kind, score) in scores {
+            let noisy = score + self.dice.paths.range(0.0, 0.3);
+            if kind != old && noisy > best.1 {
+                best = (kind, noisy);
+            }
+        }
+        best.0
     }
 
     fn change_age(&mut self, id: u16) {
@@ -117,23 +307,26 @@ impl History {
         let (now, fitting) = (civ.age, age_for(civ.knowledge));
         let (name, home) = (civ.name.clone(), civ.home);
         if fitting > now {
+            let fitting = now + 1;
             self.civ_mut(id).age = fitting;
-            let text = if fitting == age::ANCIENT {
+            let first = !self
+                .alive
+                .iter()
+                .any(|&other| other != id && self.civ(other).age >= fitting);
+            let text = if fitting > age::MEDIEVAL {
+                age_text(
+                    fitting,
+                    &name,
+                    self.dice.learning.below(2),
+                    first && self.furthest < fitting,
+                )
+            } else if fitting == age::ANCIENT {
                 match self.dice.learning.below(2) {
                     0 => format!("*{name}* entered the Ancient Age with bronze working."),
                     _ => format!(
                         "Smiths in *{name}* cast the first bronze. The Ancient Age began there."
                     ),
                 }
-            } else if fitting > age::MEDIEVAL {
-                let mark = [
-                    "Its ships now cross the open ocean",
-                    "Steam and coal drive its mills",
-                    "Engines and electric light fill its cities",
-                    "Its people share one great web of knowledge",
-                    "Its rockets leave the sky behind",
-                ][fitting as usize - 3];
-                format!("*{name}* entered a new age. {mark}.")
             } else {
                 match self.dice.learning.below(2) {
                     0 => format!("*{name}* entered the Medieval Age under its first knights."),
@@ -144,11 +337,20 @@ impl History {
             };
             let event = self.log(event::DISCOVERY, &[id], home, true, text);
             self.mark_key(id, event);
-        } else if age_for(civ.knowledge + SLACK) < now {
+            if first && self.furthest < fitting {
+                self.mark_epoch(event);
+            }
+        } else if age_for(civ.knowledge + SLACK) < now
+            && (now > age::SAIL || self.furthest < age::SAIL)
+        {
             self.civ_mut(id).age = now - 1;
-            let text = match self.dice.learning.below(2) {
-                0 => format!("Old crafts were forgotten as *{name}* sank into a dark age."),
-                _ => format!("The archives of *{name}* burned, and a dark age followed."),
+            let text = if now > age::SAIL {
+                fall_text(now, &name, self.dice.learning.below(2))
+            } else {
+                match self.dice.learning.below(2) {
+                    0 => format!("Old crafts were forgotten as *{name}* sank into a dark age."),
+                    _ => format!("The archives of *{name}* burned, and a dark age followed."),
+                }
             };
             let event = self.log(event::COLLAPSE, &[id], home, true, text);
             self.mark_key(id, event);
@@ -215,4 +417,97 @@ impl History {
             };
         }
     }
+}
+
+/// The log line for a civ entering `age` 3 to 7. The world's first gets its own wording.
+fn age_text(age: u8, name: &str, variant: u32, first: bool) -> String {
+    let i = usize::from(age) - 3;
+    if first {
+        return [
+            "The world's first Age of Sail began in *NAME*, whose ships crossed the open ocean.",
+            "*NAME* lit the world's first factory fires. The Industrial Age began there.",
+            "The world's first Modern Age dawned in *NAME*, with wires, engines and wings.",
+            "In *NAME* the world's first great web of knowledge was woven. The Information Age began.",
+            "*NAME* was first in the world to leave the sky behind. The Space Age began.",
+        ][i]
+            .replace("NAME", name);
+    }
+    [
+        [
+            "*NAME* entered the Age of Sail. Its ships now cross the open ocean.",
+            "Printing presses and deep-sea ships opened the Age of Sail in *NAME*.",
+        ],
+        [
+            "Steam and coal drive the mills of *NAME*. Its Industrial Age has begun.",
+            "*NAME* raised its first factories and railways. The Industrial Age began.",
+        ],
+        [
+            "Electric light and engines fill the cities of *NAME*. Its Modern Age began.",
+            "*NAME* took to the air and the wire. Its Modern Age has begun.",
+        ],
+        [
+            "*NAME* joined its people into one web of knowledge. The Information Age began.",
+            "Computers now run the offices and banks of *NAME*. Its Information Age began.",
+        ],
+        [
+            "Rockets of *NAME* leave the sky behind. Its Space Age has begun.",
+            "*NAME* put its first crew in orbit. The Space Age began there.",
+        ],
+    ][i][variant as usize % 2]
+        .replace("NAME", name)
+}
+
+/// The log line for a civ falling out of `age` 4 to 7.
+fn fall_text(age: u8, name: &str, variant: u32) -> String {
+    [
+        [
+            "Coal ran short and the mills of *NAME* stood idle. Its Industrial Age faded.",
+            "The railways of *NAME* rusted as its factories closed one by one.",
+        ],
+        [
+            "Blackouts darkened the cities of *NAME*, and its lost factories were not rebuilt.",
+            "The power grids of *NAME* failed. Its Modern Age slipped away.",
+        ],
+        [
+            "The great web of *NAME* went dark, and its data and know-how were lost.",
+            "Servers fell silent across *NAME*. The Information Age ended there.",
+        ],
+        [
+            "*NAME* lost its launch sites and fell out of the Space Age.",
+            "The orbital works of *NAME* were abandoned, and its rockets never flew again.",
+        ],
+    ][usize::from(age) - 4][variant as usize % 2]
+        .replace("NAME", name)
+}
+
+/// A quiet line for a realm that has settled on a tech path.
+fn path_text(kind: u8, name: &str, variant: u32) -> String {
+    let lines: [&str; 3] = match kind {
+        path::SHIPS => [
+            "*NAME* turned to the sea, and its shipwrights grew famous.",
+            "Harbors and shipyards came to matter most in *NAME*.",
+            "The people of *NAME* looked to the sea for their future.",
+        ],
+        path::GUNPOWDER => [
+            "Armorers in *NAME* made war their craft and chased new weapons.",
+            "The smiths of *NAME* began to ask what burning powder could do.",
+            "*NAME* put its trust in fire and iron.",
+        ],
+        path::CRAFTS => [
+            "The guilds of *NAME* grew strong, and its workshops multiplied.",
+            "Masons and smiths gave *NAME* a name for fine work.",
+            "*NAME* became a land of makers and tools.",
+        ],
+        path::HORSES => [
+            "Riders came to rule the plains of *NAME*, and its herds grew large.",
+            "*NAME* trusted the horse above all, for war and for travel.",
+            "The roads of *NAME* belonged to its horsemen.",
+        ],
+        _ => [
+            "Scholars in *NAME* gathered in schools and kept great libraries.",
+            "*NAME* honored learning, and its teachers grew in number.",
+            "The rulers of *NAME* paid for books and for those who read them.",
+        ],
+    };
+    lines[variant as usize % 3].replace("NAME", name)
 }
