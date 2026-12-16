@@ -1,0 +1,42 @@
+.site-label {
+  position: fixed;
+  z-index: 40;
+  max-width: 280px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(27, 26, 23, 0.92);
+  color: var(--text-primary);
+  font: 500 12px/1.4 var(--sans);
+  pointer-events: none;
+}
+.site-label[hidden] { display: none; }
+.site-label b { display: block; font: 500 15px/1.2 var(--serif); color: var(--brass); }
+.site-label span { display: block; color: var(--text-secondary); }
+
+.sites-list h3 {
+  margin: 14px 0 6px;
+  font: 600 11px/1 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.sites-list ul { margin: 0; padding: 0; list-style: none; }
+.sites-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: 500 13px/1.3 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.sites-list button:hover,
+.sites-list button:focus-visible { background: var(--surface-raised); outline: 1px solid var(--brass); }
+.sites-list button small { flex: none; color: var(--text-secondary); font-size: 11px; }
+.sites-list p { color: var(--text-muted); font: 500 12px var(--sans); margin: 4px 8px; }
