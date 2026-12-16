@@ -36,6 +36,11 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 }
 
+/** Faith and people colors use the same twelve as the civs. */
+export function paletteColor(index: number): string {
+  return (CIV_COLORS[index] ?? CIV_COLORS[0])[0];
+}
+
 export function civColor(civ: Civ | undefined): string {
   return (CIV_COLORS[civ?.color ?? 0] ?? CIV_COLORS[0])[0];
 }

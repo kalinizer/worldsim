@@ -2,14 +2,16 @@ import type { Civ, CivDetail, Relation } from "../contract";
 import type { Store } from "../store";
 import { formatYear } from "../year";
 import { dot, element, make, refill } from "./dom";
+import { formatWealth, ordinal, subjectsOf, blocsOf, wealthOf } from "./facts";
 import { banner, sparkline } from "./icons";
-import { AGES, RELATIONS, STAGES, civColor, eventText, formatPeople, plural } from "./text";
+import { AGES, BLOC_KINDS, GOVERNMENTS, PATHS, RELATIONS, STAGES, civColor, eventText, formatPeople, paletteColor, plural } from "./text";
 
 interface Actions {
   close(): void;
   select(civ: number): void;
   fullHistory(civ: number): void;
   jump(region: number): void;
+  person(id: number): void;
 }
 
 /** Everything about one civ. Opens with a click on the map. */
@@ -36,14 +38,14 @@ export class CivPanel {
 
   show(civ: Civ, detail: CivDetail): void {
     const color = civColor(civ);
-    refill(element("civ-banner"), banner(color, civ.emblem));
+    refill(element("civ-banner"), banner(color, civ.emblem, civ.flag));
     element("civ-rank").textContent = `${STAGES[civ.stage] ?? "Realm"} of`;
     element("civ-name").textContent = civ.name;
     element("civ-state").textContent =
       civ.endedYear === null
-        ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}`
+        ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}${civ.golden ? " · Golden age" : ""}`
         : `Ended ${formatYear(civ.endedYear)}`;
-    refill(this.#body, this.#stats(civ, detail), ...this.#population(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
+    refill(this.#body, this.#stats(civ, detail), ...this.#troubles(detail), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
   }
 
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
@@ -80,6 +82,47 @@ export class CivPanel {
     );
   }
 
+  /** Short warnings, one line each. Nothing at all when all is well. */
+  #troubles({ troubles }: CivDetail): HTMLElement[] {
+    if (troubles.length === 0) return [];
+    return [make("ul", { class: "troubles", "aria-label": "Troubles" }, ...troubles.map((text) => make("li", {}, make("span", { class: "mark", "aria-hidden": "true" }, "!"), text)))];
+  }
+
+  /** Government, ruler, faith, people, ties and wealth. Rows that have nothing to say are left out. */
+  #people(civ: Civ, detail: CivDetail): HTMLElement[] {
+    const store = this.#store;
+    const rows: HTMLElement[] = [];
+    const row = (label: string, ...value: (Node | string | null | false)[]) =>
+      rows.push(make("div", { class: "fact" }, make("dt", { class: "label" }, label), make("dd", {}, ...value)));
+    const link = (text: string, key: string, act: () => void, title: string) => {
+      const button = make("button", { type: "button", class: "link", "data-key": key, title }, text);
+      button.addEventListener("click", act);
+      return button;
+    };
+    if (civ.stage > 0 || civ.government > 0) row("Government", GOVERNMENTS[civ.government] ?? "");
+    const ruler = civ.ruler ? store.persons.get(civ.ruler) : undefined;
+    if (ruler) {
+      row("Ruler", link(ruler.name, `person-${ruler.id}`, () => this.#actions.person(ruler.id), "Open this person"), ruler.house && ` of ${ruler.house}`);
+    }
+    const faith = civ.faith ? store.faiths.get(civ.faith) : undefined;
+    if (faith) row("State faith", dot(paletteColor(faith.color), "dot"), faith.name);
+    const folk = civ.folk ? store.folks.get(civ.folk) : undefined;
+    if (folk) row("Leading people", dot(paletteColor(folk.color), "dot"), folk.name);
+    if (PATHS[civ.path]) row("Tech path", PATHS[civ.path]!);
+    const lord = civ.overlord ? store.civs.get(civ.overlord) : undefined;
+    if (lord) row("Status", "Colony of ", link(lord.name, `civ-${lord.id}`, () => this.#actions.select(lord.id), "Open this civilization"));
+    const subjects = subjectsOf(store, civ);
+    if (subjects.length) {
+      row("Subjects", ...subjects.flatMap((one, index) => [index > 0 && ", ", link(one.name, `civ-${one.id}`, () => this.#actions.select(one.id), "Open this civilization")]));
+    }
+    const blocs = blocsOf(store, civ);
+    if (blocs.length) row("Member of", blocs.map((bloc) => `${bloc.name} (${BLOC_KINDS[bloc.kind] ?? "Bloc"})`).join(", "));
+    const wealth = wealthOf(store, civ);
+    if (wealth) row("Wealth per head", `${formatWealth(wealth.value)}`, wealth.of > 1 && ` · ${ordinal(wealth.rank)} of ${wealth.of}`);
+    if (detail.goods.length) row("Goods", detail.goods.join(", "));
+    return rows.length ? [make("dl", { class: "facts" }, ...rows)] : [];
+  }
+
   /** One value per decade, plus today's number so it agrees with the one above. */
   #population(civ: Civ, { populationHistory }: CivDetail): HTMLElement[] {
     if (populationHistory.length < 2) return [];
@@ -105,6 +148,7 @@ export class CivPanel {
     const events = detail.keyEvents.flatMap((id) => this.#store.event(id) ?? []);
     const all = make("button", { type: "button", class: "link", "data-key": "history" }, "Full history");
     all.addEventListener("click", () => this.#actions.fullHistory(civ.id));
+    const tellings = new Map(detail.tellings.map((telling) => [telling.event, telling.text]));
     const rows = events.map((event) => {
       const row = make(
         "button",
@@ -113,7 +157,13 @@ export class CivPanel {
         eventText(event.text),
       );
       row.addEventListener("click", () => this.#actions.jump(event.region));
-      return make("li", {}, row);
+      const told = tellings.get(event.id);
+      return make(
+        "li",
+        {},
+        row,
+        told && make("p", { class: "telling" }, make("span", { class: "caption" }, "As they tell it: "), told),
+      );
     });
     const list = rows.length
       ? make("ol", { class: "timeline" }, ...rows)

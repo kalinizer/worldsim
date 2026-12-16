@@ -7,6 +7,18 @@ const EVENT_ICONS = [
   "M6 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM10 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
   "M8 1.5l1.7 4.8L14.5 8l-4.8 1.7L8 14.5l-1.7-4.8L1.5 8l4.8-1.7z",
   "M2 4l4 4 2.5-2.5L14 11M14 7v4h-4",
+  // religion: a cross over a base
+  "M8 1.5v10M4.5 5h7M4 14.5h8M6 11.5h4",
+  // disaster: a lightning bolt
+  "M9.5 1.5L4 9h4l-1.5 5.5L12 7H8z",
+  // culture: a note
+  "M6 11.5V3l7-1.5V10M6 11.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
+  // economy: a coin
+  "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM8 4.5v7M10 6.2C9.6 5.6 9 5.4 8 5.4S6 5.9 6 6.8c0 2 4 1 4 3 0 .9-.9 1.4-2 1.4s-1.7-.3-2-.9",
+  // politics: a hall with columns
+  "M2 6.5L8 2l6 4.5zM3.5 8v4.5M6.5 8v4.5M9.5 8v4.5M12.5 8v4.5M2 14h12",
+  // exploration: a compass
+  "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM10.5 5.5L9 9 5.5 10.5 7 7z",
 ] as const;
 
 const PIN = "M8 14.5S3 10 3 6.5a5 5 0 0 1 10 0C13 10 8 14.5 8 14.5zM8 8.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z";
@@ -38,10 +50,36 @@ export function pinIcon(): SVGSVGElement {
   return svg("0 0 16 16", "pin", PIN);
 }
 
-/** A swallow-tailed banner in the civ's color with its emblem. */
-export function banner(color: string, emblem: number): SVGSVGElement {
-  const made = svg("0 0 40 50", "banner", "M0 0h40v50l-20-10L0 50z");
+const SHAPE = "M0 0h40v50l-20-10L0 50z";
+
+/** The second tone of each banner pattern, by flag 0 to 5: plain, stripes, split, diagonal, cross, border. */
+const PATTERNS = [
+  "",
+  "M0 10h40v10H0zM0 30h40v10H0z",
+  "M20 0h20v50H20z",
+  "M40 0v50H0z",
+  "M17 0h7v50h-7zM0 17h40v7H0z",
+  "M0 0h40v50H0zM5 5v33l15-8 15 8V5z",
+] as const;
+
+/** A swallow-tailed banner in the civ's color with a pattern from civ.flag and its emblem on top. */
+export function banner(color: string, emblem: number, flag = 0): SVGSVGElement {
+  const made = svg("0 0 40 50", "banner", SHAPE);
   made.style.setProperty("--color", color);
+  const pattern = PATTERNS[flag] ?? "";
+  if (pattern) {
+    const clip = document.createElementNS(SVG, "clipPath");
+    clip.setAttribute("id", "banner-clip");
+    const outline = document.createElementNS(SVG, "path");
+    outline.setAttribute("d", SHAPE);
+    clip.append(outline);
+    const shade = document.createElementNS(SVG, "path");
+    shade.setAttribute("d", pattern);
+    shade.setAttribute("class", "shade");
+    shade.setAttribute("clip-path", "url(#banner-clip)");
+    if (flag === 5) shade.setAttribute("fill-rule", "evenodd");
+    made.append(clip, shade);
+  }
   const sign = document.createElementNS(SVG, "path");
   sign.setAttribute("d", EMBLEMS[emblem] ?? EMBLEMS[0]);
   sign.setAttribute("class", "emblem");

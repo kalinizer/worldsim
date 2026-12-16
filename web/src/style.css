@@ -123,8 +123,27 @@ main {
   line-height: 16px;
 }
 
+/* The badge, with the extra buttons in a row under it. */
+.left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+}
+
 .world-box {
   position: relative;
+}
+
+#climate-note:not(:empty) {
+  color: var(--sky);
+}
+
+.looking {
+  display: inline;
+  color: var(--brass);
+  letter-spacing: 0.04em;
 }
 
 .world {
@@ -259,7 +278,7 @@ main {
 
 #ages {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 1 580px;
   gap: 6px;
   min-width: 0;
   padding-left: 20px;
@@ -448,6 +467,12 @@ main {
 
 #open-log:hover {
   background: var(--surface-raised);
+}
+
+#ticker-list li.epoch {
+  margin-left: -9px;
+  padding-left: 6px;
+  border-left: 3px solid var(--brass);
 }
 
 #ticker-list li {
@@ -706,6 +731,11 @@ main {
   background: var(--surface-raised);
 }
 
+.log-row.epoch {
+  border-left: 3px solid var(--brass);
+  background: color-mix(in srgb, var(--brass) 7%, transparent);
+}
+
 .log-row[aria-pressed="true"] {
   box-shadow: inset 3px 0 0 var(--brass);
 }
@@ -733,6 +763,10 @@ main {
   display: block;
   width: 46px;
   fill: var(--color);
+}
+
+.banner .shade {
+  fill: rgb(0 0 0 / 28%);
 }
 
 .banner .emblem {
@@ -784,6 +818,73 @@ main {
 
 .bad {
   color: var(--war);
+}
+
+.facts {
+  display: grid;
+  gap: 8px;
+  padding: 18px 0 2px;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.fact dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fact .dot {
+  display: inline-block;
+  margin-right: 8px;
+}
+
+.fact .link {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.troubles {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.troubles li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--war) 14%, transparent);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.troubles .mark {
+  flex: none;
+  width: 16px;
+  color: var(--war);
+  font-weight: 700;
+  text-align: center;
+}
+
+.telling {
+  margin: 0 0 6px 78px;
+  font: italic 400 16px/22px var(--serif);
+  color: var(--text-secondary);
+}
+
+.telling .caption {
+  font: 500 11px/14px var(--sans);
+  font-style: normal;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .heading {
@@ -910,8 +1011,9 @@ main {
 /* Buttons for the extra views, next to the world badge */
 #tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
-  margin-right: auto;
+  max-width: 100%;
   padding: 4px;
 }
 

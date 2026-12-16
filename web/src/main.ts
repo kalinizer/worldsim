@@ -14,7 +14,7 @@ import { SpeedControl } from "./ui/speed";
 import { plural } from "./ui/text";
 import { Ticker } from "./ui/ticker";
 import { Tooltip } from "./ui/tooltip";
-import { setUpWorldBadge } from "./ui/world-badge";
+import { setUpWorldBadge, showClimate } from "./ui/world-badge";
 import { splitYear } from "./year";
 
 type Ready = Extract<FromWorker, { kind: "ready" }>;
@@ -67,6 +67,7 @@ const civPanel = new CivPanel(store, {
   close: () => select(0),
   select,
   fullHistory: (civ) => openChronicle(true, civ),
+  person: (id) => openPerson(id),
   jump: (region) => map?.jumpTo(region, covered()),
 });
 
@@ -149,7 +150,7 @@ function startFeatures(message: Ready, view: MapView): void {
     addMode,
     openCiv: select,
     openCity: () => {},
-    openPerson: () => {},
+    openPerson: (id) => openPerson(id),
     showEvent,
     jumpTo: (region) => view.jumpTo(region, covered()),
     speed: () => speed.speed,
@@ -157,6 +158,7 @@ function startFeatures(message: Ready, view: MapView): void {
     showPast: (moment) => {
       past = moment;
       document.body.classList.toggle("past", moment !== null);
+      element("looking").hidden = moment === null;
       drawMap();
     },
     askCity: (id) =>
@@ -167,9 +169,11 @@ function startFeatures(message: Ready, view: MapView): void {
   };
   for (const setUp of FEATURES) features.push(setUp(world));
   openCity = (id) => world.openCity(id);
+  openPerson = (id) => world.openPerson(id);
 }
 
 let openCity: (id: number) => void = () => {};
+let openPerson: (id: number) => void = () => {};
 
 // ---- Chronicle ----
 
@@ -243,6 +247,7 @@ function showFrame({ changes, lands: fresh }: Extract<FromWorker, { kind: "frame
   const realms = store.realms().length;
   element("civ-count").textContent = realms ? plural(realms, "civilization") : "Only tribes";
   ages.update(store);
+  showClimate(store);
   ticker.update(store, speed.speed === 25);
   chronicle?.update();
   for (const feature of features) feature.frame?.(changes, now());
