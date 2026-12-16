@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// Most great people one world makes.
-const MOST_PEOPLE: usize = 150;
+const MOST_PEOPLE: usize = 140;
 const MOST_GOLDEN: u32 = 16;
 const MOST_DARK: u32 = 6;
 /// Years a great person's mark lasts after their death.
@@ -22,9 +22,9 @@ const AFTERGLOW: i32 = 20;
 /// Years between two golden ages of one realm, start to start.
 const GOLDEN_GAP: i32 = 250;
 /// Years between two dark ages in the world.
-const DARK_GAP: i32 = 600;
+const DARK_GAP: i32 = 650;
 /// Chance per realm and year, before the realm's own conditions.
-const RATE: f64 = 0.0024;
+const RATE: f64 = 0.0009;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Need {
@@ -1007,7 +1007,8 @@ impl Words {
                 value.to_owned()
             }
         };
-        text.replace("{p}", &name(&self.person))
+        text.replace('*', "")
+            .replace("{p}", &name(&self.person))
             .replace("{c}", &name(&self.civ))
             .replace("{t}", &name(&self.town))
             .replace("{e}", &name(&self.enemy))
@@ -1123,7 +1124,7 @@ impl History {
         let state = &self.genius;
         let major = match weight {
             Weight::Minor => false,
-            Weight::Notable => (state.majors + 1) * 4 <= state.events + 1,
+            Weight::Notable => (state.majors + 1) * 5 <= state.events + 1,
             Weight::Major => true,
         };
         self.genius.said.insert(text.clone());
@@ -1186,7 +1187,11 @@ impl History {
                 years.saturating_sub(2)
             };
             let ready = *years >= 30 && idle && spaced;
-            if ready && self.genius.golden_total < MOST_GOLDEN && self.dice.genius.chance(0.2) {
+            if ready
+                && self.genius.golden_total < MOST_GOLDEN
+                && (self.genius.golden_total as i32) <= (year - contract::START_YEAR) / 480
+                && self.dice.genius.chance(0.01)
+            {
                 self.begin_golden(id);
             }
         }
@@ -1280,18 +1285,24 @@ impl History {
 
     fn watch_dark_ages(&mut self, realms: &[u16]) {
         let year = self.year;
-        self.genius.ages.retain(|id, _| realms.contains(id));
         let mut fallen = None;
+        // A realm that was past the ancient age and is gone now.
+        for (&id, &before) in &self.genius.ages {
+            if before >= 2 && !realms.contains(&id) && !self.is_alive(id) {
+                fallen = Some((id, before, false));
+                break;
+            }
+        }
+        self.genius.ages.retain(|id, _| realms.contains(id));
         for &id in realms {
             let now = self.civ(id).age;
-            if let Some(before) = self.genius.ages.insert(id, now) {
-                if now < before && before >= 2 && fallen.is_none() {
-                    fallen = Some((id, before, false));
-                }
+            let before = self.genius.ages.insert(id, now).unwrap_or(0);
+            if now < before && before >= 1 && fallen.is_none() {
+                fallen = Some((id, before, false));
             }
         }
         let (leader, leader_age) = self.genius.leader;
-        if leader != 0 && !self.is_alive(leader) && leader_age >= 2 && realms.len() >= 3 {
+        if leader != 0 && !self.is_alive(leader) && leader_age >= 1 && realms.len() >= 3 {
             fallen = Some((leader, leader_age, true));
         }
         let mut top: Option<u16> = None;
@@ -1305,7 +1316,7 @@ impl History {
             return;
         };
         let spaced = year - self.genius.last_dark >= DARK_GAP;
-        if !spaced || self.genius.dark_total >= MOST_DARK || !self.dice.genius.chance(0.5) {
+        if !spaced || self.genius.dark_total >= MOST_DARK {
             return;
         }
         let words = self.words_for_civ(lost);
@@ -1403,7 +1414,7 @@ impl History {
     // ---- Great people ----
 
     fn birth_geniuses(&mut self, realms: &[u16], wars: &BTreeMap<u16, u16>) {
-        if self.genius.greats.len() >= MOST_PEOPLE {
+        if self.genius.made.iter().sum::<u32>() as usize >= MOST_PEOPLE {
             return;
         }
         let year = self.year;
@@ -1543,10 +1554,9 @@ impl History {
         } else {
             Weight::Minor
         };
-        if let Some(event) = self.genius_say(event_of(person_kind), &[id], region, weight, text) {
-            if weight == Weight::Notable && power > 0.9 {
-                self.mark_key(id, event);
-            }
+        let event = self.genius_say(event_of(person_kind), &[id], region, weight, text);
+        if let Some(event) = event.filter(|_| weight == Weight::Notable && power > 0.9) {
+            self.mark_key(id, event);
         }
         let ends = if person_kind == kind::REBEL {
             self.year + self.dice.genius.between(3, 14)
