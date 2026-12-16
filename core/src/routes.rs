@@ -1059,33 +1059,33 @@ impl History {
             self.routes.firsts |= FIRST_RAIL;
             (major, epoch) = (true, true);
             vec![
-                format!("The world's first railway opens in {na}, from {ta} to {tb}."),
-                format!("{na} lays the first railway anywhere, joining {ta} and {tb}."),
-                format!("Iron rails join {ta} and {tb}, the first railway in the world."),
+                format!("The world's first railway opened in {na}, from {ta} to {tb}."),
+                format!("{na} laid the first railway anywhere, joining {ta} and {tb}."),
+                format!("Iron rails joined {ta} and {tb}, the first railway in the world."),
             ]
         } else if kind == route_kind::SEA && firsts & FIRST_OCEAN == 0 && straight >= 70 {
             self.routes.firsts |= FIRST_OCEAN;
             (major, epoch) = (true, true);
             vec![
-                format!("{na} opens the first ocean route, from {ta} to {tb}."),
-                format!("Ships now cross open water between {ta} and {tb}, a first for {na}."),
-                format!("The first ocean route is sailed between {ta} and {tb}."),
+                format!("{na} opened the first ocean route, from {ta} to {tb}."),
+                format!("Ships crossed the open water between {ta} and {tb}, a first for {na}."),
+                format!("The first ocean route was sailed between {ta} and {tb}."),
             ]
         } else if kind == route_kind::HIGHWAY && firsts & FIRST_HIGHWAY == 0 {
             self.routes.firsts |= FIRST_HIGHWAY;
             major = true;
             vec![
-                format!("{na} builds the first highway, from {ta} to {tb}."),
-                format!("The first paved highway runs from {ta} to {tb}, built by {na}."),
-                format!("Cars take over the road between {ta} and {tb} in {na}."),
+                format!("{na} built the first highway, from {ta} to {tb}."),
+                format!("The first paved highway ran from {ta} to {tb}, built by {na}."),
+                format!("Cars took over the road between {ta} and {tb} in {na}."),
             ]
         } else if kind == route_kind::AIR && firsts & FIRST_AIR == 0 {
             self.routes.firsts |= FIRST_AIR;
             (major, epoch) = (true, true);
             vec![
-                format!("The first air route flies from {ta} to {tb}."),
-                format!("{na} and {nb} open the first regular flights, {ta} to {tb}."),
-                format!("Planes now link {ta} and {tb}, the first air route in the world."),
+                format!("The first air route in the world linked {ta} and {tb}."),
+                format!("{na} and {nb} began the first regular flights, from {ta} to {tb}."),
+                format!("Planes linked {ta} and {tb}, the first air route in the world."),
             ]
         } else if kind == route_kind::CARAVAN
             && length >= 140
@@ -1096,9 +1096,9 @@ impl History {
             self.routes.told[4] += 1;
             major = length >= 200;
             vec![
-                format!("{ta} and {tb} are joined by a famously long road."),
-                format!("A great road now runs from {ta} to {tb}, longer than any before."),
-                format!("{na} finishes the longest road yet known, from {ta} to {tb}."),
+                format!("{ta} and {tb} were joined by a famously long road."),
+                format!("A great road now ran from {ta} to {tb}, longer than any before."),
+                format!("{na} finished the longest road yet known, from {ta} to {tb}."),
             ]
         } else if kind == route_kind::RAIL
             && self.routes.rail_told.insert(ca)
@@ -1106,24 +1106,28 @@ impl History {
         {
             self.routes.told[2] += 1;
             vec![
-                format!("{na} opens its first railway, from {ta} to {tb}."),
-                format!("The first trains of {na} run between {ta} and {tb}."),
-                format!("Rails reach {tb} from {ta}, the first for {na}."),
+                format!("{na} opened its first railway, from {ta} to {tb}."),
+                format!("The first trains of {na} ran between {ta} and {tb}."),
+                format!("Rails reached {tb} from {ta}, the first for {na}."),
             ]
         } else if ca != cb && self.routes.linked.insert(pair(ca, cb)) && self.routes.told[0] < 14 {
             self.routes.told[0] += 1;
-            let way = noun(kind);
+            let way = if kind == route_kind::AIR {
+                "an air route".to_owned()
+            } else {
+                format!("a {}", noun(kind))
+            };
             vec![
-                format!("{na} and {nb} open a {way} between {ta} and {tb}."),
-                format!("Traders of {na} and {nb} meet at last, linking {ta} and {tb}."),
-                format!("A {way} joins {ta} of {na} to {tb} of {nb}."),
+                format!("{na} and {nb} opened {way} between {ta} and {tb}."),
+                format!("Traders of {na} and {nb} opened {way} from {ta} to {tb}."),
+                format!("With {way}, {na} linked {ta} to {tb} of {nb}."),
             ]
         } else if ca == cb && kind == route_kind::SEA && self.routes.told[1] < 8 {
             self.routes.told[1] += 1;
             vec![
-                format!("{na} ties its colony {tb} to {ta} by sea."),
-                format!("Ships now run between {ta} and the colony of {tb}, for {na}."),
-                format!("{na} keeps a sea lane to the far colony of {tb}."),
+                format!("{na} tied its colony {tb} to {ta} by sea."),
+                format!("Ships of {na} began to run between {ta} and the colony of {tb}."),
+                format!("{na} opened a sea lane to the far colony of {tb}."),
             ]
         } else {
             return;
@@ -1148,7 +1152,10 @@ impl History {
             .cut_told
             .get(&key)
             .is_none_or(|&at| self.year - at >= 25);
-        if !fresh || self.routes.told[3] >= 20 {
+        // Wars cut roads all the time; only now and then is it worth a line.
+        let lately = self.routes.cut_told.values().max();
+        let quiet = lately.is_some_and(|&at| self.year - at < 180);
+        if !fresh || quiet || self.routes.told[3] >= 20 {
             return;
         }
         self.routes.told[3] += 1;
@@ -1164,9 +1171,9 @@ impl History {
         );
         let way = noun(route.kind);
         let variants = [
-            format!("War between {na} and {nb} cuts the {way} from {ta} to {tb}."),
-            format!("The {way} between {ta} and {tb} is cut as {na} and {nb} go to war."),
-            format!("{ta} and {tb} lose their {way} to the war of {na} and {nb}."),
+            format!("War between {na} and {nb} cut the {way} from {ta} to {tb}."),
+            format!("The {way} between {ta} and {tb} was cut when {na} and {nb} went to war."),
+            format!("{ta} and {tb} lost their {way} to the war of {na} and {nb}."),
         ];
         let text = fit(&variants, id as usize);
         self.log(event::ECONOMY, &[ca, cb], region, false, text);
