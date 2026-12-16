@@ -162,7 +162,7 @@ export class CivPanel {
         "li",
         {},
         row,
-        told && make("p", { class: "telling" }, make("span", { class: "caption" }, "As they tell it: "), told),
+        told ? make("p", { class: "telling" }, make("span", { class: "caption" }, "As they tell it: "), told) : null,
       );
     });
     const list = rows.length

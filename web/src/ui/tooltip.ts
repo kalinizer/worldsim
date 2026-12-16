@@ -23,7 +23,7 @@ export class Tooltip {
         make("strong", {}, settlement.name),
         store.isCapital(settlement) && make("span", { class: "tag" }, "Capital"),
       ),
-      former && make("div", { class: "tooltip-line caption" }, `once ${former}`),
+      former ? make("div", { class: "tooltip-line caption" }, `once ${former}`) : null,
       make(
         "div",
         { class: "tooltip-line caption" },
