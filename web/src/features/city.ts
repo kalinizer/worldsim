@@ -1,6 +1,176 @@
+import type { CityDetail, Settlement } from "../contract";
 import type { Feature, World } from "../feature";
+import { CIV_COLORS } from "../map/palette";
+import { dot, make, refill } from "../ui/dom";
+import { eventIcon, sparkline } from "../ui/icons";
+import { eventText, formatPeople, SIZES } from "../ui/text";
+import { formatYear } from "../year";
+import "./city.css";
+import { paintTown, type TownColors } from "./city-paint";
+import { H, planTown, W, type Plan } from "./city-plan";
+import { abandonedText, drawnAge, formerNamesText, holdings, lookKey, yearsText } from "./city-text";
 
 /** One settlement up close, with its streets and its story. */
-export function setUp(_world: World): Feature {
-  return {};
+export function setUp(world: World): Feature {
+  const { panel, heading, body } = world.panels.make("city-panel", "Settlement");
+  const canvas = make("canvas", { class: "city-picture", width: String(W), height: String(H), role: "img" });
+  const context = canvas.getContext("2d");
+  const text = make("div", { class: "city-text" });
+  body.append(canvas, text);
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+  let current: number | null = null;
+  let detail: CityDetail | null = null;
+  let key = "";
+  let frame = 0;
+  let plan: Plan | null = null;
+  let planKey = "";
+  let asking = false;
+  let last = 0;
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const settlement = (): Settlement | undefined => (current === null ? undefined : world.store.settlements.get(current));
+
+  const colors = (s: Settlement): TownColors => {
+    const civ = world.store.civs.get(s.civ);
+    const [color, dark] = CIV_COLORS[civ?.color ?? 0] ?? CIV_COLORS[0]!;
+    const faith = detail ? world.store.faiths.get(detail.faith) : undefined;
+    const [faithColor, faithDark] = CIV_COLORS[faith?.color ?? civ?.color ?? 0] ?? CIV_COLORS[0]!;
+    return { civ: color, civDark: dark, faith: faithColor, faithDark };
+  };
+
+  const draw = (): void => {
+    const s = settlement();
+    if (!s || !context) return;
+    const age = drawnAge(world.store.civs.get(s.civ));
+    const input = { id: s.id, size: Math.max(0, Math.min(7, s.size)), age, river: detail?.river ?? false, coast: detail?.coast ?? false, biome: detail?.biome ?? 2 };
+    const id = JSON.stringify(input);
+    if (plan === null || planKey !== id) {
+      plan = planTown(input);
+      planKey = id;
+    }
+    const picture = paintTown(input, colors(s), { frame, ruined: s.endedYear !== null, owners: detail?.owners.length ?? 1, population: s.population }, plan);
+    context.putImageData(new ImageData(picture.pixels, picture.w, picture.h), 0, 0);
+    canvas.setAttribute("aria-label", `${s.name}, a ${SIZES[s.size]?.toLowerCase() ?? "settlement"} seen from above`);
+  };
+
+  const fill = (): void => {
+    const s = settlement();
+    if (!s) return;
+    const civ = world.store.civs.get(s.civ);
+    heading.textContent = s.name;
+    const ended = abandonedText(s);
+    const former = formerNamesText(s.formerNames);
+    const faith = detail ? world.store.faiths.get(detail.faith) : undefined;
+    const folk = detail ? world.store.folks.get(detail.folk) : undefined;
+    const facts: HTMLElement[] = [
+      make("dt", {}, "People"),
+      make("dd", {}, formatPeople(s.population), s.endedYear === null ? "" : " at its end"),
+      make("dt", {}, "Founded"),
+      make("dd", {}, formatYear(s.foundedYear)),
+    ];
+    if (faith) facts.push(make("dt", {}, "Faith"), make("dd", {}, dot(CIV_COLORS[faith.color]?.[0] ?? CIV_COLORS[0]![0]), faith.name));
+    if (folk) facts.push(make("dt", {}, "Folk"), make("dd", {}, dot(CIV_COLORS[folk.color]?.[0] ?? CIV_COLORS[0]![0]), folk.name));
+    if (detail && detail.goods.length > 0) {
+      facts.push(make("dt", {}, "Goods"), make("dd", { class: "city-goods" }, ...detail.goods.map((good) => make("span", {}, good))));
+    }
+    const owners = detail ? holdings(detail, s).slice().reverse() : [];
+    const events = detail ? [...detail.events].reverse().slice(0, 40).map((id) => world.store.event(id)).filter((e) => e !== undefined) : [];
+    refill(
+      text,
+      make("p", { class: `city-kicker${ended ? " ended" : ""}` }, ended ?? `${SIZES[s.size] ?? "Settlement"} of ${civ?.name ?? "no one"}`),
+      former ? make("p", { class: "city-former" }, eventText(former)) : null,
+      make("dl", { class: "city-facts" }, ...facts),
+      detail && detail.populationHistory.length > 1 ? make("div", {}, make("h3", {}, "People over time"), sparkline(detail.populationHistory, `Population of ${s.name} over time`)) : null,
+      owners.length > 0 ? make("h3", {}, owners.length === 1 ? "Held by" : "Held by, newest first") : null,
+      owners.length > 0
+        ? make(
+            "ul",
+            { class: "city-list" },
+            ...owners.map((owner) => {
+              const holder = world.store.civs.get(owner.civ);
+              return make("li", {}, make("div", { class: "city-owner" }, dot(CIV_COLORS[holder?.color ?? 0]?.[0] ?? CIV_COLORS[0]![0]), holder?.name ?? "Unknown", make("time", {}, yearsText(owner))));
+            }),
+          )
+        : null,
+      events.length > 0 ? make("h3", {}, "Events") : null,
+      events.length > 0
+        ? make(
+            "ul",
+            { class: "city-list" },
+            ...events.map((event) => {
+              const button = make("button", { type: "button", class: "city-event", "data-key": `e${event.id}` }, eventIcon(event.type), eventText(event.text), make("time", {}, formatYear(event.year)));
+              button.addEventListener("click", () => world.showEvent(event));
+              return make("li", {}, button);
+            }),
+          )
+        : null,
+      civ
+        ? (() => {
+            const button = make("button", { type: "button", class: "city-open", "data-key": "civ" }, `Open ${civ.name}`);
+            button.addEventListener("click", () => world.openCiv(civ.id));
+            return button;
+          })()
+        : null,
+    );
+  };
+
+  const refresh = async (): Promise<void> => {
+    if (current === null || asking) return;
+    asking = true;
+    const asked = current;
+    const answer = await world.askCity(asked);
+    asking = false;
+    if (current !== asked) return;
+    detail = answer;
+    fill();
+    const s = settlement();
+    const next = s ? lookKey(s, drawnAge(world.store.civs.get(s.civ)), detail?.owners.length ?? 1) + (detail ? `|${detail.biome}` : "") : "";
+    if (next !== key) {
+      key = next;
+      draw();
+    }
+  };
+
+  const stop = (): void => {
+    if (timer !== null) clearInterval(timer);
+    timer = null;
+    current = null;
+    detail = null;
+  };
+
+  world.openCity = (id: number): void => {
+    if (!world.store.settlements.has(id)) return;
+    current = id;
+    detail = null;
+    key = "";
+    frame = 0;
+    plan = null;
+    world.panels.open(panel, stop);
+    current = id;
+    fill();
+    draw();
+    void refresh();
+    if (timer !== null) clearInterval(timer);
+    const s = settlement();
+    if (!still) {
+      timer = setInterval(() => {
+        if (s?.endedYear !== null && settlement()?.endedYear !== null) return;
+        frame++;
+        draw();
+      }, 167);
+    }
+    body.focus({ preventScroll: true });
+    body.scrollTop = 0;
+  };
+
+  return {
+    frame() {
+      if (current === null) return;
+      const now = performance.now();
+      if (now - last < 500) return;
+      last = now;
+      void refresh();
+    },
+  };
 }
