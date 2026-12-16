@@ -308,7 +308,7 @@ const ACCOMPANIMENT: ((c: Context) => void)[] = [
   (c) => {
     const tones = chord(c);
     for (let s = 0; s < 8; s += 2) degree(c, "lute", s, 2, nth(tones, (s >> 1) % 3), -1, 0.3);
-    sustained(c, "chant", -1, 0.2);
+    sustained(c, "chant", -1, 0.3);
   },
   // Sail: oom-pah concertina chords in 6/8, a soft pad.
   (c) => {

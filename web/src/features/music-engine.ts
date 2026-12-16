@@ -6,7 +6,7 @@ import { type Bus, impulse, playNote, tailOf } from "./music-voices";
 
 export const MAX_VOICES = 24;
 /** Overall level before the user's volume: about -20 dB. */
-export const LEVEL = 0.1;
+export const LEVEL = 0.25;
 const LOOK_AHEAD = 0.3;
 const COMPOSE_AHEAD = 2;
 
@@ -114,13 +114,13 @@ class Lane {
     this.bus = { dry, wet };
     for (const fade of this.fades) {
       fade.gain.value = 0;
-      fade.gain.setValueCurveAtTime(curve(true), start, first ? 1.5 : fadeIn);
+      ramp(fade.gain, start, first ? 1.5 : fadeIn, true);
     }
   }
 
   fadeOut(start: number, seconds: number): void {
     for (const fade of this.fades) {
-      fade.gain.setValueCurveAtTime(curve(false), start, seconds);
+      ramp(fade.gain, start, seconds, false);
     }
     this.until = start + seconds;
   }
@@ -132,14 +132,14 @@ class Lane {
   }
 }
 
-/** Equal-power fade curve, up or down. */
-function curve(up: boolean): Float32Array {
-  const values = new Float32Array(64);
-  for (let i = 0; i < values.length; i++) {
-    const x = i / (values.length - 1);
-    values[i] = Math.sin((up ? x : 1 - x) * Math.PI * 0.5);
+/** An equal-power fade as short straight steps. Curves of the Web Audio API are not used: some browsers drop them. */
+function ramp(param: AudioParam, start: number, seconds: number, up: boolean): void {
+  const steps = 16;
+  param.setValueAtTime(up ? 0 : 1, start);
+  for (let i = 1; i <= steps; i++) {
+    const x = i / steps;
+    param.linearRampToValueAtTime(Math.sin((up ? x : 1 - x) * Math.PI * 0.5), start + seconds * x);
   }
-  return values;
 }
 
 /** What the mixer is asked to play. */
@@ -179,7 +179,9 @@ export class Mixer {
     if (!this.#current) this.#current = new Lane(this.ctx, this.master, this.wanted.age, this.wanted.mood, this.startBar, now + 0.15, 1.5, true);
     this.#compose(now, ahead);
     for (const lane of [this.#current, ...this.ending]) this.#play(lane, now, ahead);
-    for (const lane of this.ending.filter((l) => l.until + 6 < now)) {
+    // An offline render plays later than it is built, so nothing may be cut loose in it.
+    const gone = this.ctx instanceof OfflineAudioContext ? [] : this.ending.filter((l) => l.until + 6 < now);
+    for (const lane of gone) {
       lane.dispose();
       this.ending.splice(this.ending.indexOf(lane), 1);
     }
