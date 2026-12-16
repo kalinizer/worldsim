@@ -168,7 +168,7 @@ export function paintTown(input: PlanInput, colors: TownColors, look: TownLook, 
   return { w: W, h: H, pixels };
 }
 
-function paintField(thing: Thing, set: (x: number, y: number, c: Rgb) => void, input: PlanInput, biome: number): void {
+function paintField(thing: Thing, set: (x: number, y: number, c: Rgb) => void, _input: PlanInput, biome: number): void {
   const green = thing.variant === 1;
   const furrow = green ? TERRAIN[4]![0]! : TERRAIN[3]![0]!;
   const crop = green ? TERRAIN[2]![2]! : thing.variant === 2 ? TERRAIN[6]![1]! : TERRAIN[3]![2]!;
