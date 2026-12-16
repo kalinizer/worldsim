@@ -1,13 +1,23 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "vitest";
 import { Camera } from "../src/map/camera";
-import { Heights, TOP } from "../src/map/deep/heights";
+import { Heights, TOP, scatter } from "../src/map/deep/heights";
+import { buildShape, shapeName, templeName } from "../src/map/deep/kit";
+import { FAITH_GENES, GENES, adapt, codeOf, faithCode, faithStyle, folkStyle, styleOf, type Gene } from "../src/map/deep/styles";
 import { carve } from "../src/map/deep/mesh";
 import { MODELS } from "../src/map/deep/models";
 import { PAIRS, SHADE } from "../src/map/deep/palette-pairs";
 import { plantSquare } from "../src/map/deep/plants";
-import { SMOKE, THING, planTown } from "../src/map/deep/towns";
+import { SMOKE, THING, lots, planTown, type Builders } from "../src/map/deep/towns";
 import { LOOKS } from "../src/features/sites-art";
 import { EVENT_COLORS } from "../src/map/palette";
+
+/** Some people and some faith, as the map would find them. */
+function builders(id: number): Builders {
+  const folk = adapt(folkStyle(42, id, new Map()), 2 + (id % 8), id % 3);
+  const ruler = adapt(folkStyle(42, id + 500, new Map()), 2 + (id % 8), id % 3);
+  return { folk: codeOf(folk), layout: folk.layout, ruler: codeOf(ruler), faith: faithCode(faithStyle(42, id, new Map())), faithColor: 4, biome: 2 + (id % 8) };
+}
 
 /** An island with a mountain in the middle and a river going south. */
 function island(width = 120, height = 80) {
@@ -105,13 +115,13 @@ test("at 2x the 3D view lines up with the flat map", () => {
 test("towns use known models and colors, stay on dry land and never change", () => {
   for (let size = 0; size <= 7; size++) {
     for (let group = 0; group <= 4; group++) {
-      const look = { id: size * 10 + group, x: 50, y: 50, size, group, color: 3, capital: true };
+      const look = { id: size * 10 + group, x: 50, y: 50, size, age: [3, 4, 5, 6, 7][group]!, group, color: 3, capital: true, ...builders(size * 10 + group) };
       const dry = (x: number) => x < 53;
       for (const far of [false, true]) {
         const plan = planTown(look, dry, far);
         expect([...planTown(look, dry, far).things]).toEqual([...plan.things]);
         for (const [model, list] of plan.things) {
-          expect(MODELS[model], model).toBeDefined();
+          expect(MODELS[model]?.() ?? buildShape(model), model).toBeTruthy();
           expect(list.length % THING).toBe(0);
           for (let i = 0; i < list.length; i += THING) {
             expect(list[i + 6]).toBeLessThan(PAIRS.length);
@@ -150,4 +160,73 @@ test("woods grow on land only and not in rivers", () => {
 test("event colors sit where the markers look for them", () => {
   expect(PAIRS.length).toBe(SHADE.event + EVENT_COLORS.length);
   expect(SMOKE).toBeGreaterThan(PAIRS.length);
+});
+
+test("there are more than 10,000 kinds of house, and each one looks different", () => {
+  const seen = new Set<string>();
+  // Single peoples, drawn at random as the game does it.
+  for (let folk = 1; folk <= 14_000; folk++) {
+    const biome = 2 + (folk % 8);
+    const mesh = buildShape(shapeName("h0", codeOf(adapt(folkStyle(7, folk, new Map()), biome, folk % 3)), biome, 1))!;
+    if (folk % 500 === 0) expect(mesh.spots.every(Number.isFinite)).toBe(true);
+    expect(mesh.corners).toBeLessThan(900);
+    const sides = mesh.spots.map((value) => Math.round(value * 50));
+    seen.add(createHash("sha1").update(String(sides)).update(String(mesh.colors)).digest("hex"));
+  }
+  expect(seen.size).toBeGreaterThan(10_000);
+});
+
+test("every choice of every style builds a solid", () => {
+  const plain = Object.fromEntries(Object.keys(GENES).map((gene) => [gene, 0])) as Record<Gene, number>;
+  const shapes = ["camp", "h0", "h1", "h2", "hall", "keep", "wall", "wallTower", "gate", "flats", "tall", "office", "tower", "pod"] as const;
+  for (const [gene, count] of Object.entries(GENES)) {
+    for (let choice = 0; choice < count; choice++) {
+      const code = codeOf({ ...plain, [gene]: choice });
+      expect(styleOf(code)).toEqual({ ...plain, [gene]: choice });
+      for (const shape of shapes) {
+        for (const era of [0, 1, 2]) {
+          const mesh = buildShape(shapeName(shape, code, 2 + (choice % 8), era))!;
+          expect(mesh.corners, `${shape} ${gene} ${choice}`).toBeGreaterThan(0);
+          expect(mesh.corners % 3).toBe(0);
+          expect(mesh.spots.every(Number.isFinite), `${shape} ${gene} ${choice}`).toBe(true);
+        }
+      }
+    }
+  }
+  for (let form = 0; form < FAITH_GENES.form; form++) {
+    for (const size of [0, 1]) {
+      for (let crown = 0; crown < FAITH_GENES.crown; crown++) {
+        const mesh = buildShape(templeName(faithCode({ form, size, crown, wall: crown, cover: crown % 4 })))!;
+        expect(mesh.corners).toBeGreaterThan(0);
+        expect(mesh.spots.every(Number.isFinite), `temple ${form} ${size} ${crown}`).toBe(true);
+      }
+    }
+  }
+});
+
+test("daughter peoples build much like their mothers", () => {
+  const kin = new Map([[1, { id: 1, parent: 0 }], [2, { id: 2, parent: 1 }], [3, { id: 3, parent: 0 }]]);
+  const same = (a: number, b: number) => {
+    const [one, two] = [folkStyle(42, a, kin), folkStyle(42, b, kin)];
+    return (Object.keys(GENES) as Gene[]).filter((gene) => one[gene] === two[gene]).length;
+  };
+  expect(same(1, 2)).toBeGreaterThanOrEqual(9);
+  expect(same(1, 2)).toBeGreaterThan(same(1, 3));
+});
+
+test("level roofs do not stand in the snow, and deserts have no steep ones", () => {
+  for (let folk = 1; folk < 200; folk++) {
+    const style = folkStyle(3, folk, new Map());
+    expect([11, 12, 13]).not.toContain(adapt(style, 8).roof);
+    expect([0, 1, 2, 5, 6, 7]).not.toContain(adapt(style, 6).roof);
+  }
+});
+
+test("towns of every layout keep their houses inside", () => {
+  for (let layout = 0; layout < GENES.layout; layout++) {
+    let draws = 0;
+    const found = lots(layout, 40, 5, () => scatter(layout, draws++));
+    expect(found.length).toBeGreaterThan(30);
+    for (const [x, y] of found) expect(Math.hypot(x, y)).toBeLessThan(6.5);
+  }
 });

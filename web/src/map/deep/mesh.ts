@@ -28,6 +28,8 @@ export const INK = {
   water: fixed("#4D707D"),
   leaf: fixed("#738D5C"),
   mars: fixed(LATER.mars),
+  timber: fixed("#894A20"),
+  clay: fixed(LATER.mars),
   main: { color: rgb("#8E8476"), kind: PAINT.main },
   dark: { color: rgb("#635C53"), kind: PAINT.dark },
   /** Glass by day, lit at night. */

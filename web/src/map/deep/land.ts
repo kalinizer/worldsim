@@ -1,5 +1,6 @@
 import type { Camera } from "../camera";
 import { Heights, scatter } from "./heights";
+import { buildShape } from "./kit";
 import { CORNER_BYTES, carve, type Mesh } from "./mesh";
 import { MODELS } from "./models";
 import { PAIRS, SHADE } from "./palette-pairs";
@@ -45,6 +46,8 @@ const LYING = new Set(["dirt", "road", "field", "rail", "highway", "wake"]);
 const GROUND_ORDER = ["wake", "road", "highway", "rail", "dirt", "field"];
 /** Below this many pixels per cell, towns are drawn with fewer, larger buildings. */
 const FAR = 5.8;
+/** About 30 MB on the graphics card. */
+const MOST_CORNERS = 1_500_000;
 const NO_SHADOW = new Set(["puff", "satellite", "crater"]);
 const USE = { stand: 0, lie: 1, shadow: 2, plant: 3, plantShadow: 4 } as const;
 /** Small pictures are about this high, whatever the window. */
@@ -66,11 +69,13 @@ export class DeepLand {
   readonly #last: Program;
   readonly #empty: WebGLVertexArrayObject;
   readonly #shapes: WebGLVertexArrayObject;
-  readonly #shapeBuffer: WebGLBuffer;
-  readonly #packed: ArrayBuffer[] = [];
+  #shapeBuffer: WebGLBuffer;
+  /** Shapes that still have to go to the graphics card, with their first corner. */
+  readonly #packed: { at: number; data: ArrayBuffer }[] = [];
   readonly #meshes = new Map<string, { first: number; count: number }>();
   #corners = 0;
-  #meshesNew = false;
+  /** How many corners fit in the buffer. */
+  #room = 0;
   readonly #textures: { height: WebGLTexture; kind: WebGLTexture; pairs: WebGLTexture; clear: WebGLTexture };
   readonly #clear: Uint8Array<ArrayBuffer>;
   readonly #plants = new Map<number, Batch>();
@@ -117,7 +122,7 @@ export class DeepLand {
     const here = new Set<number>();
     for (const look of looks) {
       here.add(look.id);
-      const key = `${look.x},${look.y},${look.size},${look.group},${look.color},${look.capital}`;
+      const key = `${look.x},${look.y},${look.size},${look.age},${look.color},${look.capital},${look.folk},${look.ruler},${look.faith}${look.faithColor}`;
       const known = this.#towns.get(look.id);
       if (known?.key === key) continue;
       this.#towns.set(look.id, { look, key, near: null, far: null });
@@ -225,6 +230,13 @@ export class DeepLand {
           else all.set(model, [...list]);
         }
       }
+      // Styles are built when they first come into view. When too many have piled up, start over.
+      if (this.#corners > MOST_CORNERS) this.#forgetStyles();
+      for (const model of all.keys()) {
+        if (this.#meshes.has(model)) continue;
+        const mesh = buildShape(model);
+        if (mesh) this.#addMesh(model, mesh);
+      }
       this.#upload(this.#townBatch, all, gl.DYNAMIC_DRAW);
       this.#townKey = townKey;
       this.#townsChanged = false;
@@ -233,8 +245,9 @@ export class DeepLand {
     for (const prop of picture.props) {
       if (prop.x < bounds.left - 8 || prop.x > bounds.right + 8 || prop.y < bounds.top - 10 || prop.y > bounds.bottom + 14) continue;
       if (!this.#meshes.has(prop.model)) {
-        if (!prop.carve) continue;
-        this.#addMesh(prop.model, carve(prop.carve.grid, prop.carve.unit, prop.carve.thick));
+        const mesh = prop.carve ? carve(prop.carve.grid, prop.carve.unit, prop.carve.thick) : buildShape(prop.model);
+        if (!mesh) continue;
+        this.#addMesh(prop.model, mesh);
       }
       put(moving, prop.model, prop);
     }
@@ -258,7 +271,7 @@ export class DeepLand {
       }
       return batch;
     });
-    if (this.#meshesNew) this.#uploadMeshes();
+    if (this.#packed.length > 0) this.#uploadMeshes();
     this.#resize(low.width, low.height);
 
     gl.disable(gl.BLEND);
@@ -442,29 +455,61 @@ export class DeepLand {
 
   #addMesh(name: string, mesh: Mesh): void {
     this.#meshes.set(name, { first: this.#corners, count: mesh.corners });
-    this.#packed.push(mesh.pack());
+    this.#packed.push({ at: this.#corners, data: mesh.pack() });
     this.#corners += mesh.corners;
-    this.#meshesNew = true;
   }
 
+  /** Throws away all shapes that depend on a style. */
+  #forgetStyles(): void {
+    const gl = this.#gl;
+    const keep: [string, ArrayBuffer][] = [];
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#shapeBuffer);
+    for (const [name, { first, count }] of this.#meshes) {
+      if (name.includes("/")) continue;
+      const data = new Uint8Array(count * CORNER_BYTES);
+      const waiting = this.#packed.find(({ at }) => at === first);
+      if (waiting) data.set(new Uint8Array(waiting.data));
+      else gl.getBufferSubData(gl.ARRAY_BUFFER, first * CORNER_BYTES, data);
+      keep.push([name, data.buffer]);
+    }
+    this.#meshes.clear();
+    this.#packed.length = 0;
+    this.#corners = this.#room = 0;
+    for (const [name, data] of keep) {
+      const count = data.byteLength / CORNER_BYTES;
+      this.#meshes.set(name, { first: this.#corners, count });
+      this.#packed.push({ at: this.#corners, data });
+      this.#corners += count;
+    }
+  }
+
+  /** Sends new shapes to the graphics card. The buffer doubles when it is full. */
   #uploadMeshes(): void {
     const gl = this.#gl;
-    const all = new Uint8Array(this.#corners * CORNER_BYTES);
-    let at = 0;
-    for (const pack of this.#packed) {
-      all.set(new Uint8Array(pack), at);
-      at += pack.byteLength;
-    }
     gl.bindVertexArray(this.#shapes);
+    if (this.#corners > this.#room) {
+      const before = this.#room;
+      const old = this.#shapeBuffer;
+      this.#room = Math.max(this.#corners, 1 << 16, before * 2);
+      this.#shapeBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.#shapeBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, this.#room * CORNER_BYTES, gl.STATIC_DRAW);
+      if (before > 0) {
+        gl.bindBuffer(gl.COPY_READ_BUFFER, old);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, before * CORNER_BYTES);
+        gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+      }
+      gl.deleteBuffer(old);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, CORNER_BYTES, 0);
+      gl.vertexAttribPointer(1, 3, gl.BYTE, true, CORNER_BYTES, 12);
+      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, CORNER_BYTES, 16);
+      for (let i = 0; i < 5; i++) gl.enableVertexAttribArray(i);
+      for (const i of [3, 4]) gl.vertexAttribDivisor(i, 1);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#shapeBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, CORNER_BYTES, 0);
-    gl.vertexAttribPointer(1, 3, gl.BYTE, true, CORNER_BYTES, 12);
-    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, CORNER_BYTES, 16);
-    for (let i = 0; i < 5; i++) gl.enableVertexAttribArray(i);
-    for (const i of [3, 4]) gl.vertexAttribDivisor(i, 1);
+    for (const { at, data } of this.#packed) gl.bufferSubData(gl.ARRAY_BUFFER, at * CORNER_BYTES, data);
+    this.#packed.length = 0;
     gl.bindVertexArray(null);
-    this.#meshesNew = false;
   }
 
   #resize(width: number, height: number): void {

@@ -1,8 +1,9 @@
 import { Application, BufferImageSource, Container, RenderTexture, Sprite, Text, Texture, type TextStyleOptions, type WebGLRenderer } from "pixi.js";
-import type { Civ, HistoryEvent, MapLabel, RegionInfo, Settlement, WorldInfo } from "../contract";
+import type { Civ, HistoryEvent, Lands, MapLabel, RegionInfo, Settlement, WorldInfo } from "../contract";
 import { MARKERS, ageGroup, settlementGrid, variantOf, withFlag } from "../sprites/grids";
 import { paintSprite } from "../sprites/paint";
 import type { Moment } from "../store";
+import { BuilderBook, type Kin } from "./builders";
 import { Camera, type Point } from "./camera";
 import { DeepLand, type Prop, type Way } from "./deep/land";
 import { SHADE } from "./deep/palette-pairs";
@@ -63,6 +64,8 @@ export class MapView {
   readonly #regions: RegionInfo[];
   readonly #cellRegion: Uint16Array;
   readonly #political: PoliticalLayer;
+  readonly #builders: BuilderBook;
+  #lands: Lands | null = null;
   readonly #tint: Sprite;
   /** Everything measured in cells. Scaled by the zoom level. */
   readonly #world = new Container();
@@ -105,6 +108,7 @@ export class MapView {
     parent: HTMLElement,
     layers: TerrainLayers & { cellRegion: Uint16Array },
     world: WorldInfo,
+    kin: Kin,
     events: MapEvents,
   ): Promise<MapView> {
     const app = new Application();
@@ -113,19 +117,21 @@ export class MapView {
     app.canvas.setAttribute("role", "img");
     app.canvas.setAttribute("aria-label", "World map");
     parent.prepend(app.canvas);
-    return new MapView(app, layers, world, events);
+    return new MapView(app, layers, world, kin, events);
   }
 
   private constructor(
     app: Application,
     layers: TerrainLayers & { cellRegion: Uint16Array },
     world: WorldInfo,
+    kin: Kin,
     events: MapEvents,
   ) {
     this.#app = app;
     this.#events = events;
     this.#regions = world.regions;
     this.#cellRegion = layers.cellRegion;
+    this.#builders = new BuilderBook(world.seed, kin, (x, y) => layers.biome[y * world.width + x] ?? 0);
     this.camera = new Camera(world.width, world.height);
     this.#political = new PoliticalLayer(world.width, layers.biome, layers.cellRegion, world.regionCount);
     const picture = (plain: boolean) => new Sprite(pixelTexture(new Uint8Array(paintTerrain(layers, plain).buffer), world.width, world.height));
@@ -159,8 +165,9 @@ export class MapView {
   // ---- What the simulation changed ----
 
   /** `store` may also be a moment in the past. */
-  update(store: Moment, owner: Uint16Array): void {
-    const touched = this.#political.update(owner, store.civs);
+  update(store: Moment, lands: Lands): void {
+    this.#lands = lands;
+    const touched = this.#political.update(lands.owner, store.civs);
     if (touched.size > 0) {
       this.#tint.texture.source.update();
       for (const id of touched) this.#placeRealm(id, store.civs.get(id));
@@ -404,7 +411,11 @@ export class MapView {
     if (!moment) return;
     const looks = [...this.#towns.values()].map(({ settlement, capital }) => {
       const civ = moment.civs.get(settlement.civ);
-      return { id: settlement.id, x: settlement.x + 0.5, y: settlement.y + 0.5, size: settlement.size, group: ageGroup(civ?.age ?? 0), color: civ?.color ?? 0, capital };
+      const age = civ?.age ?? 0;
+      return {
+        id: settlement.id, x: settlement.x + 0.5, y: settlement.y + 0.5, size: settlement.size, age, group: ageGroup(age),
+        color: civ?.color ?? 0, capital, ...this.#builders.of(settlement, civ, this.#lands),
+      };
     });
     this.#deep!.setTowns(looks);
   }
