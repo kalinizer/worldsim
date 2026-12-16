@@ -7,7 +7,7 @@ use world_sim_core::Sim;
 
 /// The event types, in the order of the contract.
 const KINDS: [&str; 11] = [
-    "war", "found", "diplo", "disc", "fall", "faith", "politics", "economy", "culture", "disaster",
+    "war", "found", "diplo", "disc", "fall", "faith", "disaster", "culture", "economy", "politics",
     "explore",
 ];
 
