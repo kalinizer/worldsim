@@ -14,8 +14,8 @@ const SLOPE = 2;
 const FOAM = rgb(COAST_FOAM);
 const WATER = rgb(RIVER);
 
-/** Paints the land and sea as RGBA, one pixel per cell. */
-export function paintTerrain({ width, height, biome, elevation, flags }: TerrainLayers): Uint8ClampedArray<ArrayBuffer> {
+/** Paints the land and sea as RGBA, one pixel per cell. `plain` leaves out light and foam, which the 3D view adds itself. */
+export function paintTerrain({ width, height, biome, elevation, flags }: TerrainLayers, plain = false): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(width * height * 4);
   const isLand = (i: number) => biome[i]! >= FIRST_LAND_BIOME;
 
@@ -30,10 +30,10 @@ export function paintTerrain({ width, height, biome, elevation, flags }: Terrain
           (x + 1 < width && isLand(i + 1)) ||
           (y > 0 && isLand(i - width)) ||
           (y + 1 < height && isLand(i + width));
-        if (touchesLand) color = FOAM;
+        if (touchesLand && !plain) color = FOAM;
       } else if (flags[i]! & RIVER_FLAG) {
         color = WATER;
-      } else if (x > 0 && y > 0 && isLand(i - width - 1)) {
+      } else if (!plain && x > 0 && y > 0 && isLand(i - width - 1)) {
         const rise = elevation[i]! - elevation[i - width - 1]!;
         if (rise >= SLOPE) color = shades[2];
         else if (rise <= -SLOPE) color = shades[0];

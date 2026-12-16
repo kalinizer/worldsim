@@ -101,12 +101,13 @@ export function vehicleCount(traffic: number): number {
 
 /** Where a vehicle is at a moment: an index into the path, and whether it heads for the end. Even pace there and back. */
 export function travel(steps: number, kind: number, seconds: number, id: number, index: number, count: number) {
-  if (steps <= 0) return { at: 0, forward: true };
+  if (steps <= 0) return { at: 0, exact: 0, forward: true };
   const shift = 2 * (((id * 0.6180339887 + index / count) % 1 + 1) % 1);
   const oneWay = steps / (SPEED[kind] ?? 2);
   const phase = (((seconds / oneWay + shift) % 2) + 2) % 2;
   const forward = phase < 1;
-  return { at: Math.round((forward ? phase : 2 - phase) * steps), forward };
+  const exact = (forward ? phase : 2 - phase) * steps;
+  return { at: Math.round(exact), exact, forward };
 }
 
 /** The route nearest to a spot on the map, if one passes within `radius` cells. */

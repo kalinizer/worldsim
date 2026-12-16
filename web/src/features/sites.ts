@@ -2,6 +2,8 @@ import { Container, Sprite, type Texture } from "pixi.js";
 import { LAND, SITE, type Site } from "../contract";
 import type { Feature, View, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
+import type { Prop } from "../map/deep/land";
+import { SMOKE } from "../map/deep/towns";
 import { pixelTexture } from "../map/view";
 import { paintSprite } from "../sprites/paint";
 import { make, refill } from "../ui/dom";
@@ -11,6 +13,12 @@ import { anchorOf, builtBy, chooseShown, isLine, isStanding, KIND_NAMES, lineGri
 import "./sites.css";
 
 const ICON = "M3 15h12M4.5 15V8M9 15V8M13.5 15V8M3 8h12L9 3z";
+
+/** Size of a sprite pixel in cells, and how many pixels thick, for solids that are not round. */
+const SOLID: Readonly<Record<string, readonly [number, number]>> = {
+  ruin0: [0.24, 9], ruin1: [0.24, 9], ruin2: [0.24, 9], dig: [0.22, 10], dam: [0.36, 3], arch: [0.3, 3], library: [0.36, 9], palace: [0.38, 9], gardens: [0.36, 0],
+  cathedral: [0.38, 10], temple: [0.3, 9], obelisk: [0.3, 0], column: [0.3, 0], launchPad: [0.34, 0], colossus: [0.38, 5],
+};
 
 interface Entry {
   site: Site;
@@ -27,13 +35,17 @@ interface Entry {
 export function setUp(world: World): Feature {
   const { map, store } = world;
   const root = new Container();
-  map.layer("ground").addChild(root);
+  /** Canals lie on the ground in 3D too. Everything else becomes a solid. */
+  const water = new Container();
+  map.layer("ground").addChild(water, root);
+  map.addProps([root], solids);
   const textures = new Map<string, Texture>();
   const entries = new Map<number, Entry>();
   const anchors = new Map<number, { x: number; y: number }>();
   let view: View = { year: store.year, moment: store, lands: undefined as never, live: true };
   let shownKey = "";
   let shown = new Set<number>();
+  let live = new Set<number>();
 
   const colorOf = (civ: number) => store.civs.get(civ)?.color ?? 0;
   const texture = (key: string, grid: readonly string[], color: number): Texture => {
@@ -53,7 +65,7 @@ export function setUp(world: World): Feature {
     entry?.sprite.destroy();
     const sprite = new Sprite();
     sprite.visible = false;
-    root.addChild(sprite);
+    (site.kind === SITE.canal ? water : root).addChild(sprite);
     if (isLine(site.kind)) {
       const lines = lineGrid(site.kind, site.points);
       if (!lines) return null;
@@ -108,7 +120,7 @@ export function setUp(world: World): Feature {
     if (key === shownKey) return;
     shownKey = key;
     const placed: Placed[] = [];
-    const live = new Set<number>();
+    live = new Set();
     for (const site of standing) {
       const entry = ensure(site);
       if (!entry) continue;
@@ -121,6 +133,52 @@ export function setUp(world: World): Feature {
     for (const [id, entry] of entries) entry.sprite.visible = live.has(id) && shown.has(id);
     if (smoke()) map.animate(smoke);
     map.changed();
+  }
+
+  /** A solid mountain needs more room than its sprite, so it steps aside for a town. */
+  function besideTowns(x: number, y: number, id: number): { x: number; y: number } {
+    for (const town of view.moment.standing.values()) {
+      const [dx, dy] = [x - town.x, y - town.y];
+      const away = Math.hypot(dx, dy);
+      const room = town.size >= 5 ? 11.5 : 9;
+      if (away >= room) continue;
+      const angle = away > 1 ? Math.atan2(dy, dx) : id * 2.4;
+      return { x: town.x + Math.cos(angle) * room, y: town.y + Math.sin(angle) * room };
+    }
+    return { x, y };
+  }
+
+  function solids(): Prop[] {
+    const props: Prop[] = [];
+    const time = performance.now() / 1000;
+    for (const id of live) {
+      const { site, look, color, cells, ash } = entries.get(id)!;
+      if (site.kind === SITE.canal) continue;
+      if (site.kind === SITE.wall) {
+        cells.forEach((cell, i) => {
+          const [before, after] = [cells[Math.max(0, i - 2)]!, cells[Math.min(cells.length - 1, i + 2)]!];
+          const turn = Math.atan2(after.y - before.y, after.x - before.x);
+          props.push({ model: "wall", x: cell.x + 0.5, y: cell.y + 0.5, turn, color, size: 1.25, tall: 1.15 });
+          if (i % 9 === 4) props.push({ model: "wallTower", x: cell.x + 0.5, y: cell.y + 0.5, turn, color, size: 1.5, tall: 1.5 });
+        });
+        continue;
+      }
+      const at = anchors.get(id);
+      const grid = LOOKS[look];
+      if (!at || !grid) continue;
+      if (look === "volcano") {
+        const spot = besideTowns(at.x + 0.5, at.y - 1, id);
+        props.push({ model: "volcano", ...spot, color });
+        for (let k = 0; ash && k < 6; k++) {
+          const age = (time * 0.16 + k / 6) % 1;
+          props.push({ model: "puff", x: spot.x + age * 3, y: spot.y, lift: 4.6 + age * 6, size: 1.5 + age * 4, turn: age * 3, color: SMOKE, seed: 0.9 * (1 - age) });
+        }
+        continue;
+      }
+      const [unit, thick] = SOLID[look] ?? [0.4, 0];
+      props.push({ model: look, carve: { grid, unit, thick }, x: at.x + 0.5, y: at.y - 1, color, seed: (id * 0.37) % 1 });
+    }
+    return props;
   }
 
   // ---- Hover label ----

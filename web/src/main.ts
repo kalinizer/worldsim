@@ -209,6 +209,27 @@ function setMode(mode: MapMode): void {
   }
 }
 
+/** Remembered for the next visit. */
+const DEEP_KEY = "land-3d";
+
+function wantsDeep(): boolean {
+  try {
+    return localStorage.getItem(DEEP_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function setDeep(on: boolean): void {
+  map?.setDeep(on);
+  element("deep").setAttribute("aria-pressed", String(on));
+  try {
+    localStorage.setItem(DEEP_KEY, on ? "on" : "off");
+  } catch {
+    // Without storage the choice lasts until the page closes.
+  }
+}
+
 function showTooltip(): void {
   const settlement: Settlement | undefined = hovered ? store.standing.get(hovered.id) : undefined;
   if (hovered && settlement) tooltip.show(settlement, hovered.at, store);
@@ -231,6 +252,9 @@ async function start(message: Ready): Promise<void> {
       if (settlement) openCity(settlement.id);
     },
   });
+  if (import.meta.env.DEV) Object.assign(window, { map, store });
+  if (map.canGoDeep) setDeep(wantsDeep());
+  else element("deep").hidden = true;
   chronicle = new Chronicle(store, ["", ...world.regions.map((region) => region.name)], showEvent, () => openChronicle(false));
   startFeatures(message, map);
   for (const feature of features) feature.frame?.(null, now());
@@ -284,6 +308,7 @@ worker.onerror = (event) => showError(event.message || "The simulation worker st
 
 element("zoom-in").addEventListener("click", () => map?.zoomBy(1));
 element("zoom-out").addEventListener("click", () => map?.zoomBy(-1));
+element("deep").addEventListener("click", () => setDeep(element("deep").getAttribute("aria-pressed") !== "true"));
 element("recenter").addEventListener("click", () => map?.recenter());
 element("open-log").addEventListener("click", () => openChronicle(true));
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-mode]")) {

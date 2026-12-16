@@ -44,7 +44,7 @@ test("each kind paints in its own style, and shared stretches do not get darker"
 test("a vehicle is at the start, middle and end of its path at the right moments, and stays on it", () => {
   const steps = 40;
   const oneWay = steps / SPEED[2];
-  expect(travel(steps, 2, 0, 0, 0, 1)).toEqual({ at: 0, forward: true });
+  expect(travel(steps, 2, 0, 0, 0, 1)).toMatchObject({ at: 0, forward: true });
   expect(travel(steps, 2, oneWay / 2, 0, 0, 1).at).toBe(20);
   expect(travel(steps, 2, oneWay, 0, 0, 1).at).toBe(40);
   expect(travel(steps, 2, oneWay * 1.5, 0, 0, 1)).toEqual({ at: 20, forward: false });

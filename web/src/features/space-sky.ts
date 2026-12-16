@@ -22,6 +22,11 @@ export class Sky {
     this.#world = world;
     world.map.layer("sky").addChild(this.#layer);
     this.#layer.visible = false;
+    world.map.addProps([this.#layer], () =>
+      this.#layer.visible
+        ? this.#sats.map(({ site, body }) => ({ model: "satellite", x: body.x + 2, y: body.y + 1, lift: 13, size: 1.3, color: world.store.civs.get(site.civ)?.color ?? 0 }))
+        : [],
+    );
   }
 
   #texture(color: string, dark: string): Texture {

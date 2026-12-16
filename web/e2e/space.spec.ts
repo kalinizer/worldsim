@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const OUT = process.env.SPACE_SHOTS ?? "/tmp/claude-1000/s/688316577063/scratchpad";
+const OUT = process.env.SPACE_SHOTS ?? "test-results";
 
 test("before anything is in space there is no sky tool and no panel", async ({ page }) => {
   await page.goto("/?seed=42");

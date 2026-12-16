@@ -129,11 +129,27 @@ Map labels keep their size at every zoom level and are drawn smoothly. The no-bl
 
 ## Pixels and zoom
 
-- One cell is one map pixel. Zoom is 1x, 2x, 4x or 8x, with nearest-neighbor scaling.
+- One cell is one map pixel. The flat map is shown at 1x and 2x, and at 4x and 8x when 3D is switched off, with nearest-neighbor scaling.
 - The default is 2x, which fills a 1920 x 1080 window exactly. Windows narrower than 1,248 pixels start at 1x.
 - Zoom counts real screen pixels. On a display scaled to 125% or 150%, size the canvas in device pixels, or the pixels come out uneven.
 - Round the camera position to whole screen pixels.
 - Sprites are part of the map and scale with it.
+
+## The land in 3D
+
+Asked for by the user on 2026-12-17: the flat map from far away, and real land up close, like the map in Crusader Kings 3 but in the style of the first PlayStation. The code is in `web/src/map/deep/`.
+
+- **When:** zooming past 2x tips the view over and raises the hills. Levels are 4x, 8x, 16x, 32x and 64x. The view glides between them, and the spot under the pointer stays in place. A switch above the zoom buttons turns 3D off.
+- **Small, then enlarged:** the picture is drawn about 400 lines high and blown up with hard pixels. Never smooth it.
+- **The flat map lies on top:** everything on the `land` and `ground` layers is painted onto the hills, and `air` and `sky` hang over them. So every map mode works in 3D without extra code.
+- **Shapes:** low-poly, flat faces, at most a few hundred corners each, in `models.ts`. Site sprites are carved into solids by `carve` in `mesh.ts`.
+- **Colors:** only the palette above. Light, haze and the dither pattern may change the result, as the civ tint does. Light comes from the left and slightly from the front.
+- **Outlines:** one small pixel, on the edge of things that stand out from what is behind them. Softer on trees.
+- **Shadows** repaint the ground in a darker shade, so two shadows never add up.
+- **Realm tint** fades from full at 8x to 40% at 64x, so the land shows. Woods take on a little of it.
+- **Night:** windows light up one by one in City light, and lit land becomes a scatter of lamps.
+- **Towns** are laid out from their id, size, age and color, so the same town always looks the same. Below 6 pixels per cell they use fewer, larger buildings.
+- **Names** get a pale edge in 3D, because hills and roofs are busy.
 
 ## Sprites
 
