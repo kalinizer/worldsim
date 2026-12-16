@@ -1,4 +1,4 @@
-//! Runs many worlds to the year 1,500 CE and checks the history targets in docs/build-plan.md.
+//! Runs many worlds to the year 2,500 CE and checks the history targets in docs/build-plan.md.
 //!
 //! cargo run --release --manifest-path core/Cargo.toml --example batch -- [seeds] [first seed]
 
@@ -7,18 +7,28 @@ use std::{collections::BTreeMap, env, process::ExitCode, time::Instant};
 use serde_json::Value;
 use world_sim_core::Sim;
 
-const YEARS: i32 = 4_500;
+const YEARS: i32 = 5_500;
+/// Name, earliest and latest year the first civ should enter each age.
+const AGES: [(&str, i32, i32); 7] = [
+    ("first ancient", -2_499, -1_199),
+    ("first medieval", 200, 1_000),
+    ("first sail", 1_250, 1_700),
+    ("first industrial", 1_600, 1_950),
+    ("first modern", 1_750, 2_050),
+    ("first information", 1_850, 2_150),
+    ("first space", 1_900, 2_250),
+];
 
 #[derive(Default)]
 struct Run {
     live: Vec<usize>,
-    first: [Option<i32>; 2],
+    first: [Option<i32>; 7],
     tribal_at_medieval: usize,
     ended: usize,
     longest_hold: i32,
     events: usize,
     major: usize,
-    by_type: [usize; 5],
+    by_type: [usize; 11],
     mixed_ages: i32,
     people: f64,
     owned: f64,
@@ -77,7 +87,7 @@ fn run(seed: u32) -> Run {
                 }
             }
         }
-        let distinct = (0..3).filter(|age| ages.contains(age)).count();
+        let distinct = (0..8).filter(|age| ages.contains(age)).count();
         result.mixed_ages += i32::from(distinct >= 2);
         if sim.year() >= -1_499 {
             result.live.push(realms.len());
@@ -135,31 +145,35 @@ fn main() -> ExitCode {
     let mut missed_by: BTreeMap<&str, u32> = BTreeMap::new();
     let mut too_many = false;
     println!(
-        "seed  live(min-max)  ancient  medieval  tribal  ended  >70%  events/yr  major/yr  W/F/Di/Ds/C            mixed  people  owned  top  emp  crowd  ms(avg/max)"
+        "seed  live(min-max)  first year of each age                    tribal  ended  >70%  events/yr  major/yr  events by type                                 mixed  people  owned  top  emp  crowd  ms(avg/max)"
     );
     for seed in first..first + count {
         let r = run(seed);
         let (low, high) = (*r.live.iter().min().unwrap(), *r.live.iter().max().unwrap());
         let rate = r.events as f64 / f64::from(YEARS);
-        let [ancient, medieval] = r.first.map(|year| year.unwrap_or(9_999));
-        let checks = [
-            ("live civs", low >= 4 && high <= 16),
-            ("first ancient", (-2_499..=-1_199).contains(&ancient)),
-            ("first medieval", (200..=1_000).contains(&medieval)),
+        let first_years = r.first.map(|year| year.unwrap_or(9_999));
+        let mut checks = vec![
+            ("live civs", low >= 4 && high <= 24),
             ("still tribal", r.tribal_at_medieval >= 1),
             ("ended", r.ended >= 8),
             ("dominance", r.longest_hold <= 300),
-            ("events", (0.2..=1.0).contains(&rate)),
+            ("events", (0.3..=1.6).contains(&rate)),
             ("mixed ages", r.mixed_ages >= 1_000),
             ("crowding", r.crowding > 3.0),
         ];
+        checks.extend(
+            AGES.iter()
+                .zip(first_years)
+                .map(|(age, year)| (age.0, (age.1..=age.2).contains(&year))),
+        );
         let missed: Vec<&str> = checks.iter().filter(|c| !c.1).map(|c| c.0).collect();
-        too_many |= high > 16;
+        too_many |= high > 24;
         for (name, met) in checks {
             *missed_by.entry(name).or_default() += u32::from(!met);
         }
         println!(
-            "{seed:4}  {low:5}-{high:<7}  {ancient:7}  {medieval:8}  {:6}  {:5}  {:4}  {rate:9.2}  {:8.2}  {:<22}  {:5}  {:5.1}M  {:4.0}%  {:2.0}%  {:3}  {:5.0}  {:.2}/{:.1}  {}",
+            "{seed:4}  {low:5}-{high:<7}  {:<40}  {:6}  {:5}  {:4}  {rate:9.2}  {:8.2}  {:<45}  {:5}  {:6.1}M  {:4.0}%  {:2.0}%  {:3}  {:5.0}  {:.2}/{:.1}  {}",
+            first_years.map(|year| year.to_string()).join(" "),
             r.tribal_at_medieval,
             r.ended,
             r.longest_hold,

@@ -12,7 +12,7 @@ beforeAll(() => {
   ({ memory } = initSync({ module }));
 });
 
-test("the page stays in step with a full 4,500-year history", { timeout: 60_000 }, () => {
+test("the page stays in step with a full 5,500-year history", { timeout: 60_000 }, () => {
   const store = new Store();
   let layer!: PoliticalLayer;
   let ready!: Extract<FromWorker, { kind: "ready" }>;
@@ -22,7 +22,7 @@ test("the page stays in step with a full 4,500-year history", { timeout: 60_000 
       ready = message;
       layer = new PoliticalLayer(960, message.biome, message.cellRegion, message.world.regionCount);
     } else if (message.kind === "frame") {
-      owner = message.regionOwner;
+      owner = message.lands.owner;
       store.apply(message.changes);
       layer.update(owner, store.civs);
     }
@@ -30,7 +30,7 @@ test("the page stays in step with a full 4,500-year history", { timeout: 60_000 
   host.handle({ kind: "init", seed: 42 });
 
   let [pairs, clashes] = [0, 0];
-  for (let year = 1; year <= 4_500; year++) {
+  for (let year = 1; year <= 5_500; year++) {
     host.handle({ kind: "step" });
     if (year % 100 !== 0) continue;
     // Which realms share a land border, and do any of them look the same?
@@ -44,7 +44,7 @@ test("the page stays in step with a full 4,500-year history", { timeout: 60_000 
       if (store.civs.get(key >> 16)!.color === store.civs.get(key & 65_535)!.color) clashes++;
     }
   }
-  expect(store.year).toBe(1501);
+  expect(store.year).toBe(2501);
   // A color is picked when a civ is born and kept for life, so borders that move later can clash.
   expect(clashes / pairs).toBeLessThan(0.05);
 

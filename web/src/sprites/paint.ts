@@ -1,4 +1,4 @@
-import { LABEL_INK, PAPER, rgb, type Rgb } from "../map/palette";
+import { LABEL_INK, LATER, PAPER, rgb, type Rgb } from "../map/palette";
 
 const FIXED: Record<string, Rgb> = {
   "1": rgb(LABEL_INK),
@@ -7,6 +7,14 @@ const FIXED: Record<string, Rgb> = {
   "4": rgb("#DCC793"),
   "7": rgb("#738D5C"),
   "8": rgb("#635C53"),
+  "9": rgb(LATER.brick),
+  a: rgb(LATER.steel),
+  b: rgb(LATER.glass),
+  c: rgb(LATER.light),
+  d: rgb("#D2573F"),
+  e: rgb("#4D707D"),
+  f: rgb(LATER.mars),
+  g: rgb(LATER.moon),
 };
 
 /** Turns a sprite grid into RGBA pixels, using `color` and `dark` for the owner's parts. */

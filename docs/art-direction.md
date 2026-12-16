@@ -54,6 +54,25 @@ Each biome has three shades. Base is the Figma color.
 - More than 12 civs can exist, so color alone never identifies one. Always show the name or emblem as well.
 - Tribes have no color. Their sprites use Stone `#8E8476` in place of the civ color, and Dark stone `#635C53` in place of the dark one.
 
+## Colors of the later ages
+
+| Name | Color | Use |
+|---|---|---|
+| Brick | `#9A4F3C` | Factories, chimneys, city houses |
+| Steel | `#7E8C99` | Trains, ships, towers, rockets |
+| Glass | `#9CC4D6` | Windows, tall buildings |
+| City light | `#FFD98A` | Lit windows, cities at night |
+| Smog | `#6B6459` | Smoke and dirty air |
+| Fallout | `#A8B84A` | Land after a nuclear strike |
+| Night | `#0E1626` | Nightfall over the map |
+| Space | `#0B0E18` | Behind the sky panel |
+| Mars | `#B5583A` | Mars |
+| Moon | `#C9C6BD` | The Moon |
+
+On the map, frost uses the Snow shades, floods use Ocean shallow, ash uses Dark stone, revolts use War, droughts use the Desert shades, and plague uses Violet. Faiths and peoples use the 12 civ colors. Overlays are painted cell by cell, with flat alpha and no blur.
+
+Event colors: Religion is Violet, Disaster is Rust, Culture is Rose, Economy is Ochre, Politics is Teal, Exploration is Cobalt.
+
 ## Interface
 
 | Token | Color | Use |
@@ -131,6 +150,14 @@ Stored in `web/src/sprites/` as rows of text. Each character is one pixel.
 | `6` | Civ dark |
 | `7` | Leaf, the Forest base `#738D5C` |
 | `8` | Dark stone `#635C53` |
+| `9` | Brick `#9A4F3C` |
+| `a` | Steel `#7E8C99` |
+| `b` | Glass `#9CC4D6` |
+| `c` | City light `#FFD98A` |
+| `d` | War `#D2573F` |
+| `e` | Water, the Ocean shallow base `#4D707D` |
+| `f` | Mars `#B5583A` |
+| `g` | Moon `#C9C6BD` |
 
 Example, a camp:
 
@@ -162,6 +189,9 @@ Example, a camp:
 | Town | Cluster of paper-colored houses with civ roofs | Ancient |
 | Walled town | Town inside a low stone wall with a gate | Ancient |
 | Castle | Stone keep with two towers | Medieval |
+| City | Dense houses around a domed hall | Sail |
+| Factory city | Brick halls with smoking chimneys | Industrial |
+| Metropolis | Steel and glass towers | Modern |
 
 - Outline every sprite in Label ink, so it reads on any biome.
 - Show the civ color in at least 8 pixels.
@@ -202,8 +232,6 @@ When the civ panel opens, the map mode and zoom controls move left to stay visib
 |---|---|---|
 | Smooth coastlines and soft shading | Pixel map with three flat shades | `CLAUDE.md` art rules |
 | 32 px settlement icons, one per age and rank | 16 x 16 sprites in five sizes, plus a capital flag | `CLAUDE.md` art rules |
-| Six ages in the track | Three: Tribal, Ancient, Medieval | Version 1 scope |
-| Religion map mode | Political and Terrain only | Religion is not simulated |
-| "Monarchy" in the civ panel | Age and trend only | Government is not simulated |
+| Six ages in the track | Eight, up to Space | `VISION.md` |
 | Solid relation badges in the civ panel | Tinted badges, as on the style sheet | Contrast |
 | Light text on brass filter chips | Canvas-colored text | Contrast |

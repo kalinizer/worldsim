@@ -1,18 +1,34 @@
 //! World history simulation. Owns all state and knows nothing about browsers.
 
+mod blocs;
 mod climate;
 pub mod contract;
 mod diplomacy;
+mod disasters;
+mod dynasty;
+mod economy;
+mod effects;
+mod faith;
+mod folk;
+mod genius;
 mod hash;
 mod history;
 mod learning;
+mod memory;
 mod names;
 mod noise;
 mod people;
+mod politics;
 mod realms;
+mod records;
 mod rng;
+mod routes;
+mod space;
 mod unrest;
+mod voyages;
 mod war;
+mod warfare;
+mod works;
 mod worldgen;
 
 use contract::{CONTRACT_VERSION, HEIGHT, RegionInfo, START_YEAR, WIDTH, WorldInfo};
@@ -101,6 +117,27 @@ impl Sim {
         to_json(&self.history.detail(id))
     }
 
+    /// Details for one settlement, or "null" if the id was never used.
+    pub fn city_detail_json(&self, id: u16) -> String {
+        to_json(&self.history.city_detail(id))
+    }
+
+    pub fn region_faith_ptr(&self) -> *const u16 {
+        self.history.faith_of.as_ptr()
+    }
+
+    pub fn region_folk_ptr(&self) -> *const u16 {
+        self.history.folk_of.as_ptr()
+    }
+
+    pub fn region_state_ptr(&self) -> *const u8 {
+        self.history.state.as_ptr()
+    }
+
+    pub fn region_development_ptr(&self) -> *const u8 {
+        self.history.development.as_ptr()
+    }
+
     pub fn biome_ptr(&self) -> *const u8 {
         self.history.world.biome.as_ptr()
     }
@@ -134,6 +171,17 @@ impl Sim {
 
     pub fn populations(&self) -> &[u32] {
         &self.history.people_rounded
+    }
+
+    /// For the batch tool and tests that look inside: faith, people, state bits, development.
+    pub fn land(&self, region: usize) -> (u16, u16, u8, u8) {
+        let history = &self.history;
+        (
+            history.faith_of[region],
+            history.folk_of[region],
+            history.state[region],
+            history.development[region],
+        )
     }
 
     pub fn fertility(&self, region: usize) -> f64 {

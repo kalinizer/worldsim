@@ -2,7 +2,7 @@
 
 use crate::{
     contract::{event, size, stage},
-    history::{Civ, History, MOST_CIVS},
+    history::{Civ, History},
     realms::{governable, stage_name},
 };
 
@@ -36,16 +36,19 @@ impl History {
             }
         }
         let year = self.year;
+        let effect = self.effect(id);
         let civ = self.civ_mut(id);
         civ.fortune = (civ.fortune * 0.985 + swing).clamp(-0.6, 0.6);
-        let strain = (f64::from(civ.regions) / governable(civ.knowledge, civ.vigor) - 1.0).max(0.0);
+        let room = governable(civ.knowledge, civ.vigor) * effect.governs;
+        let strain = (f64::from(civ.regions) / room - 1.0).max(0.0);
         let old_age = f64::from((year - civ.founded - 250).max(0)) / 2_600.0;
         let aim = 0.74 + 0.9 * civ.fortune
             - 0.42 * strain
             - 0.26 * civ.weariness
             - 0.30 * dry / total
             - 0.14 * foreign / total
-            - old_age.min(0.28);
+            - old_age.min(0.28)
+            + effect.stability;
         civ.stability = (civ.stability + 0.07 * (aim - civ.stability)).clamp(0.0, 1.0);
     }
 
@@ -78,7 +81,7 @@ impl History {
                 away < radius && away < self.distance(home, region)
             })
             .collect();
-        if land.len() < 5 || self.realms().len() >= MOST_CIVS - 4 {
+        if land.len() < 5 || self.realms().len() >= self.most_civs() - 4 {
             return;
         }
         let rebel = self.raise_realm(id, town, &land, 0.98);
@@ -106,6 +109,11 @@ impl History {
         } else {
             stage::CHIEFDOM
         };
+        let old = self.civ(parent);
+        civ.folk = old.folk;
+        civ.faith = old.faith;
+        civ.path = old.path;
+        civ.wealth = old.wealth;
         civ.capital = town;
         civ.stability = 0.7;
         civ.color = self.choose_color(seat);
@@ -134,7 +142,7 @@ impl History {
         let others = self.realms().len() - 1;
         let wanted = (land.len() / 26)
             .clamp(0, 4)
-            .min((MOST_CIVS - 2).saturating_sub(others));
+            .min((self.most_civs() - 2).saturating_sub(others));
         let mut seats: Vec<u16> = Vec::new();
         for &(_, town) in &towns {
             let region = self.settlements[town as usize].region;

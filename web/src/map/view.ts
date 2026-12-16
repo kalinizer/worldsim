@@ -2,20 +2,25 @@ import { Application, BufferImageSource, Container, Sprite, Text, Texture, type 
 import type { Civ, HistoryEvent, MapLabel, RegionInfo, Settlement, WorldInfo } from "../contract";
 import { MARKERS, SETTLEMENTS, withFlag } from "../sprites/grids";
 import { paintSprite } from "../sprites/paint";
-import type { Store } from "../store";
+import type { Moment } from "../store";
 import { Camera, type Point } from "./camera";
 import { fitBoxes, overlap, turnedBox, type Box } from "./labels";
 import { CIV_COLORS, COAST_FOAM, EVENT_COLORS, LABEL_INK, OCEAN_DEEP } from "./palette";
 import { PoliticalLayer } from "./political";
 import { paintTerrain, type TerrainLayers } from "./terrain";
 
-export type MapMode = "political" | "terrain";
+/** "political", "terrain", or one that a feature added. */
+export type MapMode = string;
+
+/** Where a feature can draw, from bottom to top. All are measured in cells.
+ * land: right over the terrain. ground: under the towns. air: over the towns. sky: over everything but text. */
+export type LayerName = "land" | "ground" | "air" | "sky";
 
 export interface MapEvents {
   /** The pointer rests on a settlement, or on nothing. Position in page pixels. */
   hover(settlement: Settlement | null, at: Point): void;
   /** A click on the land or a settlement of a civ, or 0 for none. */
-  pick(civ: number): void;
+  pick(civ: number, settlement: Settlement | null): void;
 }
 
 interface RealmLabel {
@@ -57,6 +62,14 @@ export class MapView {
   readonly #world = new Container();
   readonly #townLayer = new Container({ sortableChildren: true });
   readonly #markerLayer = new Container();
+  readonly #layers: Record<LayerName, Container> = {
+    land: new Container(),
+    ground: new Container(),
+    air: new Container(),
+    sky: new Container(),
+  };
+  readonly #modeListeners: ((mode: MapMode) => void)[] = [];
+  readonly #animations = new Set<(now: number) => boolean>();
   /** Text, measured in screen pixels so it stays the same size at every zoom. */
   readonly #text = new Container();
   readonly #places: { text: Text; at: Point; sea: boolean }[] = [];
@@ -100,8 +113,12 @@ export class MapView {
     this.#tint = new Sprite(pixelTexture(this.#political.pixels, world.width, world.height, true));
     this.#world.addChild(
       new Sprite(pixelTexture(terrain, world.width, world.height)),
+      this.#layers.land,
       this.#tint,
+      this.#layers.ground,
       this.#townLayer,
+      this.#layers.air,
+      this.#layers.sky,
       this.#markerLayer,
     );
     app.stage.addChild(this.#world, this.#text);
@@ -113,7 +130,8 @@ export class MapView {
 
   // ---- What the simulation changed ----
 
-  update(store: Store, owner: Uint16Array): void {
+  /** `store` may also be a moment in the past. */
+  update(store: Moment, owner: Uint16Array): void {
     const touched = this.#political.update(owner, store.civs);
     if (touched.size > 0) {
       this.#tint.texture.source.update();
@@ -132,8 +150,49 @@ export class MapView {
     this.changed();
   }
 
+  // ---- For features ----
+
+  get mode(): MapMode {
+    return this.#mode;
+  }
+
+  /** Screen pixels per CSS pixel. */
+  get scale(): number {
+    return this.#scale;
+  }
+
+  layer(name: LayerName): Container {
+    return this.#layers[name];
+  }
+
+  onMode(listener: (mode: MapMode) => void): void {
+    this.#modeListeners.push(listener);
+    listener(this.#mode);
+  }
+
+  /** Calls `step` before every frame until it returns false. Return false whenever nothing moves,
+   * so a quiet map costs nothing. Starting one that already runs does nothing. */
+  animate(step: (now: number) => boolean): void {
+    this.#animations.add(step);
+    this.changed();
+  }
+
+  /** Turns a spot on the map into page pixels. */
+  toPage(x: number, y: number): Point {
+    const { zoom, offset } = this.camera;
+    return { x: (x * zoom + offset.x) / this.#scale, y: (y * zoom + offset.y) / this.#scale };
+  }
+
+  /** Moves the map so this spot is in the middle. Keeps the zoom. */
+  centerOn(x: number, y: number): void {
+    this.camera.lookAt({ x, y });
+    this.#labelsMoved = true;
+    this.changed();
+  }
+
   setMode(mode: MapMode): void {
     this.#mode = mode;
+    for (const listener of this.#modeListeners) listener(mode);
     this.#tint.visible = mode === "political";
     this.#labelsMoved = true;
     this.changed();
@@ -214,7 +273,10 @@ export class MapView {
     this.#world.scale.set(zoom);
     this.#text.position.set(offset.x, offset.y);
     if (this.#labelsMoved) this.#arrangeLabels();
+    const now = performance.now();
+    for (const step of this.#animations) if (!step(now)) this.#animations.delete(step);
     this.#app.render();
+    if (this.#animations.size > 0) this.changed();
     this.#app.canvas.dataset.zoom = String(zoom);
   }
 
@@ -236,7 +298,7 @@ export class MapView {
     for (const [, label] of realms) {
       const { text } = label;
       text.visible = false;
-      if (this.#mode !== "political") continue;
+      if (this.#mode === "terrain") continue;
       const box = this.#findRoom(label, [...names, ...sprites.map((sprite) => sprite.box)]);
       text.position.set(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2));
       names.push(box);
@@ -353,7 +415,7 @@ export class MapView {
 
   // ---- Settlements ----
 
-  #syncTown(settlement: Settlement, store: Store): void {
+  #syncTown(settlement: Settlement, store: Moment): void {
     const color = store.civs.get(settlement.civ)?.color ?? 0;
     const capital = store.isCapital(settlement);
     const look = `${settlement.size}-${color}-${capital}`;
@@ -467,7 +529,9 @@ export class MapView {
       this.changed();
     });
     canvas.addEventListener("pointerup", (event) => {
-      if (pressed) this.#events.pick(this.#civAt(this.#at(event)));
+      if (!pressed) return;
+      const at = this.#at(event);
+      this.#events.pick(this.#civAt(at), this.#townAt(at));
     });
     for (const type of ["pointerup", "pointercancel"] as const) {
       canvas.addEventListener(type, () => {
@@ -500,7 +564,7 @@ export class MapView {
 }
 
 /** A texture whose pixels are never smoothed. */
-function pixelTexture(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, premultiplied = false): Texture {
+export function pixelTexture(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, premultiplied = false): Texture {
   const source = new BufferImageSource({
     resource: pixels,
     width,

@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-pub const CONTRACT_VERSION: u32 = 1;
+pub const CONTRACT_VERSION: u32 = 2;
 pub const WIDTH: u32 = 960;
 pub const HEIGHT: u32 = 540;
 pub const CELLS: usize = (WIDTH * HEIGHT) as usize;
@@ -70,6 +70,14 @@ pub struct Changes {
     pub civs: Vec<Civ>,
     pub settlements: Vec<Settlement>,
     pub events: Vec<HistoryEvent>,
+    pub faiths: Vec<Faith>,
+    pub folks: Vec<Folk>,
+    pub persons: Vec<Person>,
+    pub routes: Vec<Route>,
+    pub sites: Vec<Site>,
+    pub blocs: Vec<Bloc>,
+    pub stats: Vec<Stat>,
+    pub climate: Climate,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -85,6 +93,15 @@ pub struct Civ {
     pub population: u32,
     pub founded_year: i32,
     pub ended_year: Option<i32>,
+    pub government: u8,
+    pub flag: u8,
+    pub ruler: u32,
+    pub faith: u16,
+    pub folk: u16,
+    pub path: u8,
+    pub overlord: u16,
+    pub wealth: u16,
+    pub golden: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -100,6 +117,126 @@ pub struct Settlement {
     pub population: u32,
     pub founded_year: i32,
     pub ended_year: Option<i32>,
+    pub former_names: Vec<String>,
+}
+
+/// A religion or a sect of one.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Faith {
+    pub id: u16,
+    pub name: String,
+    pub kind: u8,
+    pub parent: u16,
+    pub color: u8,
+    pub founder: u32,
+    pub holy_region: u16,
+    pub creed: String,
+    pub founded_year: i32,
+    pub ended_year: Option<i32>,
+}
+
+/// A people who share a language and customs.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Folk {
+    pub id: u16,
+    pub name: String,
+    pub language: String,
+    pub parent: u16,
+    pub color: u8,
+    pub founded_year: i32,
+    pub ended_year: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    pub id: u32,
+    pub name: String,
+    /// Family name, or empty.
+    pub house: String,
+    pub kind: u8,
+    pub civ: u16,
+    pub region: u16,
+    pub parent: u32,
+    pub spouse: u32,
+    /// What they are remembered for, such as "who crossed the Pale Ocean".
+    pub note: String,
+    pub born_year: i32,
+    pub died_year: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Route {
+    pub id: u16,
+    pub kind: u8,
+    /// Settlement ids.
+    pub from: u16,
+    pub to: u16,
+    /// Cells along the way: x, y, x, y and so on.
+    pub points: Vec<u16>,
+    /// 1 to 5.
+    pub traffic: u8,
+    pub opened_year: i32,
+    pub closed_year: Option<i32>,
+}
+
+/// Something that stands on the map (or above it) other than a settlement.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Site {
+    pub id: u16,
+    pub kind: u8,
+    pub name: String,
+    pub civ: u16,
+    pub region: u16,
+    pub x: u16,
+    pub y: u16,
+    /// Further cells for long sites such as walls and canals: x, y, x, y.
+    pub points: Vec<u16>,
+    pub built_year: i32,
+    pub ended_year: Option<i32>,
+}
+
+/// Several civs bound together.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bloc {
+    pub id: u16,
+    pub name: String,
+    pub kind: u8,
+    pub members: Vec<u16>,
+    pub founded_year: i32,
+    pub ended_year: Option<i32>,
+}
+
+/// The whole world in numbers, once per decade.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stat {
+    pub year: i32,
+    pub population: u32,
+    pub civs: u16,
+    pub settlements: u16,
+    /// Wars under way.
+    pub wars: u16,
+    /// Wealth per head of the richest and the poorest civ.
+    pub richest: u16,
+    pub poorest: u16,
+    pub temperature: f64,
+    pub furthest_age: u8,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Climate {
+    /// Degrees above or below the long average.
+    pub temperature: f64,
+    pub era: u8,
+    /// Warming caused by industry, part of `temperature`.
+    pub warming: f64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -112,6 +249,8 @@ pub struct HistoryEvent {
     pub civs: Vec<u16>,
     pub region: u16,
     pub major: bool,
+    /// A turning point for the whole world. Always major too.
+    pub epoch: bool,
     pub text: String,
 }
 
@@ -126,6 +265,41 @@ pub struct CivDetail {
     pub walled_count: u32,
     pub key_events: Vec<u32>,
     pub relations: Vec<Relation>,
+    /// How this civ itself tells some of its key events.
+    pub tellings: Vec<Telling>,
+    pub troubles: Vec<String>,
+    pub goods: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Telling {
+    pub event: u32,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CityDetail {
+    pub id: u16,
+    /// One value per 10 years, oldest first, at most 61.
+    pub population_history: Vec<u32>,
+    /// Who held it and since when, oldest first.
+    pub owners: Vec<Holder>,
+    pub events: Vec<u32>,
+    pub river: bool,
+    pub coast: bool,
+    pub biome: u8,
+    pub faith: u16,
+    pub folk: u16,
+    pub goods: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Holder {
+    pub civ: u16,
+    pub since_year: i32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -143,12 +317,24 @@ pub mod event {
     pub const DIPLOMACY: u8 = 2;
     pub const DISCOVERY: u8 = 3;
     pub const COLLAPSE: u8 = 4;
+    pub const RELIGION: u8 = 5;
+    pub const DISASTER: u8 = 6;
+    pub const CULTURE: u8 = 7;
+    pub const ECONOMY: u8 = 8;
+    pub const POLITICS: u8 = 9;
+    pub const EXPLORATION: u8 = 10;
 }
 
 pub mod age {
     pub const TRIBAL: u8 = 0;
     pub const ANCIENT: u8 = 1;
     pub const MEDIEVAL: u8 = 2;
+    pub const SAIL: u8 = 3;
+    pub const INDUSTRIAL: u8 = 4;
+    pub const MODERN: u8 = 5;
+    pub const INFORMATION: u8 = 6;
+    pub const SPACE: u8 = 7;
+    pub const COUNT: u8 = 8;
 }
 
 pub mod stage {
@@ -164,6 +350,102 @@ pub mod size {
     pub const TOWN: u8 = 2;
     pub const WALLED_TOWN: u8 = 3;
     pub const CASTLE: u8 = 4;
+    pub const CITY: u8 = 5;
+    pub const FACTORY_CITY: u8 = 6;
+    pub const METROPOLIS: u8 = 7;
+}
+
+pub mod government {
+    pub const CHIEFDOM: u8 = 0;
+    pub const MONARCHY: u8 = 1;
+    pub const REPUBLIC: u8 = 2;
+    pub const EMPIRE: u8 = 3;
+    pub const DEMOCRACY: u8 = 4;
+    pub const DICTATORSHIP: u8 = 5;
+    pub const THEOCRACY: u8 = 6;
+}
+
+/// What a civ is best at.
+pub mod path {
+    pub const NONE: u8 = 0;
+    pub const SHIPS: u8 = 1;
+    pub const GUNPOWDER: u8 = 2;
+    pub const CRAFTS: u8 = 3;
+    pub const LEARNING: u8 = 4;
+    pub const HORSES: u8 = 5;
+}
+
+pub mod faith_kind {
+    pub const FOLK: u8 = 0;
+    pub const ORGANIZED: u8 = 1;
+    pub const SECT: u8 = 2;
+    pub const IDEOLOGY: u8 = 3;
+}
+
+pub mod person_kind {
+    pub const RULER: u8 = 0;
+    pub const CONQUEROR: u8 = 1;
+    pub const PROPHET: u8 = 2;
+    pub const INVENTOR: u8 = 3;
+    pub const ARTIST: u8 = 4;
+    pub const THINKER: u8 = 5;
+    pub const EXPLORER: u8 = 6;
+    pub const REBEL: u8 = 7;
+}
+
+pub mod route_kind {
+    pub const CARAVAN: u8 = 0;
+    pub const SEA: u8 = 1;
+    pub const RAIL: u8 = 2;
+    pub const HIGHWAY: u8 = 3;
+    pub const AIR: u8 = 4;
+}
+
+pub mod site_kind {
+    pub const RUIN: u8 = 0;
+    pub const WONDER: u8 = 1;
+    pub const TEMPLE: u8 = 2;
+    pub const WALL: u8 = 3;
+    pub const CANAL: u8 = 4;
+    pub const DAM: u8 = 5;
+    pub const VOLCANO: u8 = 6;
+    pub const CRATER: u8 = 7;
+    pub const DIG: u8 = 8;
+    pub const MONUMENT: u8 = 9;
+    pub const LAUNCH_PAD: u8 = 10;
+    /// The kinds from here on are in space: x and y are 0.
+    pub const SATELLITE: u8 = 11;
+    pub const STATION: u8 = 12;
+    pub const MOON_BASE: u8 = 13;
+    pub const MARS_COLONY: u8 = 14;
+    pub const COLONY_SHIP: u8 = 15;
+}
+
+pub mod bloc_kind {
+    pub const COALITION: u8 = 0;
+    pub const ALLIANCE: u8 = 1;
+    pub const UNION: u8 = 2;
+    pub const TRADE_LEAGUE: u8 = 3;
+}
+
+pub mod climate_era {
+    pub const MILD: u8 = 0;
+    pub const WARM: u8 = 1;
+    pub const COLD: u8 = 2;
+    pub const ICE_AGE: u8 = 3;
+    pub const OVERHEATED: u8 = 4;
+}
+
+/// Bits of `region_state`.
+pub mod land_state {
+    pub const DROUGHT: u8 = 1;
+    pub const PLAGUE: u8 = 2;
+    pub const FROZEN: u8 = 4;
+    pub const FLOODED: u8 = 8;
+    pub const SMOG: u8 = 16;
+    pub const FALLOUT: u8 = 32;
+    pub const REVOLT: u8 = 64;
+    pub const ASH: u8 = 128;
 }
 
 pub mod status {

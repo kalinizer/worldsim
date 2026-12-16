@@ -8,15 +8,19 @@ import { formatPeople, plural } from "../src/ui/text";
 import { centuryOf, formatCentury, formatYear } from "../src/year";
 
 const civ = (id: number, more: Partial<Civ> = {}): Civ => ({
-  id, name: `Civ${id}`, stage: 1, age: 0, color: 1, emblem: 0, capital: 0, population: 1, foundedYear: 0, endedYear: null, ...more,
+  id, name: `Civ${id}`, stage: 1, age: 0, color: 1, emblem: 0, capital: 0, population: 1, foundedYear: 0, endedYear: null,
+  government: 0, flag: 0, ruler: 0, faith: 0, folk: 0, path: 0, overlord: 0, wealth: 1, golden: false, ...more,
 });
 const town = (id: number, more: Partial<Settlement> = {}): Settlement => ({
-  id, name: `Town${id}`, civ: 1, region: 1, x: 0, y: 0, size: 1, population: 1, foundedYear: 0, endedYear: null, ...more,
+  id, name: `Town${id}`, civ: 1, region: 1, x: 0, y: 0, size: 1, population: 1, foundedYear: 0, endedYear: null, formerNames: [], ...more,
 });
 const event = (id: number, more: Partial<HistoryEvent> = {}): HistoryEvent => ({
-  id, year: 0, type: 0, civs: [1], region: 1, major: false, text: "*Civ1* did it.", ...more,
+  id, year: 0, type: 0, civs: [1], region: 1, major: false, epoch: false, text: "*Civ1* did it.", ...more,
 });
-const changes = (more: Partial<Changes>): Changes => ({ year: 0, civs: [], settlements: [], events: [], ...more });
+const changes = (more: Partial<Changes>): Changes => ({
+  year: 0, civs: [], settlements: [], events: [], faiths: [], folks: [], persons: [], routes: [], sites: [], blocs: [], stats: [],
+  climate: { temperature: 0, era: 0, warming: 0 }, ...more,
+});
 
 test("the store keeps the dead but lists only the living", () => {
   const store = new Store();

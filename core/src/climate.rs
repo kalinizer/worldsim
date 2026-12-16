@@ -2,10 +2,19 @@
 
 use crate::{
     contract::{event, stage},
+    effects::Effect,
     history::History,
 };
 
 impl History {
+    pub fn climate_effect(&self, _civ: u16) -> Effect {
+        Effect::NONE
+    }
+
+    pub fn climate_food(&self, _region: u16) -> f64 {
+        1.0
+    }
+
     pub fn change_climate(&mut self) {
         for years in &mut self.drought {
             *years = years.saturating_sub(1);

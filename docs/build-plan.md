@@ -1,7 +1,7 @@
 # Build plan
 
 Status: **approved 2026-12-16**
-Current milestone: **none. Version 1 is finished** (M2 to M6 finished 2026-12-16)
+Current milestone: **V2, all eight ages** (version 1, M0 to M6, finished 2026-12-16)
 
 Version 1 is done when M6 is done. Work only on the current milestone. When it passes its "done when" list, the orchestrator updates the line above.
 
@@ -122,6 +122,37 @@ Done when:
 - All targets below are met.
 - A 4,500-year run at the fastest speed finishes with no errors and no growing memory use.
 
+## Version 2: from tribes to the space age
+
+Source: `VISION.md`, Part 2, every list except "Cut for now". The run is now 5,500 years, to about 2,500 CE.
+
+Every system is one file with one state, one effect on civs and its own random stream, so many agents can work at once. `docs/agents.md` has the rules.
+
+| Core system | File | From the vision |
+|---|---|---|
+| Ages and tech paths | `learning.rs` | Catching up, different tech paths, resources decide who industrializes |
+| Faiths | `faith.rs` | Religions, sects, holy wars, ideologies |
+| Politics | `politics.rs` | Government types, revolutions, elites and treasury |
+| Dynasties | `dynasty.rs` | Rulers, royal marriages, succession wars |
+| Economy | `economy.rs` | Resources, money, banks, crashes, industry, development |
+| Routes | `routes.rs` | Caravans, sea lanes, railways, highways, air |
+| Voyages | `voyages.rs` | Age of sail, colonies, contact shock, independence, isolation |
+| Works | `works.rs` | Wonders, canals, walls, dams |
+| Memory | `memory.rs` | Ruins, archaeology, myths, one-sided histories, betrayal remembered |
+| Climate | `climate.rs` | Climate eras, pollution and warming |
+| Disasters | `disasters.rs` | Volcanoes, tsunamis, plagues |
+| Folks | `folk.rs` | Culture drift, languages, migrations, old names |
+| Genius | `genius.rs` | Great people, golden ages, dark ages |
+| Blocs | `blocs.rs` | Coalitions, unions, world wars, nuclear scars |
+| Warfare | `warfare.rs` | Military eras from spears to drones |
+| Space | `space.rs` | Information age cascades, satellites, Moon, Mars, colony ships |
+
+The page gets one feature per file in `web/src/features/`: map modes, land states, night lights, routes, sites, space, timeline, graphs, city, people, music and alerts. The sprites and the older panels are extended too.
+
+**Less detail far away** is not built. What you look at must never change what happens, or the same seed would stop giving the same history, and a tick is fast enough without it.
+
+Done when: every target below holds, all tests pass, and a full run in the browser is smooth.
+
 ## Targets
 
 ### Speed and size
@@ -179,9 +210,9 @@ The last column is the share of 200 seeds that met the target (seeds 8001 to 820
 | Event text repeats | Several templates per event, picked with the seeded generator. |
 | Scope grows | Anything in the list below waits until after M6. |
 
-## Not in version 1
+## Not built
 
-Industrial, modern and space ages, religion, saving and loading, editing the world, sound, phone layouts, a wrapping world map, and changing climate or terrain.
+Saving and loading, editing the world, phone layouts and a wrapping world map. The "Cut for now" list in `VISION.md` stays out of version 2 as well.
 
 Saving is less of a loss than it sounds: the same seed on the same version always replays the same history.
 

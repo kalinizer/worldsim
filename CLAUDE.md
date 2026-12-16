@@ -2,10 +2,12 @@
 
 A zero-player world history simulator. You press start and watch a generated world go from wandering tribes to kingdoms and empires, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
 
-Version 1 scope: tribal, ancient and medieval ages only. Everything else waits until milestone M6 is done.
+Version 1 (tribal, ancient and medieval ages) is finished. Version 2 covers everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut.
 
 ## Read first
 
+- `VISION.md` — the full vision, from the user. The master reference for what to build.
+- `docs/agents.md` — how to work on one system without getting in the way of the others.
 - `docs/build-plan.md` — milestones, targets, risks. Work only on the current milestone.
 - `docs/contracts.md` — data formats between Rust and TypeScript. Never change a contract without the orchestrator approving it and updating that file first.
 - `docs/art-direction.md` — palette and sprite rules.

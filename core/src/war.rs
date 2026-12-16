@@ -29,7 +29,7 @@ impl History {
     /// Fighting strength of a whole realm.
     fn strength(&self, id: u16) -> f64 {
         let civ = self.civ(id);
-        let arms = 1.0 + 0.75 * civ.knowledge;
+        let arms = (1.0 + 0.75 * civ.knowledge) * self.effect(id).arms;
         // Bigger realms field more men, but cannot bring them all to one border.
         libm::pow(civ.population.max(1.0), 0.75) * arms * (0.45 + 0.75 * civ.stability) * civ.vigor
             / (1.0 + civ.weariness)
@@ -55,7 +55,8 @@ impl History {
         if edge < 0.9 || civ.stability < 0.4 || civ.weariness > 0.5 {
             return;
         }
-        let odds = 0.0042 * civ.temper * edge.min(2.5) * if rival { 2.6 } else { 0.5 };
+        let temper = (civ.temper + self.effect(attacker).temper).clamp(0.02, 1.2);
+        let odds = 0.0042 * temper * edge.min(2.5) * if rival { 2.6 } else { 0.5 };
         if self.dice.war.chance(odds) {
             self.declare_war(attacker, defender);
         }
@@ -233,6 +234,7 @@ impl History {
             ease *= match self.settlements[settlement as usize].size {
                 size::WALLED_TOWN => 0.5,
                 size::CASTLE => 0.36,
+                size::CITY..=size::METROPOLIS => 0.6,
                 _ => 0.8,
             };
             if self.civ(self.settlements[settlement as usize].civ).capital == settlement {

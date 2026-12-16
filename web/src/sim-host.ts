@@ -1,4 +1,4 @@
-import { CONTRACT_VERSION, type Changes, type CivDetail, type FromWorker, type ToWorker, type WorldInfo } from "./contract";
+import { CONTRACT_VERSION, type Changes, type CityDetail, type CivDetail, type FromWorker, type ToWorker, type WorldInfo } from "./contract";
 import { Sim } from "./core-pkg/world_sim_core";
 import { Pacer } from "./pacer";
 
@@ -42,6 +42,11 @@ export class SimHost {
         this.#post({ kind: "civ", requestId: message.requestId, detail }, []);
         break;
       }
+      case "getCity": {
+        const detail = JSON.parse(sim.city_detail_json(message.id)) as CityDetail | null;
+        this.#post({ kind: "city", requestId: message.requestId, detail }, []);
+        break;
+      }
     }
   }
 
@@ -82,9 +87,16 @@ export class SimHost {
 
   #sendFrame(sim: Sim): void {
     const changes = JSON.parse(sim.take_changes_json()) as Changes;
-    const regionOwner = this.#copyU16(sim.region_owner_ptr(), this.#regionSlots);
-    const regionPopulation = this.#copyU32(sim.region_population_ptr(), this.#regionSlots);
-    this.#post({ kind: "frame", changes, regionOwner, regionPopulation }, [regionOwner.buffer, regionPopulation.buffer]);
+    const slots = this.#regionSlots;
+    const lands = {
+      owner: this.#copyU16(sim.region_owner_ptr(), slots),
+      population: this.#copyU32(sim.region_population_ptr(), slots),
+      faith: this.#copyU16(sim.region_faith_ptr(), slots),
+      folk: this.#copyU16(sim.region_folk_ptr(), slots),
+      state: this.#copyU8(sim.region_state_ptr(), slots),
+      development: this.#copyU8(sim.region_development_ptr(), slots),
+    };
+    this.#post({ kind: "frame", changes, lands }, Object.values(lands).map((array) => array.buffer));
   }
 
   // A view breaks when WebAssembly memory grows, so each one is made, copied and dropped at once.

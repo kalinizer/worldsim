@@ -2,7 +2,7 @@
 
 use crate::{
     contract::{age, event, size, stage},
-    history::{CIV_COLORS, History, MOST_CIVS},
+    history::{CIV_COLORS, History},
 };
 
 pub fn stage_name(stage: u8) -> &'static str {
@@ -18,8 +18,10 @@ pub fn stage_name(stage: u8) -> &'static str {
 pub fn governable(knowledge: f64, vigor: f64) -> f64 {
     let base = if knowledge < 1.0 {
         9.0 + 30.0 * (knowledge - 0.3).max(0.0)
-    } else {
+    } else if knowledge < 3.0 {
         30.0 + 130.0 * (knowledge - 1.0)
+    } else {
+        290.0 + 25.0 * (knowledge - 3.0)
     };
     base * vigor
 }
@@ -52,7 +54,7 @@ impl History {
             .realms()
             .iter()
             .all(|&other| self.distance(home, self.civ(other).home) > 105.0);
-        if realms >= MOST_CIVS - if remote { 1 } else { 5 } {
+        if realms >= self.most_civs() - if remote { 1 } else { 5 } {
             return;
         }
         let mut around = self.people[home as usize];
@@ -64,7 +66,7 @@ impl History {
             }
         }
         // Each new realm makes the next one less likely, so they arrive over centuries.
-        let crowding = 1.0 - realms as f64 / (MOST_CIVS - 4) as f64;
+        let crowding = 1.0 - realms as f64 / (self.most_civs() - 4) as f64;
         let odds = if remote {
             0.0026
         } else {
@@ -121,7 +123,8 @@ impl History {
     fn claim_land(&mut self, id: u16) {
         let civ = self.civ(id);
         let size = f64::from(civ.regions.max(1));
-        let room = 1.0 - size / (governable(civ.knowledge, civ.vigor) * 1.25);
+        let room =
+            1.0 - size / (governable(civ.knowledge, civ.vigor) * self.effect(id).governs * 1.25);
         if room <= 0.0 || civ.stability < 0.35 {
             return;
         }
@@ -254,7 +257,13 @@ impl History {
         } else {
             people
         };
-        if civ.age >= age::MEDIEVAL && people > 21_000.0 {
+        if civ.age >= age::MODERN && people > 120_000.0 {
+            size::METROPOLIS
+        } else if civ.age >= age::INDUSTRIAL && people > 55_000.0 {
+            size::FACTORY_CITY
+        } else if civ.age >= age::SAIL && people > 32_000.0 {
+            size::CITY
+        } else if civ.age >= age::MEDIEVAL && people > 21_000.0 {
             size::CASTLE
         } else if civ.knowledge >= 1.15 && people > 5_200.0 {
             size::WALLED_TOWN
@@ -267,7 +276,7 @@ impl History {
 
     /// Only the first walls and the first castle of a realm make the log.
     fn note_new_walls(&mut self, id: u16, town: u16, size: u8) {
-        if size < size::WALLED_TOWN {
+        if !matches!(size, size::WALLED_TOWN | size::CASTLE) {
             return;
         }
         let earlier = self

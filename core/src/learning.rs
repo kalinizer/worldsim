@@ -2,6 +2,7 @@
 
 use crate::{
     contract::{age, event, stage, status},
+    effects::Effect,
     history::History,
 };
 
@@ -19,22 +20,20 @@ pub const DISCOVERIES: [(f64, &str); 11] = [
     (2.60, "make paper"),
     (2.80, "steer by compass"),
 ];
-const HIGHEST: f64 = 2.95;
+const HIGHEST: f64 = 7.99;
 const TRIBAL_LIMIT: f64 = 0.50;
 /// A civ falls back an age only once it is this far below the line.
 const SLACK: f64 = 0.12;
 
 fn age_for(knowledge: f64) -> u8 {
-    if knowledge >= 2.0 {
-        age::MEDIEVAL
-    } else if knowledge >= 1.0 {
-        age::ANCIENT
-    } else {
-        age::TRIBAL
-    }
+    (knowledge.max(0.0) as u8).min(age::SPACE)
 }
 
 impl History {
+    pub fn ages_effect(&self, _civ: u16) -> Effect {
+        Effect::NONE
+    }
+
     pub fn spread_knowledge(&mut self) {
         let realms = self.realms();
         let total: f64 = realms.iter().map(|&id| self.civ(id).knowledge).sum();
@@ -68,8 +67,11 @@ impl History {
             let quicker = (f64::from(self.year + 1_500) / 2_200.0).clamp(0.0, 1.4);
             let pace = if civ.knowledge < 1.0 {
                 0.00080
-            } else {
+            } else if civ.knowledge < 3.0 {
                 0.00016 + 0.00100 * quicker
+            } else {
+                // Each later age comes sooner than the one before.
+                [0.0030, 0.0085, 0.0150, 0.0200, 0.0060][(civ.knowledge as usize - 3).min(4)]
             };
             // Being far ahead of everyone means finding everything out alone.
             let alone = 1.0 + 1.5 * (civ.knowledge - usual - 0.15).max(0.0);
@@ -89,10 +91,12 @@ impl History {
                 } else {
                     0.00015
                 };
-                gain += rate * ahead;
+                // Printing, steam and wires carry ideas faster.
+                gain += rate * ahead * (1.0 + 4.0 * (civ.knowledge - 2.0).max(0.0));
             }
         }
         gain *= 1.0 + 0.06 * f64::from(traders.min(4));
+        gain *= self.effect(id).learning;
         let luck = self.dice.learning.range(0.5, 1.5);
         let civ = self.civ_mut(id);
         civ.knowledge += gain * luck;
@@ -121,6 +125,15 @@ impl History {
                         "Smiths in *{name}* cast the first bronze. The Ancient Age began there."
                     ),
                 }
+            } else if fitting > age::MEDIEVAL {
+                let mark = [
+                    "Its ships now cross the open ocean",
+                    "Steam and coal drive its mills",
+                    "Engines and electric light fill its cities",
+                    "Its people share one great web of knowledge",
+                    "Its rockets leave the sky behind",
+                ][fitting as usize - 3];
+                format!("*{name}* entered a new age. {mark}.")
             } else {
                 match self.dice.learning.below(2) {
                     0 => format!("*{name}* entered the Medieval Age under its first knights."),
