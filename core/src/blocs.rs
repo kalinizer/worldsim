@@ -195,7 +195,6 @@ impl History {
     /// Runs every year.
     pub fn bind_blocs(&mut self) {
         self.prune_blocs();
-        self.keep_grudges_and_puppets();
         self.pull_together_and_apart();
         match self.year.rem_euclid(8) {
             1 => self.raise_alliances(),
@@ -324,7 +323,7 @@ impl History {
             if bloc.members.len() >= 2 && !expired && !giant_gone {
                 continue;
             }
-            let (name, members, kind) = (plain(&bloc.name), bloc.members.clone(), bloc.kind);
+            let (name, members, kind) = (bloc.name.clone(), bloc.members.clone(), bloc.kind);
             self.end_bloc(index);
             if let Some(&first) = members.first() {
                 let civs: Vec<u16> = members.iter().copied().take(3).collect();
@@ -332,7 +331,10 @@ impl History {
                     let giant = self.civ(plan.giant).name.clone();
                     match self.dice.blocs.below(3) {
                         0 => format!("{name} broke up, and *{giant}* was left in peace."),
-                        1 => format!("Fear of *{giant}* faded, and {name} came to an end."),
+                        1 => format!(
+                            "Fear of *{giant}* faded, and {} came to an end.",
+                            plain(&name)
+                        ),
                         _ => format!("{name} was dissolved."),
                     }
                 } else {
@@ -349,6 +351,7 @@ impl History {
         {
             self.blocs.camps = [0; 2];
         }
+        self.keep_grudges_and_puppets();
     }
 
     fn keep_grudges_and_puppets(&mut self) {
@@ -563,14 +566,8 @@ impl History {
                 "*{first}* and {} others joined against *{name_of}*.",
                 count - 1
             ),
-            1 => format!(
-                "Fearing *{name_of}*, {count} neighbors formed {}.",
-                plain(&name)
-            ),
-            _ => format!(
-                "*{first}* led {count} realms into {} against *{name_of}*.",
-                plain(&name)
-            ),
+            1 => format!("The neighbors of *{name_of}* formed {}.", plain(&name)),
+            _ => format!("*{first}* led {count} realms to stand against *{name_of}*."),
         };
         let mut civs = vec![giant];
         civs.extend(members.iter().take(3));
@@ -646,7 +643,7 @@ impl History {
                     members.len(),
                     plain(&name)
                 ),
-                _ => format!("{} opened its markets, led by *{first}*.", name),
+                _ => format!("{name} opened its markets, led by *{first}*."),
             };
             let civs: Vec<u16> = members.iter().copied().take(3).collect();
             let region = self.civ(founder).home;
@@ -1123,17 +1120,11 @@ impl History {
                     && self.status_between(x, y) != status::WAR
                 {
                     told += 1;
-                    let text = match self.dice.blocs.below(2) {
-                        0 => format!(
-                            "*{x_n}* declared war on *{y_n}* in solidarity.",
-                            x_n = self.civ(x).name,
-                            y_n = self.civ(y).name
-                        ),
-                        _ => format!(
-                            "*{x_n}* and *{y_n}* entered the {name} on opposite sides.",
-                            x_n = self.civ(x).name,
-                            y_n = self.civ(y).name
-                        ),
+                    let (xn, yn) = (self.civ(x).name.clone(), self.civ(y).name.clone());
+                    let text = match self.dice.blocs.below(3) {
+                        0 => format!("*{xn}* declared war on *{yn}* in solidarity."),
+                        1 => format!("*{xn}* sent its armies against *{yn}* in the {name}."),
+                        _ => format!("*{xn}* and *{yn}* took opposite sides in the {name}."),
                     };
                     self.log(event::WAR, &[x, y], self.civ(x).home, false, text);
                 }
@@ -1501,7 +1492,10 @@ impl History {
             .iter()
             .map(|&c| format!("*{}*", self.civ(c).name))
             .collect();
-        let list = names.join(" and ");
+        let list = match names.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => names.join(""),
+        };
         let text = match (self.blocs.treaties, self.dice.blocs.below(2)) {
             (1, 0) => format!("{list} signed a treaty to ban nuclear weapons."),
             (1, _) => format!("{list} agreed to stop testing and spreading nuclear arms."),
