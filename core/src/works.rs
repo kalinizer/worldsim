@@ -21,7 +21,7 @@ const MOST_DAMS: u8 = 8;
 const MOST_EMPIRE_TEMPLES: u8 = 6;
 /// Wonders and wonders in the making that one realm may have.
 const MOST_PER_REALM: usize = 3;
-const WONDER_ODDS: f64 = 0.0011;
+const WONDER_ODDS: f64 = 0.0006;
 
 /// A work under way.
 struct Project {
@@ -509,7 +509,7 @@ impl History {
             if self.dice.works.chance(odds) && self.wonders_of(civ) < MOST_PER_REALM {
                 self.start_grand(civ, false);
             }
-            if self.dice.works.chance(odds * 0.4) {
+            if self.dice.works.chance(odds * 0.25) {
                 self.start_grand(civ, true);
             }
         }
@@ -1006,14 +1006,14 @@ impl History {
             }
             let age = self.year - self.sites[index].built_year;
             let mut odds = if held == 0 || self.ruin[region as usize] > 0.6 {
-                0.05
+                0.02
             } else {
                 0.0
             };
             odds += match age {
                 0..=399 => 0.0,
-                400..=799 => 0.004,
-                _ => 0.012,
+                400..=799 => 0.0015,
+                _ => 0.005,
             };
             if odds > 0.0 && self.dice.works.chance(odds) {
                 self.fall_into_ruin(index as u16);
@@ -1029,10 +1029,7 @@ impl History {
         let site = &self.sites[id as usize];
         let (kind, civ, region, name) = (site.kind, site.civ, site.region, site.name.clone());
         self.end_site(id);
-        if !matches!(
-            kind,
-            site_kind::WONDER | site_kind::TEMPLE | site_kind::WALL | site_kind::MONUMENT
-        ) {
+        if !matches!(kind, site_kind::WONDER | site_kind::TEMPLE) {
             return;
         }
         let c = self.name_of(civ);
