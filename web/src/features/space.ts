@@ -173,6 +173,7 @@ export function setUp(world: World): Feature {
   }
 
   close.addEventListener("click", () => setOpen(false));
+  if (demo) glow();
 
   return {
     frame(changes, now) {
