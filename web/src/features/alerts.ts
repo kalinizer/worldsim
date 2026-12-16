@@ -64,7 +64,7 @@ export function setUp(world: World): Feature {
   };
 
   const pump = (): void => {
-    const shown = moments.next(performance.now(), live, settings.pause);
+    const shown = moments.next(performance.now(), live, settings.pause, world.store.year);
     if (!shown) {
       more.textContent = "";
       return;

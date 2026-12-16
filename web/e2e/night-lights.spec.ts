@@ -52,7 +52,7 @@ test("a modern world by day, at dusk and at night", async ({ page }) => {
   expect(world.paint.count()).toBeGreaterThan(500);
   const frames = [compose(world, 0), compose(world, -1), compose(world, 1)];
   await page.goto("about:blank");
-  await page.setContent(`<body style="margin:0;background:#000">${["day", "dusk", "night"].map((n, i) => `<canvas id="c${i}" width="${W}" height="${H}" style="width:960px;height:540px;image-rendering:pixelated"></canvas>`).join("")}</body>`);
+  await page.setContent(`<body style="margin:0;background:#000">${["day", "dusk", "night"].map((_, i) => `<canvas id="c${i}" width="${W}" height="${H}" style="width:960px;height:540px;image-rendering:pixelated"></canvas>`).join("")}</body>`);
   await page.setViewportSize({ width: 2880, height: 540 });
   await page.evaluate(([list, w, h]) => {
     (list as string[]).forEach((text, i) => {

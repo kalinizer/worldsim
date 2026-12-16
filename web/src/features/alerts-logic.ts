@@ -17,8 +17,10 @@ const KEY = "alerts-settings";
 /** At 25 years per second a pause every few seconds would be tiresome. */
 export const MIN_PAUSE_GAP_MS = 15_000;
 /** How long a banner stays when it does not pause. */
-export const SHOW_MS = 7_000;
-const MAX_WAITING = 12;
+export const SHOW_MS = 5_000;
+const MAX_WAITING = 3;
+/** At high speed a moment is old news after this many years. The chronicle still has it. */
+export const OLD_NEWS = 40;
 
 const WAR = 0;
 const COLLAPSE = 4;
@@ -108,9 +110,10 @@ export class Moments {
   }
 
   /** Takes the next moment when none is shown and the viewer looks at the present. */
-  next(now: number, live: boolean, pauseWanted: boolean): Shown | null {
+  next(now: number, live: boolean, pauseWanted: boolean, year = -Infinity): Shown | null {
     if (this.current && !this.current.pause && now >= this.current.until) this.current = null;
     if (this.current || !live) return null;
+    this.#waiting = this.#waiting.filter((event) => event.year >= year - OLD_NEWS);
     const event = this.#waiting.shift();
     if (!event) return null;
     const pause = pauseWanted && now - this.#lastPause >= MIN_PAUSE_GAP_MS;

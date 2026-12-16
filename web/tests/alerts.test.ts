@@ -78,8 +78,16 @@ test("an event is queued once, and a flood keeps the newest", () => {
   moments.push(event(1));
   expect(moments.waiting).toBe(1);
   for (let i = 2; i < 40; i++) moments.push(event(i));
-  expect(moments.waiting).toBe(12);
-  expect(moments.next(0, true, false)?.event.id).toBe(28);
+  expect(moments.waiting).toBe(3);
+  expect(moments.next(0, true, false)?.event.id).toBe(37);
+});
+
+test("old news is dropped", () => {
+  const moments = new Moments();
+  moments.push({ ...event(1), year: 100 });
+  moments.push({ ...event(2), year: 300 });
+  expect(moments.next(0, true, false, 310)?.event.id).toBe(2);
+  expect(moments.waiting).toBe(0);
 });
 
 // ---- Which events count ----

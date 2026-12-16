@@ -3,6 +3,10 @@
   width: min(560px, 100vw - 48px);
 }
 
+.civ-open:has(#graphs-panel:not([hidden])) .map-tools {
+  right: calc(24px + min(560px, 100vw - 48px) + 12px);
+}
+
 .gr-figures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

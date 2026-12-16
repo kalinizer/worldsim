@@ -95,9 +95,11 @@ export const LIT_ABOVE = 90;
 export const LIT_AGE = 4;
 export const LINE_AGE = 6;
 export const LINE_FROM_STEP = 4;
-const LINE_REACH = 120;
-const SCATTER = [0, 0, 0.08, 0.13, 0.19, 0.27, 0.36, 0.46] as const;
-const TOWN = [0, 0, 0.16, 0.26, 0.38, 0.5, 0.64, 0.8] as const;
+/** Lines only join a town to its nearest neighbors, or they would fill the land. */
+const LINE_REACH = 40;
+const LINES_EACH = 2;
+const SCATTER = [0, 0, 0.02, 0.04, 0.06, 0.09, 0.13, 0.18] as const;
+const TOWN = [0, 0, 0.1, 0.16, 0.22, 0.3, 0.38, 0.46] as const;
 const BLOCK = 10;
 export const LIGHT: readonly [number, number, number, number] = [0xff, 0xd9, 0x8a, 255];
 
@@ -198,12 +200,22 @@ export class LightPaint {
     for (let i = 0; i < width * height; i++) if (land[i] && cellRegion[i]! < n) this.#cells[fill[cellRegion[i]!]!++] = i;
     this.#starts = starts;
     this.#partners = centers.map(() => []);
-    for (let a = 0; a < n; a++)
-      for (let b = a + 1; b < n; b++)
-        if (Math.hypot(centers[a]!.x - centers[b]!.x, centers[a]!.y - centers[b]!.y) <= LINE_REACH) {
-          this.#partners[a]!.push([b, a * 65536 + b]);
-          this.#partners[b]!.push([a, a * 65536 + b]);
-        }
+    const joined = new Set<number>();
+    for (let a = 0; a < n; a++) {
+      const near: [number, number][] = [];
+      for (let b = 0; b < n; b++) {
+        const away = Math.hypot(centers[a]!.x - centers[b]!.x, centers[a]!.y - centers[b]!.y);
+        if (b !== a && away <= LINE_REACH) near.push([away, b]);
+      }
+      near.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      for (const [, b] of near.slice(0, LINES_EACH)) {
+        const key = Math.min(a, b) * 65536 + Math.max(a, b);
+        if (joined.has(key)) continue;
+        joined.add(key);
+        this.#partners[a]!.push([b, key]);
+        this.#partners[b]!.push([a, key]);
+      }
+    }
   }
 
   /** Lit cells now, for tests. */

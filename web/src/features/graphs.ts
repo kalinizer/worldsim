@@ -392,7 +392,7 @@ export function setUp(world: World): Feature {
     biggest.value.textContent = figs.biggest ? figs.biggest.name : "—";
     biggest.sub.textContent = figs.biggest ? `${formatPeople(figs.biggest.population)} people` : "none yet";
     deadliest.value.textContent = figs.deadliest ? formatCentury(figs.deadliest.century) : "—";
-    deadliest.sub.textContent = figs.deadliest ? `${plural(figs.deadliest.total, "war reading", "war readings")}` : "no wars yet";
+    deadliest.sub.textContent = figs.deadliest ? `about ${plural(Math.max(1, Math.round(figs.deadliest.total / 10)), "war", "wars")} at any time` : "no wars yet";
 
     // Strip
     stripSetup(context);

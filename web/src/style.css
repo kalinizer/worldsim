@@ -140,6 +140,10 @@ main {
   color: var(--sky);
 }
 
+#climate-note.hot:not(:empty) {
+  color: #d4a02f;
+}
+
 .looking {
   display: inline;
   color: var(--brass);

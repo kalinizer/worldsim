@@ -42,4 +42,5 @@ export function showClimate(store: Store): void {
   note.textContent = era === 0 ? "" : (CLIMATE_ERAS[era] ?? "");
   note.title = era === 0 ? "" : `Temperature ${temperature >= 0 ? "+" : "−"}${Math.abs(temperature).toFixed(1)}`;
   note.hidden = era === 0;
+  note.classList.toggle("hot", era === 1 || era === 4);
 }

@@ -83,16 +83,32 @@ test("only regions whose step changed are repainted", () => {
 });
 
 test("lines of lights join developed neighbours only in the information age", () => {
-  const without = world().make();
+  const { cellRegion, land } = world();
+  const close = () => new LightPaint(W, H, cellRegion, land, [{ x: 82, y: 50 }, { x: 118, y: 50 }]);
+  const without = close();
   without.sync([look(5, false), look(5, false)]);
-  const withLines = world().make();
+  const withLines = close();
   withLines.sync([look(5, true), look(5, true)]);
-  expect(withLines.count()).toBeGreaterThan(without.count() + 20);
-  const weak = world().make();
+  expect(withLines.count()).toBeGreaterThan(without.count() + 8);
+  const weak = close();
   weak.sync([look(5, true), look(3, true)]);
-  const weakNo = world().make();
+  const weakNo = close();
   weakNo.sync([look(5, false), look(3, false)]);
   expect(weak.count()).toBe(weakNo.count());
+});
+
+test("a town joins its nearest neighbours, never the whole land", () => {
+  const land = new Uint8Array(W * H).fill(1);
+  const centers = Array.from({ length: 40 }, (_, i) => ({ x: 10 + (i % 8) * 22, y: 10 + Math.floor(i / 8) * 20 }));
+  const cellRegion = Uint16Array.from({ length: W * H }, (_, cell) => {
+    const [x, y] = [cell % W, Math.floor(cell / W)];
+    let best = 0;
+    centers.forEach((c, i) => Math.hypot(c.x - x, c.y - y) < Math.hypot(centers[best]!.x - x, centers[best]!.y - y) && (best = i));
+    return best;
+  });
+  const paint = new LightPaint(W, H, cellRegion, land, centers);
+  paint.sync(centers.map(() => look(7, true)));
+  expect(paint.count() / (W * H)).toBeLessThan(0.3);
 });
 
 test("dark lands keep one ember, fallout none", () => {
