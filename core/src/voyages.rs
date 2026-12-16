@@ -56,6 +56,8 @@ pub struct VoyageState {
     crossed: bool,
     lost_ships: u32,
     scrambled: BTreeSet<u16>,
+    /// Landmasses some ship has reached already. Later arrivals are not news.
+    found: BTreeSet<u16>,
 }
 
 impl VoyageState {
@@ -95,7 +97,7 @@ impl VoyageState {
         }
         hasher.bytes(&[u8::from(self.crossed)]);
         hasher.u32(self.lost_ships);
-        for &land in &self.scrambled {
+        for &land in self.scrambled.iter().chain(&self.found) {
             hasher.u16(land);
         }
     }
@@ -144,7 +146,7 @@ impl History {
             && state.known.get(&civ).is_some_and(|m| m.count_ones() <= 1)
             && self.contacts_of(civ).is_empty()
         {
-            effect.learning *= 0.7;
+            effect.learning *= 0.9;
         }
         let colonies = state.colonies.iter().filter(|c| c.mother == civ).count();
         effect.wealth *= 1.0 + 0.03 * colonies.min(3) as f64;
@@ -180,7 +182,7 @@ impl History {
                 );
                 let told = self.voyages.known.get(&other).copied().unwrap_or(0) & !mask;
                 if partner && told != 0 && self.dice.voyages.chance(0.1) {
-                    mask |= told & told.wrapping_neg();
+                    mask |= told.isolate_lowest_one();
                 }
             }
             self.voyages.known.insert(id, mask);
@@ -259,7 +261,7 @@ impl History {
         if !self.dice.voyages.chance(odds) {
             self.person_mut(captain).note = "who sailed out and never came back".to_owned();
             self.end_person(captain);
-            if self.voyages.lost_ships < 8 {
+            if self.voyages.lost_ships < 4 {
                 let text = match self.dice.voyages.below(3) {
                     0 => format!("The ships of *{who}* left *{name}* and were never seen again."),
                     1 => format!("*{who}* sailed west for *{name}*. No ship returned."),
@@ -273,18 +275,22 @@ impl History {
         self.person_mut(captain).region = shore;
         self.person_mut(captain).note = format!("who crossed the sea to {place}");
         let first = !self.voyages.crossed;
-        let text = match (first, self.dice.voyages.below(3)) {
-            (true, _) => format!("*{who}* of *{name}* made the first crossing of the open ocean."),
-            (_, 0) => format!("*{who}* reached the shore of *{place}* for *{name}*."),
-            (_, 1) => format!("Ships of *{name}* found new land at *{place}*."),
-            _ => format!("*{who}* returned to *{name}* with word of *{place}*."),
-        };
-        let event = self.log(event::EXPLORATION, &[id], shore, true, text);
-        if first {
-            self.voyages.crossed = true;
-            self.mark_epoch(event);
+        if self.voyages.found.insert(land) || first {
+            let text = match (first, self.dice.voyages.below(3)) {
+                (true, _) => {
+                    format!("*{who}* of *{name}* made the first crossing of the open ocean.")
+                }
+                (_, 0) => format!("*{who}* reached the shore of *{place}* for *{name}*."),
+                (_, 1) => format!("Ships of *{name}* found new land at *{place}*."),
+                _ => format!("*{who}* returned to *{name}* with word of *{place}*."),
+            };
+            let event = self.log(event::EXPLORATION, &[id], shore, true, text);
+            if first {
+                self.voyages.crossed = true;
+                self.mark_epoch(event);
+            }
+            self.mark_key(id, event);
         }
-        self.mark_key(id, event);
         *self.voyages.known.entry(id).or_insert(0) |= bit(land);
         let pair = (home_land.min(land), home_land.max(land));
         if self.voyages.met.insert(pair) {
@@ -378,7 +384,7 @@ impl History {
     // ---- Colonies ----
 
     fn plant_colony(&mut self, id: u16) {
-        let lucky = self.dice.voyages.chance(0.035);
+        let lucky = self.dice.voyages.chance(0.07);
         let civ = self.civ(id);
         let mine = self
             .voyages
@@ -386,7 +392,7 @@ impl History {
             .iter()
             .filter(|c| c.mother == id)
             .count();
-        if civ.age < age::SAIL || civ.stability < 0.4 || civ.regions < 20 || mine >= 3 {
+        if civ.age < age::SAIL || civ.stability < 0.4 || civ.regions < 15 || mine >= 4 {
             return;
         }
         if civ.overlord != 0 || !lucky {
@@ -449,7 +455,14 @@ impl History {
         let free_left = (1..self.owner.len())
             .filter(|&r| self.land_of(r as u16) == land && self.owner[r] == 0)
             .count();
-        let scramble = free_left < 15 && self.voyages.scrambled.insert(land);
+        let big = self
+            .world
+            .regions
+            .iter()
+            .filter(|r| r.landmass == land)
+            .count()
+            > 60;
+        let scramble = big && free_left < 15 && self.voyages.scrambled.insert(land);
         let text = if former != 0 {
             let other = self.civ(former).name.clone();
             self.shake_pact(id, former);
@@ -494,14 +507,6 @@ impl History {
         }
     }
 
-    /// Regions of the mother on the colony's landmass.
-    fn colony_land(&self, colony: &Colony) -> Vec<u16> {
-        self.regions_of(colony.mother)
-            .into_iter()
-            .filter(|&r| self.land_of(r) == colony.land)
-            .collect()
-    }
-
     fn grow_colonies(&mut self) {
         let mut index = 0;
         while index < self.voyages.colonies.len() {
@@ -527,7 +532,7 @@ impl History {
                 continue;
             }
             index += 1;
-            if self.civ(mother).stability < 0.3 || !self.dice.voyages.chance(0.16) {
+            if self.civ(mother).stability < 0.3 || !self.dice.voyages.chance(0.22) {
                 continue;
             }
             self.expand_colony(mother, land, seat);
@@ -600,12 +605,12 @@ impl History {
                 let c = &self.voyages.colonies[index];
                 (c.mother, c.land, c.seat, c.founded, c.need)
             };
-            let lucky = self.dice.voyages.chance(0.05);
+            let lucky = self.dice.voyages.chance(0.08);
             let civ = self.civ(mother);
-            let ready = self.year - founded >= 30
+            let ready = self.year - founded >= 20
                 && civ.overlord == 0
                 && self.realms().len() + 1 < self.most_civs()
-                && self.distance(civ.home, seat) > 55.0
+                && self.distance(civ.home, seat) > 40.0
                 && lucky;
             if !ready {
                 index += 1;
@@ -699,13 +704,13 @@ impl History {
             let (c, m) = (self.civ(child), self.civ(mother));
             let bound = f64::from(self.year - since);
             let away = self.distance(c.home, m.home);
-            let mut urge = 0.003 + 0.0001 * bound + 0.00005 * f64::from(c.regions) + 0.00005 * away;
+            let mut urge = 0.005 + 0.0001 * bound + 0.00005 * f64::from(c.regions) + 0.00005 * away;
             if m.stability < 0.5 {
                 urge *= 2.0;
             }
             // Empires lose their colonies in waves from the age of steam on.
             urge *= match m.age {
-                0..=3 => 1.0,
+                0..=3 => 0.4,
                 4 => 3.0,
                 _ => 6.0,
             };
