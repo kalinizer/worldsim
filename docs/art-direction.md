@@ -1,0 +1,204 @@
+# Art direction
+
+Status: **approved 2026-12-16**
+
+A crisp pixel-art world under quiet, modern panels. The land is muted on purpose, so the civ colors stand out.
+
+Base colors and type come from the "Style sheet" page of the Figma file. The terrain shades and dark civ colors were worked out for this document and are not in Figma. Where Figma and `CLAUDE.md` disagree, `CLAUDE.md` wins. The differences are listed at the end.
+
+Use only the colors below. To add one, add it here first.
+
+## Terrain
+
+Each biome has three shades. Base is the Figma color.
+
+| Biome | Low | Base | High |
+|---|---|---|---|
+| Ocean deep | `#2B4553` | `#2F4B5A` | `#4E656F` |
+| Ocean shallow | `#476773` | `#4D707D` | `#68848C` |
+| Grassland | `#A0A773` | `#AEB57D` | `#B9BE8C` |
+| Steppe | `#B6AB79` | `#C6BA84` | `#CDC292` |
+| Forest | `#6A8255` | `#738D5C` | `#879C71` |
+| Jungle | `#4E6E53` | `#55785A` | `#6E8B6F` |
+| Desert | `#CAB787` | `#DCC793` | `#E0CD9F` |
+| Tundra | `#B3B7AD` | `#C3C7BC` | `#CBCDC1` |
+| Snow | `#DBDAD4` | `#EEEDE6` | `#EFEDE5` |
+| Mountain | `#83796D` | `#8E8476` | `#9E9586` |
+
+- **Land:** light comes from the top left. Compare a cell's elevation with the cell up and to the left. Clearly higher uses High, clearly lower uses Low, otherwise Base.
+- **Snow** is already near white, so its High barely differs from Base.
+- **Water:** use Base only. Low and High are for later detail such as waves.
+- **Coast foam** `#8FAAB0`: the one-cell line of water touching land.
+- **Rivers:** Ocean shallow, Base.
+
+## Civ colors
+
+| No. | Name | Color | Dark |
+|---|---|---|---|
+| 1 | Crimson | `#B8453A` | `#813029` |
+| 2 | Rust | `#C46A2E` | `#894A20` |
+| 3 | Ochre | `#D4A02F` | `#947021` |
+| 4 | Olive | `#8A8F2E` | `#616420` |
+| 5 | Jade | `#3E9A6E` | `#2B6C4D` |
+| 6 | Teal | `#2C8C98` | `#1F626A` |
+| 7 | Sky | `#5EA1D0` | `#427192` |
+| 8 | Cobalt | `#3B5FAE` | `#29427A` |
+| 9 | Violet | `#7457A8` | `#513D76` |
+| 10 | Rose | `#C05A8C` | `#863F62` |
+| 11 | Burgundy | `#7A2C3C` | `#551F2A` |
+| 12 | Slate | `#56637A` | `#3C4555` |
+
+- **Territory:** the civ color at 28% over the biome, plus a solid border one map pixel wide, drawn inside the civ's own land. The blended result is the one exception to the fixed palette.
+- **Selected civ:** the tint goes up to 45%.
+- **Choosing a color:** the core gives each new civ a color that no neighbor uses. If none is free, it takes the one used least nearby. A civ keeps its color for life.
+- More than 12 civs can exist, so color alone never identifies one. Always show the name or emblem as well.
+- Tribes have no color. Their sprites use Stone `#8E8476` in place of the civ color, and Dark stone `#635C53` in place of the dark one.
+
+## Interface
+
+| Token | Color | Use |
+|---|---|---|
+| Canvas | `#11100E` | Behind the map, text on brass |
+| Surface | `#1B1A17` | Panels, at 88% opacity |
+| Surface raised | `#26241F` | Cards, selected rows |
+| Border | `#3A3730` | Panel edges, dividers |
+| Text primary | `#F3EEE4` | Main text |
+| Text secondary | `#B3AC9F` | Supporting text |
+| Text muted | `#7D776C` | Hints and inactive items only |
+| Accent brass | `#D4A85A` | Active speed, current age, selected filter |
+
+- Panels have a 20 px background blur and a shadow of `0 12px 32px` black at 35%.
+- Brass is the only accent. If everything is brass, nothing is.
+- Text on brass is Canvas, not Text primary. Primary on brass has a contrast of only 1.9 to 1, against 8.7 to 1 for Canvas.
+- Text muted has a contrast of 3.9 to 1 on Surface, below the usual 4.5 to 1 minimum for small text. Use Text secondary for anything the user needs to read, including years in the log.
+
+### Map ink and status
+
+| Token | Color | Use |
+|---|---|---|
+| Label ink | `#2A2620` | Names on land, sprite outlines |
+| Paper | `#F3ECDD` | Sprite walls, emblems |
+| War | `#D2573F` | War events, "At war" |
+| Allied | `#5FAE7B` | Diplomacy events, "Allied" |
+| Trade | `#D4A85A` | Founding events, "Trade" |
+| Neutral | `#8A857A` | Collapse events, "Neutral" |
+| Sky (civ 7) | `#5EA1D0` | Discovery events |
+| Burgundy (civ 11) | `#7A2C3C` | "Rival" |
+
+Relation badges use the status color at 25% over Surface, with a solid dot and Text primary. The solid badges in the Figma civ panel are too light behind their text: "Allied" reaches only 2.3 to 1.
+
+## Type
+
+Instrument Sans for the interface. EB Garamond for names of places and civs, and for headings.
+
+| Style | Font | Size / line | Letter spacing |
+|---|---|---|---|
+| UI/Year | Instrument Sans SemiBold | 28 / 32 | -1% |
+| UI/Stat | Instrument Sans SemiBold | 20 / 24 | -0.5% |
+| UI/Title | Instrument Sans SemiBold | 18 / 24 | -0.5% |
+| UI/Body | Instrument Sans Regular | 14 / 20 | 0 |
+| UI/Body strong | Instrument Sans SemiBold | 14 / 20 | 0 |
+| UI/Caption | Instrument Sans Regular | 12 / 16 | 0 |
+| UI/Label | Instrument Sans Medium, capitals | 11 / 14 | 8% |
+| Serif/Civ name | EB Garamond Medium | 34 / 38 | -0.5% |
+| Serif/Heading | EB Garamond Medium | 22 / 28 | 0 |
+| Map/Realm | EB Garamond SemiBold, capitals | 20 / 24 | 22% |
+| Map/Region | EB Garamond Italic | 17 / 20 | 4% |
+| Map/City | EB Garamond Medium | 14 / 16 | 2% |
+
+Map labels keep their size at every zoom level and are drawn smoothly. The no-blur rule covers the map and sprites, not text. Labels on water use Coast foam, because Label ink on deep ocean is unreadable at 1.6 to 1.
+
+## Pixels and zoom
+
+- One cell is one map pixel. Zoom is 1x, 2x, 4x or 8x, with nearest-neighbor scaling.
+- The default is 2x, which fills a 1920 x 1080 window exactly.
+- Zoom counts real screen pixels. On a display scaled to 125% or 150%, size the canvas in device pixels, or the pixels come out uneven.
+- Round the camera position to whole screen pixels.
+- Sprites are part of the map and scale with it.
+
+## Sprites
+
+Stored in `web/src/sprites/` as rows of text. Each character is one pixel.
+
+| Character | Color |
+|---|---|
+| `.` | Transparent |
+| `1` | Label ink `#2A2620` |
+| `2` | Paper `#F3ECDD` |
+| `3` | Stone `#8E8476` |
+| `4` | Thatch, the Desert base `#DCC793` |
+| `5` | Civ color |
+| `6` | Civ dark |
+| `7` | Leaf, the Forest base `#738D5C` |
+| `8` | Dark stone `#635C53` |
+
+Example, a camp:
+
+```
+................
+.......1.1......
+........1.......
+.......141......
+.......141......
+......14441.....
+......14441.....
+.....1441441....
+.....1441441....
+....144111441...
+....144111441...
+...14411111441..
+...15511111551..
+..1555111115551.
+..1111111111111.
+................
+```
+
+### Settlements, 16 x 16
+
+| Size | Shape | Seen from |
+|---|---|---|
+| Camp | One tent | Tribal |
+| Village | Two or three thatched huts | Tribal |
+| Town | Cluster of paper-colored houses with civ roofs | Ancient |
+| Walled town | Town inside a low stone wall with a gate | Ancient |
+| Castle | Stone keep with two towers | Medieval |
+
+- Outline every sprite in Label ink, so it reads on any biome.
+- Show the civ color in at least 8 pixels.
+- Leave the outer row and column empty where possible, so neighbors do not merge.
+- The sprite's bottom center sits on the settlement's cell.
+- The core decides the size. The page only draws it.
+
+### Markers, 8 x 8
+
+Capital flag, battle, ruin, and the new event callout. A capital also gets its flag above the sprite.
+
+Where sprites would overlap, draw in this order: capitals first, then larger sizes, then higher population. Hide the ones that do not fit at that zoom.
+
+## Screen layout
+
+Positions are from the 1920 x 1080 Figma screens, with a 24 px margin.
+
+| Panel | Place | Size |
+|---|---|---|
+| World badge | Top left | 219 x 64 |
+| Year and age track | Top center | 730 x 74 |
+| Speed control | Top right | 309 x 50 |
+| Chronicle ticker | Bottom left | 480 x 140 |
+| Map mode and zoom | Bottom right | 214 x 40 and 46 x 122 |
+| Civ panel | Right, opens on click | 440 x 927 |
+| Chronicle drawer | Left, replaces the ticker | 540 x 968 |
+
+When the civ panel opens, the map mode and zoom controls move left to stay visible.
+
+## Where we differ from Figma
+
+| Figma shows | Version 1 does | Why |
+|---|---|---|
+| Smooth coastlines and soft shading | Pixel map with three flat shades | `CLAUDE.md` art rules |
+| 32 px settlement icons, one per age and rank | 16 x 16 sprites in five sizes, plus a capital flag | `CLAUDE.md` art rules |
+| Six ages in the track | Three: Tribal, Ancient, Medieval | Version 1 scope |
+| Religion map mode | Political and Terrain only | Religion is not simulated |
+| "Monarchy" in the civ panel | Age and trend only | Government is not simulated |
+| Solid relation badges in the civ panel | Tinted badges, as on the style sheet | Contrast |
+| Light text on brass filter chips | Canvas-colored text | Contrast |

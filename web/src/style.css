@@ -1,0 +1,144 @@
+/* Colors, type and sizes come from docs/art-direction.md. Font files arrive with the map in M1. */
+:root {
+  --canvas: #11100e;
+  --surface: #1b1a17;
+  --surface-raised: #26241f;
+  --border: #3a3730;
+  --text-primary: #f3eee4;
+  --text-secondary: #b3ac9f;
+  --brass: #d4a85a;
+  --war: #d2573f;
+  --ocean-deep: #2f4b5a;
+  --sans: "Instrument Sans", system-ui, sans-serif;
+  --serif: "EB Garamond", Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--ocean-deep);
+  color: var(--text-primary);
+  font: 400 14px/20px var(--sans);
+}
+
+main {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 24px;
+}
+
+.panel {
+  padding: 12px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+  backdrop-filter: blur(20px);
+}
+
+.label {
+  display: block;
+  color: var(--text-secondary);
+  font: 500 11px/14px var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.caption {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.world {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.name {
+  font: 500 22px/28px var(--serif);
+}
+
+.year {
+  min-width: 130px;
+  font: 600 28px/32px var(--sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.year small {
+  color: var(--text-secondary);
+  font: 600 18px/24px var(--sans);
+}
+
+.speed {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px;
+}
+
+.speed button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.speed button:hover:enabled {
+  background: var(--surface-raised);
+}
+
+.speed button[aria-pressed="true"]:enabled {
+  background: var(--brass);
+  color: var(--canvas);
+}
+
+.speed button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.speed button:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.speed svg {
+  width: 16px;
+  fill: currentColor;
+}
+
+.rate {
+  display: flex;
+  flex-direction: column;
+  min-width: 98px;
+  margin-left: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.error {
+  max-width: 520px;
+  margin: 0 24px;
+  border-color: var(--war);
+}

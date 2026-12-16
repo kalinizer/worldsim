@@ -1,0 +1,78 @@
+# World history sim
+
+A zero-player world history simulator. You press start and watch a generated world go from wandering tribes to kingdoms and empires, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
+
+Version 1 scope: tribal, ancient and medieval ages only. Everything else waits until milestone M6 is done.
+
+## Read first
+
+- `docs/build-plan.md` — milestones, targets, risks. Work only on the current milestone.
+- `docs/contracts.md` — data formats between Rust and TypeScript. Never change a contract without the orchestrator approving it and updating that file first.
+- `docs/art-direction.md` — palette and sprite rules.
+- Figma UI mockup: file key `ItkxTHhyzftgGPKrG9VsPc`. Use it for the UI panels, colors and type. The map in it is reference only.
+
+## Stack
+
+- `core/`: Rust simulation, compiled to WebAssembly with wasm-bindgen and wasm-pack. No browser code here.
+- `web/`: TypeScript + Vite. PixiJS draws the map, plain HTML/CSS draws the UI panels.
+- The core runs inside a Web Worker. The main thread only renders and handles input.
+- Dev machine: CachyOS, 16 GB RAM, hard disk. Keep dependencies few and builds small.
+
+Not allowed in version 1: Bevy, any server, networking, extra game engines.
+
+## Commands
+
+```
+# core
+cargo test --manifest-path core/Cargo.toml
+wasm-pack build core --target web --out-dir ../web/src/core-pkg
+
+# web
+cd web && npm install
+npm run dev          # local dev server
+npm test             # Vitest
+npx playwright test  # end-to-end and screenshots
+
+# determinism check
+scripts/golden-run.sh   # seed 42, 500 years, must match saved events
+```
+
+Use the mold linker for Rust builds (set in `.cargo/config.toml` at the repo root, so it applies when commands run from there).
+
+## Hard rules
+
+1. **The core owns all state.** The browser reads world data and never changes it.
+2. **One tick = one year.** Speed controls only change ticks per second.
+3. **All randomness comes from `core/src/rng.rs`** (seeded ChaCha). No `rand::thread_rng`, no `Math.random`, no time-based seeds anywhere.
+4. **Same seed, same history.** Any change that alters the golden run's output must say so in its summary and update the saved golden file on purpose, never by accident.
+5. **Ids are never reused.** Dead civs and cities keep their ids forever.
+6. **Map data is read as typed array views** into WebAssembly memory, inside the worker. Full map arrays are copied to the main thread once, at startup. After that only the small region arrays are sent. Don't copy whole arrays every frame.
+7. **Events cross as a small list per tick**: id, year, type, civs involved, region, a `major` flag, short text written by the core.
+8. **Stay in your lane.** A job on `web/` never edits `core/`, and the other way round, unless the job says so.
+
+## Art rules (pixel art)
+
+- The map is pixel art: each map pixel gets a biome color, like a WorldBox-style world.
+- Render with nearest-neighbor scaling and whole-number zoom only (1x, 2x, 4x, 8x). Never smooth or blur pixels.
+- Use only colors from `docs/art-direction.md`. No new colors without updating that file.
+- Sprites are 16x16 for settlements and 8x8 for small markers and units, drawn as color-index grids in code (`web/src/sprites/`), using the palette only.
+- Settlement sprites grow by age and size: camp, village, town, walled town, castle.
+- Civ colors show as a tinted overlay on owned pixels plus a solid border.
+- No AI-generated images. Placeholder blocks are fine until a sprite exists.
+- UI panels stay clean and modern over the pixel map, following the Figma file: dark see-through panels, brass accent, Instrument Sans for UI, EB Garamond for place names.
+
+## How work is done
+
+- The orchestrator splits each milestone into small jobs and reviews every change.
+- Each job states: the files it may touch, the contract it follows, and the test that proves it's done.
+- A job is done only when `cargo test`, `npm test` and the golden run all pass.
+- One branch per job, small commits, clear messages. The orchestrator merges.
+- If a contract seems wrong, stop and report it. Don't work around it.
+
+## Licensing
+
+- Code may be copied only from MIT, Apache-2.0, ISC, BSD or CC0 sources, with the credit notice kept in `THIRD_PARTY.md`.
+- Fonts may also use the SIL Open Font License 1.1 (Instrument Sans, EB Garamond), with the license kept in `THIRD_PARTY.md`.
+- GPL projects (Freeciv, Veloren and others) are for ideas only. Never copy their code.
+- Seshat and D-PLACE data are non-commercial only. Don't ship their data.
+- Asset packs must be CC0, and only one pack at a time so the style stays consistent.

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>World history sim</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main>
+      <section class="panel world" aria-label="World">
+        <div>
+          <span class="label">World</span>
+          <strong id="world-name" class="name">…</strong>
+        </div>
+        <span id="seed" class="caption"></span>
+      </section>
+
+      <section class="panel" aria-label="Year">
+        <span class="label">Year</span>
+        <div class="year"><span id="year">…</span> <small id="era"></small></div>
+      </section>
+
+      <section class="panel speed" aria-label="Speed">
+        <button type="button" data-speed="0" aria-pressed="true" aria-label="Pause" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3h3v10H4zM9 3h3v10H9z" /></svg>
+        </button>
+        <button type="button" data-speed="1" aria-pressed="false" aria-label="1 year per second" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l7 5-7 5z" /></svg>
+        </button>
+        <button type="button" data-speed="5" aria-pressed="false" aria-label="5 years per second" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3l6 5-6 5zM8 3l6 5-6 5z" /></svg>
+        </button>
+        <button type="button" data-speed="25" aria-pressed="false" aria-label="25 years per second" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3l5 5-5 5zM6 3l5 5-5 5zM11 3l5 5-5 5z" /></svg>
+        </button>
+        <div class="rate">
+          <span id="rate">Paused</span>
+          <span id="hint" class="caption">Space to play</span>
+        </div>
+      </section>
+    </main>
+    <p id="error" role="alert" class="panel error" hidden></p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

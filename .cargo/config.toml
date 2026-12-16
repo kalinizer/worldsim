@@ -1,0 +1,4 @@
+# Lives at the repo root because Cargo looks for its config from the folder it runs in.
+# Only native builds use mold. WebAssembly builds use Rust's own linker.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
