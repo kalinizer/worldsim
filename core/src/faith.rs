@@ -268,7 +268,7 @@ fn strip_the(name: &str) -> &str {
 }
 
 /// The faith in a sentence, with or without "the" in front, as its name allows.
-fn faith_ref(faith: &Faith) -> String {
+pub fn faith_ref(faith: &Faith) -> String {
     match faith.kind {
         faith_kind::IDEOLOGY => format!("*{}*", faith.name),
         _ if faith.name.starts_with("The ") || faith.name.contains("'s ") => {

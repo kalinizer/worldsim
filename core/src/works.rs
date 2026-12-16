@@ -7,8 +7,11 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use crate::{
-    contract::{HEIGHT, WIDTH, age, biome, event, land_state, site_kind, stage, status},
+    contract::{
+        HEIGHT, WIDTH, age, biome, event, faith_kind, land_state, site_kind, stage, status,
+    },
     effects::Effect,
+    faith::faith_ref,
     hash::StateHasher,
     history::History,
 };
@@ -165,8 +168,8 @@ const fn style(name: &'static str, from: u8, to: u8, need: u8) -> Style {
 }
 
 const WONDERS: &[Style] = &[
-    style("The Great Pyramid of {}", 0, 2, 2),
-    style("The Ziggurat of {}", 0, 2, 2),
+    style("The Great Pyramid of {}", 0, 1, 2),
+    style("The Ziggurat of {}", 0, 1, 2),
     style("The Hanging Gardens of {}", 1, 3, 0),
     style("The Colossus of {}", 1, 3, 1),
     style("The Great Lighthouse of {}", 1, 5, 1),
@@ -424,16 +427,12 @@ impl History {
                 vec![project.civ],
             ),
             site_kind::TEMPLE => {
-                let faith = self
-                    .faith
-                    .faiths
-                    .get(project.faith as usize)
-                    .map(|f| f.name.clone());
+                let faith = self.faith.faiths.get(project.faith as usize).map(faith_ref);
                 let lines = match faith.filter(|_| project.faith != 0) {
                     Some(f) => vec![
-                        format!("*{c}* consecrated *{n}*, holiest house of *{f}*."),
+                        format!("*{c}* consecrated *{n}*, holiest house of {f}."),
                         format!("*{n}* was consecrated by *{c}* after {years} years."),
-                        format!("*{c}* finished *{n}* for the faith of *{f}*."),
+                        format!("*{c}* finished *{n}* for {f}."),
                     ],
                     None => vec![
                         format!("*{c}* consecrated *{n}* after {years} years."),
@@ -619,7 +618,11 @@ impl History {
         for index in 1..self.faith.faiths.len() {
             let faith = &self.faith.faiths[index];
             let (id, holy) = (faith.id, faith.holy_region);
-            if holy == 0 || faith.ended_year.is_some() || self.works.temple_faiths.contains(&id) {
+            if holy == 0
+                || faith.kind == faith_kind::IDEOLOGY
+                || faith.ended_year.is_some()
+                || self.works.temple_faiths.contains(&id)
+            {
                 continue;
             }
             let civ = self.owner[holy as usize];
