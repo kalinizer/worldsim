@@ -78,7 +78,7 @@ export function paintTown(input: PlanInput, colors: TownColors, look: TownLook, 
         continue;
       }
       const n = unit(input.id, x, y, 90);
-      set(x, y, n < 0.05 ? high : n > 0.93 ? low : base);
+      set(x, y, n < 0.09 ? high : n > 0.88 ? low : base);
       if ((x * 5 + y * 3) % 29 === 0 && n > 0.3) {
         set(x, y, low);
         set(x + 1, y, low);

@@ -219,7 +219,7 @@ export function planTown(input: PlanInput): Plan {
           if (blocked(slot)) continue;
           const pick = unit(id, a, b, i, j, 7);
           const style = unit(id, a, b, i, j, 8);
-          const density = Math.max(0.2, Math.min(1, 0.55 + size * 0.07 - dist * 0.1));
+          const density = Math.max(0.45, Math.min(1, 0.68 + size * 0.05 - dist * 0.06));
           if (inside && pick < density) {
             const kind = chooseKind(tier, size, style, dist);
             const [w, h] = SIZE_OF[kind];
@@ -232,7 +232,7 @@ export function planTown(input: PlanInput): Plan {
               variant: hash(id, a, b, i, j, 9) % 4,
               tier,
             });
-          } else if (unit(id, a, b, i, j, 10) < 0.35 && !(inside && size >= 4)) {
+          } else if (unit(id, a, b, i, j, 10) < 0.55 && !(inside && size >= 4)) {
             things.push({ kind: "tree", x: slot.x + 3, y: slot.y + slot.h - 6, w: 5, h: 6, variant: hash(id, a, b, i, j, 12) % 3, tier: 0 });
           }
         }
