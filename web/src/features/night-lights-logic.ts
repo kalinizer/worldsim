@@ -96,8 +96,8 @@ export const LIT_AGE = 4;
 export const LINE_AGE = 6;
 export const LINE_FROM_STEP = 4;
 const LINE_REACH = 120;
-const SCATTER = [0, 0, 0.05, 0.08, 0.12, 0.17, 0.23, 0.3] as const;
-const TOWN = [0, 0, 0.1, 0.16, 0.24, 0.32, 0.42, 0.52] as const;
+const SCATTER = [0, 0, 0.08, 0.13, 0.19, 0.27, 0.36, 0.46] as const;
+const TOWN = [0, 0, 0.16, 0.26, 0.38, 0.5, 0.64, 0.8] as const;
 const BLOCK = 10;
 export const LIGHT: readonly [number, number, number, number] = [0xff, 0xd9, 0x8a, 255];
 
@@ -136,7 +136,7 @@ export function cellLit(x: number, y: number, width: number, step: number, cx: n
   const ay = by * BLOCK + 1 + ((a >> 8) % 8);
   if (unit(a) >= TOWN[step]! * (0.35 + 0.65 * near)) return false;
   const away = Math.abs(x - ax) + Math.abs(y - ay);
-  return away === 0 || (step >= 5 && away === 1);
+  return away === 0 || (step >= 4 && away === 1);
 }
 
 /** What the painter needs to know about each region at one moment. */
