@@ -52,6 +52,15 @@ function plain(value: number): string {
   return String(Math.round(value * 10) / 10);
 }
 
+/** Short axis labels: 500k, 1.5M. */
+function compact(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1e9) return `${+(value / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${+(value / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${+(value / 1e3).toFixed(1)}k`;
+  return String(Math.round(value * 10) / 10);
+}
+
 function signed(value: number): string {
   return `${value > 0 ? "+" : value < 0 ? "−" : ""}${plain(Math.abs(value))}`;
 }
@@ -267,7 +276,7 @@ export function setUp(world: World): Feature {
 
   const charts = {
     population: new Chart("gr-pop", "World population"),
-    wars: new Chart("gr-war", "Wars going on, added up per century"),
+    wars: new Chart("gr-war", "Wars per century"),
     gap: new Chart("gr-gap", "Wealth per head: richest and poorest civilization"),
     civs: new Chart("gr-civs", "Number of civilizations"),
     settlements: new Chart("gr-set", "Number of settlements"),
@@ -397,7 +406,7 @@ export function setUp(world: World): Feature {
     }
     const log = n > 0 && useLog(low, high);
     const popChart = charts.population;
-    const popY = popChart.begin(context, years, log ? low : 0, high, log, formatPeople);
+    const popY = popChart.begin(context, years, log ? low : 0, high, log, compact);
     popLine.setAttribute("d", linePath(n, x, (i) => (log && stats[i]!.population <= 0 ? Number.NaN : popY(stats[i]!.population))));
     popChart.note.textContent = log ? "Logarithmic scale: each step up is ten times more people." : "";
     popChart.label(0, "people", right, n ? popY(stats[n - 1]!.population) : TOP, "var(--brass)");
@@ -499,7 +508,7 @@ export function setUp(world: World): Feature {
     const ryears: [number, number] = [rYears[0] ?? 0, rYears[rYears.length - 1] ?? 1];
     let rivalMax = 0;
     for (const row of rivalRows.values) for (const v of row) if (v > rivalMax) rivalMax = v;
-    const rivalY = rivalChart.begin(context, ryears, 0, Math.max(rivalMax, 10), false, formatPeople);
+    const rivalY = rivalChart.begin(context, ryears, 0, Math.max(rivalMax, 10), false, compact);
     const used = new Map<string, number>();
     const ends: { y: number; text: string; color: string; x: number; anchor: "start" | "end" }[] = [];
     rivalLines.forEach((line, k) => {
