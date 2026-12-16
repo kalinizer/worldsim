@@ -257,9 +257,9 @@ impl History {
         } else {
             people
         };
-        if civ.age >= age::MODERN && people > 120_000.0 {
+        if civ.age >= age::MODERN && people > 260_000.0 {
             size::METROPOLIS
-        } else if civ.age >= age::INDUSTRIAL && people > 55_000.0 {
+        } else if civ.age >= age::INDUSTRIAL && people > 85_000.0 {
             size::FACTORY_CITY
         } else if civ.age >= age::SAIL && people > 32_000.0 {
             size::CITY

@@ -408,7 +408,7 @@ impl History {
             let ready = self.is_alive(id)
                 && self.politics.inner.get(&id).is_some_and(|inner| {
                     year - inner.last_change >= COOLDOWN
-                        && inner.pressure(self.civ(id).government) > 0.7
+                        && inner.pressure(self.civ(id).government) > 0.95
                 });
             if ready {
                 self.revolt(id, Some(from));
@@ -467,7 +467,8 @@ impl History {
         let capital = self.settlements[self.civ(id).capital as usize].region;
         let event = self.log(event::POLITICS, &civs, capital, major, text);
         self.note_firsts(id, event, before, next);
-        if self.civ(id).age >= age::INFORMATION {
+        // A wave only travels one step, or the whole world would never rest.
+        if self.civ(id).age >= age::INFORMATION && catching.is_none() {
             self.schedule_spread(id);
         }
     }
@@ -502,7 +503,7 @@ impl History {
             }
         }
         for other in next_door {
-            if self.dice.politics.chance(0.5) {
+            if self.dice.politics.chance(0.4) {
                 let when = self.year + 1 + self.dice.politics.below(4) as i32;
                 self.politics.catching.push((other, when, id));
             }
