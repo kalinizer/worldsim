@@ -960,6 +960,7 @@ impl History {
 
     // ---- Myths ----
 
+    #[allow(clippy::too_many_arguments)]
     fn legend(&mut self, kind: u8, a: u16, b: u16, region: u16, place: String, n: f64, y: f64) {
         if self.memory.myths.len() >= MOST_MYTHS {
             let oldest = (0..self.memory.myths.len())
@@ -1200,11 +1201,26 @@ impl History {
             );
             if self.is_alive(civ) && self.dice.memory.chance(0.4) {
                 let owner = self.civ(civ).name.clone();
-                let text = self.choose_text(vec![
-                    format!("*{owner}* raised *{name}* on the old stones of *{old}*."),
-                    format!("Builders of *{name}* reused the fallen stones of *{old}*."),
-                    format!("*{name}* rose where *{old}* once stood, on stones already ancient."),
-                ]);
+                let options = if name == old {
+                    vec![
+                        format!("*{owner}* rebuilt *{name}* from its own fallen stones."),
+                        format!(
+                            "*{name}* stood again under *{owner}*, on its own old foundations."
+                        ),
+                        format!(
+                            "The ruins of *{name}* were cleared, and *{owner}* built there again."
+                        ),
+                    ]
+                } else {
+                    vec![
+                        format!("*{owner}* raised *{name}* on the old stones of *{old}*."),
+                        format!("Builders of *{name}* reused the fallen stones of *{old}*."),
+                        format!(
+                            "*{name}* rose where *{old}* once stood, on stones already ancient."
+                        ),
+                    ]
+                };
+                let text = self.choose_text(options);
                 let mut civs = vec![civ];
                 if old_civ != civ && old_civ != 0 {
                     civs.push(old_civ);
@@ -1374,7 +1390,7 @@ impl History {
             }
             _ => self.choose_text(vec![
                 format!("Diggers from *{x}* uncovered the {thing} of *{y}*, lost for {ago} years."),
-                format!("Diggers from *{x}* found the {thing} of *{y}*, buried {ago} years."),
+                format!("Diggers from *{x}* found the {thing} of *{y}*, buried for {ago} years."),
                 format!("After years of digging, *{x}* brought up the {thing} of *{y}*, silent for {ago} years."),
             ]),
         };
