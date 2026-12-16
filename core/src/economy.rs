@@ -494,6 +494,7 @@ impl History {
                 }
             }
         }
+        let leader = typical(self.economy.seen.min(self.furthest as f64 + 0.99));
         for id in self.alive.clone() {
             let civ = &self.civs[id as usize];
             let (k, vigor, regions) = (civ.knowledge, civ.vigor, f64::from(civ.regions.max(1)));
@@ -511,6 +512,10 @@ impl History {
                     * (1.0 + 0.04 * libm::log(regions))
                     / (1.0 + 0.4 * weariness);
             }
+            if books.partners > 0 {
+                // Trade with richer lands lifts laggards.
+                target = target.max(0.06 * leader);
+            }
             target *= self.effect(id).wealth * books.dip;
             let fresh = !books.seen;
             let civ = &mut self.civs[id as usize];
@@ -522,14 +527,15 @@ impl History {
             let wealth = civ.wealth;
             if !tribe {
                 let rel = wealth / usual;
-                let mut change = if books.wars == 0 && stability > 0.4 {
+                let mut change = if books.wars == 0 {
                     0.05 + 0.02 * (rel - 1.0).clamp(-1.0, 1.0)
                 } else {
                     0.0
                 };
-                change -= 0.12 * f64::from(books.wars.min(3))
-                    + 0.0025 * (regions - 10.0).max(0.0)
-                    + 0.03 * weariness.min(2.0);
+                change -= 0.02 * f64::from(books.wars.min(2))
+                    + 0.0006 * (regions - 10.0).max(0.0)
+                    + 0.015 * weariness.min(2.0)
+                    + 0.08 * civ.treasury.min(0.0);
                 civ.treasury = (civ.treasury + change).clamp(-3.0, 6.0);
             }
             let b = &mut self.economy.books[id as usize];
@@ -543,10 +549,13 @@ impl History {
     }
 
     fn maybe_default(&mut self, id: u16) {
-        if self.civs[id as usize].treasury > -1.5 || !self.dice.economy.chance(0.12) {
+        if self.civs[id as usize].treasury > -1.5
+            || self.year < self.economy.books[id as usize].shame_until
+            || !self.dice.economy.chance(0.05)
+        {
             return;
         }
-        self.civs[id as usize].treasury = -0.5;
+        self.civs[id as usize].treasury = -0.3;
         let year = self.year;
         let b = &mut self.economy.books[id as usize];
         b.dip = b.dip.min(0.85);
@@ -575,7 +584,7 @@ impl History {
                 self.economy.books[id as usize].money |= bit;
                 let first = self.economy.firsts & bit == 0;
                 self.economy.firsts |= bit;
-                if !first && !self.dice.economy.chance(0.35) {
+                if !first && !self.dice.economy.chance(0.05) {
                     continue;
                 }
                 let text = Self::money_text(bit, &name, first, self.dice.economy.below(2));
@@ -651,7 +660,9 @@ impl History {
                     1 => format!("A boom swept *{name}*. Everyone bought, and nobody asked why."),
                     _ => format!("Fortunes were made overnight in *{name}*."),
                 };
-                self.log(event::ECONOMY, &[id], home, false, text);
+                if self.dice.economy.chance(0.5) {
+                    self.log(event::ECONOMY, &[id], home, false, text);
+                }
             }
         }
         let bubble = self.economy.bubble;
@@ -735,7 +746,16 @@ impl History {
         let others: Vec<u16> = hurt.iter().copied().skip(1).take(3).collect();
         let mut named = vec![origin];
         named.extend(others);
-        self.log(event::ECONOMY, &named, home, world, text);
+        if world || named.len() > 1 || self.dice.economy.chance(0.5) {
+            self.log(event::ECONOMY, &named, home, world, text);
+        }
+    }
+
+    /// Logs a small event, but only now and then: most such deeds happen unremarked.
+    fn say(&mut self, id: u16, region: u16, text: String) {
+        if self.dice.economy.chance(0.3) {
+            self.log(event::ECONOMY, &[id], region, false, text);
+        }
     }
 
     fn capital_of(&self, id: u16) -> (String, u16, u8) {
@@ -764,7 +784,7 @@ impl History {
                     1 => format!("Guilds of *{name}* took charge of trades in *{town}*."),
                     _ => format!("The weavers and smiths of *{town}* banded into guilds."),
                 };
-                self.log(event::ECONOMY, &[id], region, false, text);
+                self.say(id, region, text);
             } else if deeds & MARKET == 0 && k >= 2.0 && scale >= size::TOWN && chance(self, 0.006)
             {
                 done = MARKET;
@@ -773,7 +793,7 @@ impl History {
                     1 => format!("Traders from far lands came to the great market of *{town}*."),
                     _ => format!("Buyers filled the market of *{town}*, the best in *{name}*."),
                 };
-                self.log(event::ECONOMY, &[id], region, false, text);
+                self.say(id, region, text);
             } else if deeds & SHIPPING == 0
                 && k >= 3.2
                 && self.world.regions[region as usize].coast
@@ -789,7 +809,7 @@ impl History {
                         "The shipping company of *{town}* sent fleets across the seas for *{name}*."
                     ),
                 };
-                self.log(event::ECONOMY, &[id], region, false, text);
+                self.say(id, region, text);
             } else if deeds & FACTORY == 0 && k >= 4.0 && chance(self, 0.05) {
                 done = FACTORY;
                 let first = self.economy.firsts & 16 == 0;
@@ -804,7 +824,7 @@ impl History {
                     (false, 0) => format!("Factories rose around *{town}* in *{name}*."),
                     (false, _) => format!("*{name}* opened its first factory, in *{town}*."),
                 };
-                if first || self.dice.economy.chance(0.5) {
+                if first || self.dice.economy.chance(0.3) {
                     let event = self.log(event::ECONOMY, &[id], region, first, text);
                     if first {
                         self.mark_epoch(event);
@@ -910,6 +930,8 @@ impl History {
                 continue;
             }
             self.economy.marks[region as usize] |= FOUND;
+            let b = &mut self.economy.books[owner as usize];
+            b.dip = b.dip.max(1.1);
             let name = self.civs[owner as usize].name.clone();
             let place = self.region_name(region).to_owned();
             let variant = self.dice.economy.below(2);
@@ -937,12 +959,13 @@ impl History {
             if first {
                 self.economy.firsts |= bit;
             }
+            if !first && !self.dice.economy.chance(0.25) {
+                return;
+            }
             let event = self.log(event::ECONOMY, &[owner], region, first, text);
             if first {
                 self.mark_epoch(event);
             }
-            let b = &mut self.economy.books[owner as usize];
-            b.dip = b.dip.max(1.1);
             return;
         }
     }
