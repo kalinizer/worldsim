@@ -175,7 +175,10 @@ void main() {
     if (land < 0.72 && biome != 8u) color = mix(color, ${paint(TERRAIN[6]![1])}, 0.45 * uRise);
   }
   vec4 over = texelFetch(uOver, cell, 0);
-  color = color * (1.0 - over.a) + over.rgb;
+  bool glow = max(over.r, max(over.g, over.b)) > over.a * 0.6 && over.a > 0.1;
+  // From close by, a lit stretch of land is a scatter of lamps.
+  if (glow && uEye.w > 5.0 && speck < min(0.965, 0.45 + uEye.w * 0.03)) color = mix(color, NIGHT, 0.46);
+  else color = color * (1.0 - over.a) + over.rgb;
   outColor = vec4(haze(color, vDepth), 0.0);
 }`;
 
@@ -194,6 +197,7 @@ flat out vec3 vColor;
 flat out vec3 vNormal;
 flat out vec4 vOver;
 flat out float vId;
+flat out float vSolid;
 out float vDepth;
 out vec2 vAt;
 void main() {
@@ -230,6 +234,8 @@ void main() {
   vec3 color = aColor.rgb;
   if (kind == 1) color = texelFetch(uPairs, ivec2(0, int(aForm.z)), 0).rgb;
   if (kind == 2) color = texelFetch(uPairs, ivec2(1, int(aForm.z)), 0).rgb;
+  // Woods take on a little of the color of the land, so borders show through them.
+  if (plant) color = mix(color, texelFetch(uDrape, home, 0).rgb * 0.85, 0.3);
   bool dark = vOver.a > 0.3;
   vId = plant ? 0.08 + 0.14 * aForm.w : 0.3 + 0.7 * fract(aForm.w * 7.13 + aPlace.x * 0.37 + aPlace.y * 0.61);
   if (kind == 3 && dark && hash(ivec2(aPlace.xy * 8.0) + ivec2(gl_VertexID / 6)) > 0.35) {
@@ -237,6 +243,9 @@ void main() {
     vOver = vec4(0.0);
     vNormal = vec3(0.0, 0.0, 1.0);
   }
+  // Color pair 99 is smoke, which thins out.
+  vSolid = aForm.z > 98.0 ? aForm.w : 2.0;
+  if (vSolid < 1.5) vId = 0.0;
   vColor = color * (0.94 + 0.12 * fract(aForm.w * 3.7));
 }`;
 
@@ -246,10 +255,12 @@ flat in vec3 vColor;
 flat in vec3 vNormal;
 flat in vec4 vOver;
 flat in float vId;
+flat in float vSolid;
 in float vDepth;
 in vec2 vAt;
 out vec4 outColor;
 void main() {
+  if (vSolid < bayer(gl_FragCoord.xy)) discard;
   vec3 color;
   vec4 over = vOver;
   float id = vId;

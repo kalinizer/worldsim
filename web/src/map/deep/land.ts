@@ -5,7 +5,7 @@ import { MODELS } from "./models";
 import { PAIRS, SHADE } from "./palette-pairs";
 import { plantSquare } from "./plants";
 import { LAND_FRAGMENT, LAND_VERTEX, LAST_FRAGMENT, LAST_VERTEX, THING_FRAGMENT, THING_VERTEX } from "./shaders";
-import { THING, planTown, put, type Placing, type Things, type TownLook, type TownPlan } from "./towns";
+import { SMOKE, THING, planTown, put, type Placing, type Things, type TownLook, type TownPlan } from "./towns";
 
 /** A way across the map: a trail, a railway, a highway or a sea lane. */
 export interface Way {
@@ -31,6 +31,8 @@ interface Picture {
   drape: WebGLTexture;
   over: WebGLTexture;
   props: readonly Prop[];
+  /** Few trees, so the colors of the map can be read. */
+  bare: boolean;
   /** Seconds, for waves and smoke. */
   time: number;
   /** Screen pixels per CSS pixel. */
@@ -241,7 +243,7 @@ export class DeepLand {
         near?.chimneys.slice(0, 10).forEach(([x, y, top], n) => {
           for (let k = 0; k < 3; k++) {
             const age = (picture.time * 0.22 + k / 3 + scatter(look.id, n)) % 1;
-            put(moving, "puff", { x: x - 0.6 + age * 1.6, y: y - 0.75, lift: top + age * 2, size: 0.45 + age * 0.9, turn: age * 2 });
+            put(moving, "puff", { x: x - 0.6 + age * 1.6, y: y - 0.75, lift: top + age * 2, size: 0.5 + age * 1.1, turn: age * 2, color: SMOKE, seed: 0.85 * (1 - age) });
           }
         });
       }
@@ -316,8 +318,9 @@ export class DeepLand {
     this.#drawBatch(this.#townBatch, USE.lie, lying, GROUND_ORDER);
     const near = eye.scale > 5;
     // Far out, fewer and larger trees give the same green.
-    const share = Math.min(1, Math.max(0.2, eye.scale / 15));
-    const grow = Math.min(1.7, Math.max(1, 1 / Math.sqrt(share)));
+    const full = Math.min(1, Math.max(0.2, eye.scale / 15));
+    const grow = Math.min(1.7, Math.max(1, 1 / Math.sqrt(full)));
+    const share = picture.bare ? full * 0.14 : full;
     const standing = (model: string) => !LYING.has(model);
     const dark = (model: string) => standing(model) && !NO_SHADOW.has(model);
     if (near) {

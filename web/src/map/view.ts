@@ -94,6 +94,7 @@ export class MapView {
   readonly #plainLand: Sprite;
   readonly #drape: RenderTexture;
   readonly #over: RenderTexture;
+  #newWays: readonly Way[] | null = null;
   readonly #props: { flat: readonly Container[]; list: () => readonly Prop[] }[] = [];
   readonly #still = matchMedia("(prefers-reduced-motion: reduce)");
   #moment: Moment | null = null;
@@ -208,9 +209,10 @@ export class MapView {
 
   /** Roads, railways and sea lanes for the 3D view. Call it only when they changed. */
   setWays(ways: readonly Way[]): void {
-    if (!this.#deep) return;
-    this.#deep.setWays(ways);
-    this.#app.renderer.resetState();
+    // They wait for the next 3D frame. Touching the graphics card between frames confuses Pixi about
+    // its clear color, and then the sea floods the land.
+    this.#newWays = ways;
+    this.changed();
   }
 
   layer(name: LayerName): Container {
@@ -384,8 +386,10 @@ export class MapView {
         lift: 6 + Math.sin(time * 3) * 0.3, turn: Math.sin(time * 1.6) * 0.6, color: SHADE.event + type,
       });
     }
+    if (this.#newWays) this.#deep!.setWays(this.#newWays);
+    this.#newWays = null;
     const picture = (target: RenderTexture) => renderer.texture.getGlSource(target.source).texture;
-    this.#deep!.draw(this.camera, this.#app.canvas, { drape: picture(this.#drape), over: picture(this.#over), props, time, density: this.#scale });
+    this.#deep!.draw(this.camera, this.#app.canvas, { drape: picture(this.#drape), over: picture(this.#over), props, time, bare: this.#mode !== "political" && this.#mode !== "terrain", density: this.#scale });
     renderer.resetState();
 
     this.#showLayers("none");

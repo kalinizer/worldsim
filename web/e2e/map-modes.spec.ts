@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const OUT = process.env.MODES_SHOTS ?? "/tmp/claude-1000/s/688316577063/scratchpad";
+const OUT = process.env.MODES_SHOTS ?? "test-results";
 
 test("religion shows a legend, development a scale, and the narrow window gets a More menu", async ({ page }) => {
   const problems: string[] = [];

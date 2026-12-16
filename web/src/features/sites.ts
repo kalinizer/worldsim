@@ -3,6 +3,7 @@ import { LAND, SITE, type Site } from "../contract";
 import type { Feature, View, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
 import type { Prop } from "../map/deep/land";
+import { SMOKE } from "../map/deep/towns";
 import { pixelTexture } from "../map/view";
 import { paintSprite } from "../sprites/paint";
 import { make, refill } from "../ui/dom";
@@ -134,6 +135,19 @@ export function setUp(world: World): Feature {
     map.changed();
   }
 
+  /** A solid mountain needs more room than its sprite, so it steps aside for a town. */
+  function besideTowns(x: number, y: number, id: number): { x: number; y: number } {
+    for (const town of view.moment.standing.values()) {
+      const [dx, dy] = [x - town.x, y - town.y];
+      const away = Math.hypot(dx, dy);
+      const room = town.size >= 5 ? 11.5 : 9;
+      if (away >= room) continue;
+      const angle = away > 1 ? Math.atan2(dy, dx) : id * 2.4;
+      return { x: town.x + Math.cos(angle) * room, y: town.y + Math.sin(angle) * room };
+    }
+    return { x, y };
+  }
+
   function solids(): Prop[] {
     const props: Prop[] = [];
     const time = performance.now() / 1000;
@@ -152,14 +166,17 @@ export function setUp(world: World): Feature {
       const at = anchors.get(id);
       const grid = LOOKS[look];
       if (!at || !grid) continue;
+      if (look === "volcano") {
+        const spot = besideTowns(at.x + 0.5, at.y - 1, id);
+        props.push({ model: "volcano", ...spot, color });
+        for (let k = 0; ash && k < 6; k++) {
+          const age = (time * 0.16 + k / 6) % 1;
+          props.push({ model: "puff", x: spot.x + age * 3, y: spot.y, lift: 4.6 + age * 6, size: 1.5 + age * 4, turn: age * 3, color: SMOKE, seed: 0.9 * (1 - age) });
+        }
+        continue;
+      }
       const [unit, thick] = SOLID[look] ?? [0.4, 0];
       props.push({ model: look, carve: { grid, unit, thick }, x: at.x + 0.5, y: at.y - 1, color, seed: (id * 0.37) % 1 });
-      if (ash) {
-        for (let k = 0; k < 6; k++) {
-          const age = (time * 0.16 + k / 6) % 1;
-          props.push({ model: "puff", x: at.x + 0.5 + age * 3, y: at.y - 1, lift: 4.6 + age * 6, size: 1.5 + age * 4, turn: age * 3 });
-        }
-      }
     }
     return props;
   }

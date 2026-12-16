@@ -51,6 +51,7 @@ Write `core/tests/<system>.rs` with a few tests that drive `Sim` through its pub
 - **Many records arrive later.** On your branch the core still sends empty lists for faiths, folks, persons, routes, sites and blocs, and neutral region arrays. Build against the contract, and test with records you make up in tests. To look at it in a browser, add fake data in a test page or through the test only, never in shipped code.
 - **Speed:** `frame` and `draw` run up to 30 times per second. Do nothing when nothing changed. Animations use `map.animate`, stop when nothing is visible or the sim is paused, and never redraw more than needed. Respect `prefers-reduced-motion`.
 - **Pixels:** map art is drawn in cells with `pixelTexture` and the palette, nearest neighbor, never smooth. Panels use the CSS variables, the type styles and the plain voice of the existing panels. Everything works with the keyboard, has a visible focus, and has an accessible name.
+- **3D:** past 2x the map is drawn in 3D. What you put on the `land` and `ground` layers is painted onto the hills, and `air` and `sky` hang over them. Things that should stand up, such as a ship, need `map.addProps`, which swaps your flat sprites for solids. Use `map.camera.bounds`, `toMap` and `toPage` instead of working with the zoom yourself.
 - Panels must also work in a window 700 pixels wide.
 
 Check your work from `web/`:

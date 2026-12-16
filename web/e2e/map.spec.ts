@@ -26,6 +26,8 @@ async function readPixels(page: Page, clip: { x: number; y: number; width: numbe
 for (const [zoom, clicks] of [[1, -1], [2, 0], [4, 1], [8, 2]] as const) {
   test(`the map is sharp and correct at ${zoom}x`, async ({ page }) => {
     await open(page);
+    // This is about the flat map. The 3D view has its own tests in deep.spec.ts.
+    await page.locator("#deep").click();
     for (let i = 0; i < Math.abs(clicks); i++) await page.locator(clicks < 0 ? "#zoom-out" : "#zoom-in").click();
     await expect(page.locator("#map")).toHaveAttribute("data-zoom", String(zoom));
     await expect(page).toHaveScreenshot(`seed42-${zoom}x.png`, { maxDiffPixelRatio: 0.001 });
@@ -34,6 +36,7 @@ for (const [zoom, clicks] of [[1, -1], [2, 0], [4, 1], [8, 2]] as const) {
 
 test("map pixels are never blended", async ({ page }) => {
   await open(page);
+  await page.locator("#deep").click();
   await page.locator("#zoom-in").click();
   await page.locator("#zoom-in").click();
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "8");

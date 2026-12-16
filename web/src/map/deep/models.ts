@@ -210,7 +210,10 @@ export const MODELS: Readonly<Record<string, () => Mesh>> = {
     }
     return mesh;
   },
-  banner: () => banner(new Mesh(), DEEP, 2.4),
+  banner: () => {
+    const mesh = new Mesh().block(INK.ink, 0.09, 0.09, [DEEP, 2.6]).box(INK.main, [0.04, 0.95], [-0.03, 0.03], [1.95, 2.5]);
+    return mesh.drum(INK.light, 4, [0.1, 0], [2.6, 2.78]);
+  },
   pier: () => {
     const mesh = new Mesh().block(INK.thatch, 2.2, 0.36, [0.16, 0.24], [1.1, 0]);
     for (const x of [0.4, 1.2, 2]) for (const y of [-0.16, 0.16]) mesh.block(INK.darkStone, 0.09, 0.09, [-0.3, 0.3], [x, y]);

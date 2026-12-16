@@ -25,6 +25,9 @@ export function put(things: Things, model: string, { x, y, lift = 0, turn = 0, s
   list.push(x, y, lift, turn, size, tall, color, seed);
 }
 
+/** A color pair that stands for smoke. Its number from 0 to 1 says how thick it is. */
+export const SMOKE = 99;
+
 export interface TownLook {
   id: number;
   x: number;
@@ -181,6 +184,6 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
       break;
     }
   }
-  if (town.capital) put(things, "banner", { x: x + (size >= 5 ? 1.6 : 1.1), y: y + 0.9, color, size: size >= 6 ? 1.7 : 1.15 });
+  if (town.capital) put(things, "banner", { x: x + (size >= 5 ? 1.6 : 1.1), y: y + 0.9, color, size: size >= 6 ? 1.6 : 1.1 });
   return { things, chimneys, radius };
 }

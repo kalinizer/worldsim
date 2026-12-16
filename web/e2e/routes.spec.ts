@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const OUT = process.env.ROUTES_SHOTS ?? "/tmp/claude-1000/s/688316577063/scratchpad";
+const OUT = process.env.ROUTES_SHOTS ?? "test-results";
 
 test("a made-up network moves while the sim runs, and describes itself on hover", async ({ page }) => {
   const problems: string[] = [];
@@ -8,6 +8,8 @@ test("a made-up network moves while the sim runs, and describes itself on hover"
   await page.goto("/?seed=42&routes=demo");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-zoom", "2");
+  // The flat map only. Without a graphics card, 3D is too slow to time.
+  await page.locator("#deep").click();
   await page.getByRole("button", { name: "1 year per second" }).click();
   await page.waitForTimeout(1500);
   const ms = Number(await page.evaluate(() => document.documentElement.dataset.routeMs));
