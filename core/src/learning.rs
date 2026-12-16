@@ -119,9 +119,9 @@ impl History {
             });
         let gap = expected - best;
         if gap > 0.0 {
-            1.0 + 1.2 * gap.min(1.2)
+            1.0 + 2.2 * gap.min(1.3)
         } else {
-            1.0 / (1.0 + (-gap - 0.3).max(0.0))
+            1.0 / (1.0 + 1.8 * (-gap - 0.12).max(0.0))
         }
     }
 
@@ -179,7 +179,7 @@ impl History {
                 * calm
                 * civ.vigor;
             // Alone, without a single neighbor to learn from, ideas come slowly.
-            if self.contacts_of(id).is_empty() {
+            if civ.knowledge >= 1.0 && self.contacts_of(id).is_empty() {
                 gain *= 0.8;
             }
             // Industry needs coal, and later oil.
