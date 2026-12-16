@@ -25,8 +25,8 @@ const THAW: f64 = -0.40;
 /// Weight of each age in the dirt it makes. The space age cleans up.
 const DIRT: [f64; 8] = [0.0, 0.0, 0.0, 0.0, 0.6, 1.0, 0.9, 0.12];
 /// Warming per year per unit of dirt, and the share the air gives back each year.
-const WARMING_RATE: f64 = 0.000_000_012;
-const AIR_CLEANS: f64 = 0.001;
+const WARMING_RATE: f64 = 0.000_000_000_32;
+const AIR_CLEANS: f64 = 0.002_5;
 
 /// The natural wave of this world, read from its shape so no extra state is needed.
 struct Wave {
@@ -77,8 +77,11 @@ impl History {
             )
         });
         Wave {
-            long: (300.0 + 400.0 * unit(b), 6.28 * unit(c)),
-            longer: (700.0 + 500.0 * unit(d ^ e), 6.28 * unit(a ^ c)),
+            long: (300.0 + 400.0 * unit(b), std::f64::consts::TAU * unit(c)),
+            longer: (
+                700.0 + 500.0 * unit(d ^ e),
+                std::f64::consts::TAU * unit(a ^ c),
+            ),
             ice,
         }
     }
@@ -243,6 +246,14 @@ impl History {
         let name = self.civ(civ).name.clone();
         let home = self.civ(civ).home;
         let pick = self.dice.climate.below(3);
+        let season = if old >= climate_era::WARM
+            && old != climate_era::COLD
+            && old != climate_era::ICE_AGE
+        {
+            "summers"
+        } else {
+            "winters"
+        };
         let text = match (old, new, pick) {
             (_, climate_era::WARM, 0) => {
                 format!("Vines grew in the north of *{name}* as the world warmed.")
@@ -288,7 +299,7 @@ impl History {
                 format!("The world overheated, and *{name}* rationed water.")
             }
             (_, _, 0) => format!("The weather settled, and the seasons turned kind to *{name}*."),
-            (_, _, 1) => format!("The climate eased, and *{name}* saw ordinary winters again."),
+            (_, _, 1) => format!("The climate eased, and *{name}* saw ordinary {season} again."),
             (_, _, _) => format!("Rain and sun came back to their old rhythm in *{name}*."),
         };
         let major = matches!(new, climate_era::ICE_AGE | climate_era::OVERHEATED);
@@ -416,7 +427,7 @@ impl History {
         for region in 1..self.owner.len() as u16 {
             self.set_state(region, land_state::FLOODED, low[region as usize]);
         }
-        if self.year % 12 == 0 && self.dice.climate.chance(0.4) {
+        if self.year % 12 == 0 && self.dice.climate.chance(0.3) {
             self.tell_flood();
         }
     }
@@ -436,14 +447,17 @@ impl History {
     }
 
     fn tell_flood(&mut self) {
-        let found = (1..self.owner.len() as u16).find(|&r| {
-            self.has_state(r, land_state::FLOODED)
-                && self.owner[r as usize] != 0
-                && self.settled[r as usize] != 0
-        });
-        let Some(region) = found else {
+        let towns: Vec<u16> = (1..self.owner.len() as u16)
+            .filter(|&r| {
+                self.has_state(r, land_state::FLOODED)
+                    && self.owner[r as usize] != 0
+                    && self.settled[r as usize] != 0
+            })
+            .collect();
+        if towns.is_empty() {
             return;
-        };
+        }
+        let region = *self.dice.climate.pick(&towns);
         let civ = self.owner[region as usize];
         let name = self.civ(civ).name.clone();
         let town = self.settlements[self.settled[region as usize] as usize]
