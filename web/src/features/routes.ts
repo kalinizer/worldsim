@@ -2,6 +2,7 @@ import { Container, Sprite, Texture } from "pixi.js";
 import { ROUTE, type Route } from "../contract";
 import type { Feature, View, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
+import type { Prop } from "../map/deep/land";
 import { pixelTexture } from "../map/view";
 import { paintSprite } from "../sprites/paint";
 import { formatYear } from "../year";
@@ -89,6 +90,9 @@ export function setUp(world: World): Feature {
   };
 
   function repaint(): void {
+    map.setWays(
+      open.filter(({ kind }) => kind !== ROUTE.air).map((route) => ({ cells: pathOf(route), model: route.kind === ROUTE.sea ? "wake" : route.kind === ROUTE.rail ? "rail" : route.kind === ROUTE.highway ? "highway" : "road" })),
+    );
     lines.texture.destroy(true);
     lines.texture = pixelTexture(paintLines(open, new Map(open.map((r) => [r.id, pathOf(r)])), info.width, info.height), info.width, info.height);
   }
@@ -113,13 +117,12 @@ export function setUp(world: World): Feature {
 
   /** Puts every vehicle where the clock says. `everything` ignores the window. */
   function place(everything = false): void {
-    const from = map.camera.toMap({ x: 0, y: 0 });
-    const to = map.camera.toMap({ x: window.innerWidth * map.scale, y: window.innerHeight * map.scale });
+    const { left, top, right, bottom } = map.camera.bounds;
     for (const vehicle of vehicles) {
       const path = pathOf(vehicle.route);
       const { at, forward } = travel(path.length - 1, vehicle.route.kind, clock, vehicle.route.id, vehicle.index, vehicle.count);
       const [x, y] = path[at] ?? path[0]!;
-      const inside = everything || (x > from.x - 12 && x < to.x + 12 && y > from.y - 12 && y < to.y + 12);
+      const inside = everything || (x > left - 12 && x < right + 12 && y > top - 12 && y < bottom + 12);
       vehicle.sprites[0]!.visible = inside;
       if (!inside) {
         for (const sprite of vehicle.sprites) sprite.visible = false;
@@ -142,6 +145,35 @@ export function setUp(world: World): Feature {
       });
     }
   }
+
+  /** The same vehicles as solids, between two cells where the clock says so. */
+  function solids(): Prop[] {
+    if (map.mode !== "political" && map.mode !== "terrain") return [];
+    const props: Prop[] = [];
+    for (const { route, index, count, looks, air } of vehicles) {
+      const path = pathOf(route);
+      if (path.length < 2) continue;
+      const { exact, forward } = travel(path.length - 1, route.kind, clock, route.id, index, count);
+      const color = store.civs.get(store.settlements.get(route.from)?.civ ?? -1)?.color ?? 0;
+      const spot = (at: number): Cell => {
+        const safe = Math.min(path.length - 1.001, Math.max(0, at));
+        const [a, b] = [path[Math.floor(safe)]!, path[Math.floor(safe) + 1]!];
+        const part = safe - Math.floor(safe);
+        return [a[0] + (b[0] - a[0]) * part + 0.5, a[1] + (b[1] - a[1]) * part + 0.5];
+      };
+      const way = forward ? 1 : -1;
+      looks.forEach((model, car) => {
+        const at = exact - way * car * 1.15;
+        const [x, y] = spot(at);
+        const [ahead, behind] = [spot(at + way * 2), spot(at - way * 2)];
+        // Planes climb and land at the ends of their route.
+        const lift = air ? 0.3 + 6 * Math.min(1, Math.min(exact, path.length - 1 - exact) / 14) : 0;
+        props.push({ model, x, y, lift, turn: Math.atan2(ahead[1] - behind[1], ahead[0] - behind[0]), color, seed: (route.id * 0.37 + index * 0.21 + car * 0.11) % 1 });
+      });
+    }
+    return props;
+  }
+  map.addProps([lines, ground, air], solids);
 
   function sync(now: View): void {
     view = now;

@@ -261,6 +261,16 @@ main {
   background: var(--surface-raised);
 }
 
+#deep {
+  color: var(--text-secondary);
+  font: 600 12px/1 var(--sans, inherit);
+}
+
+#deep[aria-pressed="true"] {
+  background: var(--surface-raised);
+  color: var(--brass);
+}
+
 .zoom svg {
   width: 18px;
   fill: none;
