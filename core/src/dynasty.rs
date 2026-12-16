@@ -1,12 +1,170 @@
 //! Rulers, their families, royal marriages and succession wars.
+//!
+//! Every realm has one living ruler. Hereditary realms keep a few kin as
+//! persons (up to three children, plus the ruler's siblings), so the family
+//! tree stays small. Elected realms swap rulers and houses every few years.
 
-use crate::{effects::Effect, hash::StateHasher, history::History};
+use std::collections::BTreeMap;
+
+use crate::{
+    contract::{event, government, land_state, person_kind, stage, status},
+    diplomacy::pair,
+    effects::Effect,
+    hash::StateHasher,
+    history::History,
+};
+
+/// No more events than this in one world.
+const EVENT_CAP: u32 = 170;
+/// Below this age a ruler counts as a child.
+const CHILD: i32 = 16;
+/// Royal unions in one world.
+const MOST_UNIONS: u8 = 3;
+
+#[derive(Clone, Copy)]
+struct Traits {
+    skill: f64,
+    boldness: f64,
+    mercy: f64,
+}
+
+/// Why a ruler's time ended.
+#[derive(Clone, Copy, PartialEq)]
+enum Cause {
+    Age,
+    War,
+    Plague,
+    Murder,
+    Term,
+}
+
+/// The ruling family of one realm.
+#[derive(Clone, Default)]
+struct Court {
+    house: String,
+    /// Year the house first ruled.
+    since: i32,
+    ruler: u32,
+    crowned: i32,
+    /// Whether the crown passes to kin.
+    dynastic: bool,
+    /// Year an elected ruler steps down, or 0.
+    term_end: i32,
+    dispute: f64,
+    dispute_from: i32,
+    dispute_until: i32,
+    start_regions: u32,
+    peak: u32,
+    peak_centre: (f64, f64),
+    /// What the ruler is remembered for, as written in the person's note.
+    byname: String,
+    /// Living children and siblings of the ruler.
+    kin: Vec<u32>,
+    /// Realms a ruler of this house married into, with the year.
+    ties: Vec<(u16, i32)>,
+    flag: u8,
+}
+
+/// A realm that ended: its kin may still become rulers of its heirs.
+struct Fallen {
+    civ: u16,
+    year: i32,
+    house: String,
+    since: i32,
+    kin: Vec<u32>,
+}
 
 #[derive(Default)]
-pub struct DynastyState {}
+pub struct DynastyState {
+    courts: BTreeMap<u16, Court>,
+    traits: BTreeMap<u32, Traits>,
+    fallen: Vec<Fallen>,
+    unions: u8,
+    spoken: u32,
+}
 
 impl DynastyState {
-    pub fn hash(&self, _hasher: &mut StateHasher) {}
+    pub fn hash(&self, hasher: &mut StateHasher) {
+        hasher.u32(self.spoken);
+        hasher.bytes(&[self.unions]);
+        for (&id, court) in &self.courts {
+            hasher.u16(id);
+            hasher.str(&court.house);
+            hasher.i32(court.since);
+            hasher.u32(court.ruler);
+            hasher.i32(court.crowned);
+            hasher.bytes(&[u8::from(court.dynastic), court.flag]);
+            hasher.i32(court.term_end);
+            hasher.f64(court.dispute);
+            hasher.i32(court.dispute_from);
+            hasher.i32(court.dispute_until);
+            hasher.u32(court.start_regions);
+            hasher.u32(court.peak);
+            hasher.f64(court.peak_centre.0);
+            hasher.f64(court.peak_centre.1);
+            hasher.str(&court.byname);
+            for &kin in &court.kin {
+                hasher.u32(kin);
+            }
+            for &(civ, year) in &court.ties {
+                hasher.u16(civ);
+                hasher.i32(year);
+            }
+        }
+        for (&id, traits) in &self.traits {
+            hasher.u32(id);
+            hasher.f64(traits.skill);
+            hasher.f64(traits.boldness);
+            hasher.f64(traits.mercy);
+        }
+        for fallen in &self.fallen {
+            hasher.u16(fallen.civ);
+            hasher.i32(fallen.year);
+            hasher.str(&fallen.house);
+            hasher.i32(fallen.since);
+            for &kin in &fallen.kin {
+                hasher.u32(kin);
+            }
+        }
+    }
+}
+
+/// What one pass over the map says about every civ.
+struct Scan {
+    regions: Vec<u32>,
+    plague: Vec<u32>,
+    sum_x: Vec<f64>,
+    sum_y: Vec<f64>,
+    at_war: Vec<bool>,
+}
+
+impl Scan {
+    fn centre(&self, id: u16) -> (f64, f64) {
+        let n = f64::from(self.regions[id as usize].max(1));
+        (self.sum_x[id as usize] / n, self.sum_y[id as usize] / n)
+    }
+}
+
+/// Some(true) passes to kin, Some(false) is elected, None is decided per ruler.
+fn hereditary(gov: u8) -> Option<bool> {
+    match gov {
+        government::CHIEFDOM | government::MONARCHY | government::EMPIRE => Some(true),
+        government::DICTATORSHIP => None,
+        _ => Some(false),
+    }
+}
+
+/// Yearly odds of death. `ease` is below 1 in later ages.
+fn hazard(age: i32, ease: f64) -> f64 {
+    if age > 100 {
+        return 1.0;
+    }
+    let base = match age {
+        ..5 => 0.012,
+        5..16 => 0.003,
+        _ => 0.003 + 0.0035 * f64::from((age - 40).max(0)),
+    };
+    (base * ease).min(0.6)
 }
 
 impl History {
@@ -14,9 +172,743 @@ impl History {
     pub fn begin_dynasty(&mut self) {}
 
     /// Runs every year.
-    pub fn follow_dynasties(&mut self) {}
+    pub fn follow_dynasties(&mut self) {
+        let scan = self.scan();
+        self.bury_the_fallen();
+        for id in self.alive.clone() {
+            if !self.is_alive(id) || self.civ(id).stage == stage::TRIBE {
+                continue;
+            }
+            match self.dynasty.courts.remove(&id) {
+                Some(mut court) => {
+                    if self.step(id, &mut court, &scan) {
+                        self.dynasty.courts.insert(id, court);
+                    }
+                }
+                None => {
+                    let court = self.found_court(id, &scan);
+                    self.dynasty.courts.insert(id, court);
+                }
+            }
+        }
+        let year = self.year;
+        for old in std::mem::take(&mut self.dynasty.fallen) {
+            if year - old.year < 3 {
+                self.dynasty.fallen.push(old);
+            } else {
+                old.kin.into_iter().for_each(|kin| self.finish(kin));
+            }
+        }
+        self.arrange_marriages();
+    }
 
-    pub fn dynasty_effect(&self, _civ: u16) -> Effect {
-        Effect::NONE
+    pub fn dynasty_effect(&self, civ: u16) -> Effect {
+        let Some(court) = self.dynasty.courts.get(&civ) else {
+            return Effect::NONE;
+        };
+        let t = self.traits_of(court.ruler);
+        let age = self.year - self.person(court.ruler).born_year;
+        let mut stability = (t.skill - 0.5) * 0.12 + (t.mercy - 0.5) * 0.03;
+        let mut arms = 1.0 + (t.skill - 0.5) * 0.2 + (t.boldness - 0.5) * 0.1;
+        if age < CHILD {
+            stability -= 0.06;
+            arms *= 0.88;
+        }
+        if self.year < court.dispute_until {
+            let length = f64::from((court.dispute_until - court.dispute_from).max(1));
+            let left = f64::from(court.dispute_until - self.year);
+            stability -= court.dispute * left / length;
+        }
+        Effect {
+            stability,
+            temper: (t.boldness - 0.5) * 0.2,
+            arms,
+            governs: 1.0 + (t.skill - 0.5) * 0.15,
+            wealth: 1.0 + (t.skill - 0.5) * 0.1,
+            ..Effect::NONE
+        }
+    }
+
+    // ---- Looking at the world ----
+
+    fn scan(&self) -> Scan {
+        let n = self.civs.len();
+        let mut scan = Scan {
+            regions: vec![0; n],
+            plague: vec![0; n],
+            sum_x: vec![0.0; n],
+            sum_y: vec![0.0; n],
+            at_war: vec![false; n],
+        };
+        for region in 1..self.owner.len() {
+            let owner = self.owner[region] as usize;
+            if owner == 0 {
+                continue;
+            }
+            let land = &self.world.regions[region];
+            scan.regions[owner] += 1;
+            scan.sum_x[owner] += f64::from(land.x);
+            scan.sum_y[owner] += f64::from(land.y);
+            if self.state[region] & land_state::PLAGUE != 0 {
+                scan.plague[owner] += 1;
+            }
+        }
+        for (key, pact) in &self.pacts {
+            if pact.war.is_some() {
+                scan.at_war[key.0 as usize] = true;
+                scan.at_war[key.1 as usize] = true;
+            }
+        }
+        scan
+    }
+
+    fn traits_of(&self, person: u32) -> Traits {
+        self.dynasty.traits.get(&person).copied().unwrap_or(Traits {
+            skill: 0.5,
+            boldness: 0.5,
+            mercy: 0.5,
+        })
+    }
+
+    /// Ends a person and forgets their traits.
+    fn finish(&mut self, id: u32) {
+        self.end_person(id);
+        self.dynasty.traits.remove(&id);
+    }
+
+    /// Says something, if the world has not talked enough about rulers yet.
+    fn speak(&mut self, civs: &[u16], region: u16, major: bool, odds: f64, text: String) {
+        if self.dynasty.spoken >= EVENT_CAP || !self.dice.dynasty.chance(odds) {
+            return;
+        }
+        self.dynasty.spoken += 1;
+        self.log(event::POLITICS, civs, region, major, text);
+    }
+
+    fn bury_the_fallen(&mut self) {
+        let gone: Vec<u16> = self
+            .dynasty
+            .courts
+            .keys()
+            .copied()
+            .filter(|&id| !self.is_alive(id) || self.civ(id).stage == stage::TRIBE)
+            .collect();
+        for id in gone {
+            let court = self.dynasty.courts.remove(&id).expect("court exists");
+            self.finish(court.ruler);
+            if self.is_alive(id) {
+                court.kin.into_iter().for_each(|kin| self.finish(kin));
+            } else {
+                self.dynasty.fallen.push(Fallen {
+                    civ: id,
+                    year: self.year,
+                    house: court.house,
+                    since: court.since,
+                    kin: court.kin,
+                });
+            }
+        }
+    }
+
+    // ---- Making rulers ----
+
+    fn fresh_traits(&mut self, parent: Option<u32>) -> Traits {
+        let kept = parent.map(|p| self.traits_of(p));
+        let dice = &mut self.dice.dynasty;
+        let skill = (dice.range(0.0, 1.0) + dice.range(0.0, 1.0)) / 2.0;
+        let (boldness, mercy) = (dice.range(0.0, 1.0), dice.range(0.0, 1.0));
+        match kept {
+            Some(p) => Traits {
+                skill: (skill + p.skill) / 2.0,
+                boldness: (boldness + p.boldness) / 2.0,
+                mercy: (mercy + p.mercy) / 2.0,
+            },
+            None => Traits {
+                skill,
+                boldness,
+                mercy,
+            },
+        }
+    }
+
+    fn court_region(&self, civ: u16) -> u16 {
+        match self.civ(civ).capital {
+            0 => self.civ(civ).home,
+            town => self.settlements[town as usize].region,
+        }
+    }
+
+    fn dynastic_roll(&mut self, gov: u8) -> bool {
+        hereditary(gov).unwrap_or_else(|| self.dice.dynasty.chance(0.4))
+    }
+
+    fn new_court(&mut self, id: u16, scan: &Scan) -> Court {
+        let civ = self.civ(id);
+        let (gov, flag) = (civ.government, civ.flag);
+        let mut court = Court {
+            flag,
+            dynastic: self.dynastic_roll(gov),
+            ..Court::default()
+        };
+        if hereditary(gov) == Some(false) {
+            court.term_end = self.year + self.dice.dynasty.between(5, 12);
+        }
+        court.start_regions = scan.regions[id as usize];
+        court
+    }
+
+    /// The first ruler of a realm, or the heir of a fallen one.
+    fn found_court(&mut self, id: u16, scan: &Scan) -> Court {
+        let mut court = self.new_court(id, scan);
+        if court.dynastic {
+            if let Some(person) = self.take_from_fallen(id) {
+                let (house, since) = person.1;
+                court.house = house;
+                court.since = since;
+                self.install(id, &mut court, person.0, scan, false);
+                return court;
+            }
+        }
+        self.crown_stranger(id, &mut court, scan, false);
+        court
+    }
+
+    /// Kin of the nearest realm that fell lately, sometimes.
+    fn take_from_fallen(&mut self, id: u16) -> Option<(u32, (String, i32))> {
+        let home = self.civ(id).home;
+        let year = self.year;
+        let mut best: Option<(f64, usize)> = None;
+        for (index, old) in self.dynasty.fallen.iter().enumerate() {
+            let away = self.distance(home, self.civ(old.civ).home);
+            if year - old.year <= 2
+                && !old.kin.is_empty()
+                && away <= 80.0
+                && best.is_none_or(|(least, _)| away < least)
+            {
+                best = Some((away, index));
+            }
+        }
+        let (_, index) = best?;
+        if !self.dice.dynasty.chance(0.6) {
+            return None;
+        }
+        let eldest = self.dynasty.fallen[index]
+            .kin
+            .iter()
+            .copied()
+            .min_by_key(|&k| (self.person(k).born_year, k))?;
+        let old = &mut self.dynasty.fallen[index];
+        old.kin.retain(|&k| k != eldest);
+        let house = (old.house.clone(), old.since);
+        let region = self.civ(id).home;
+        let person = self.person_mut(eldest);
+        person.civ = id;
+        person.region = region;
+        Some((eldest, house))
+    }
+
+    /// A ruler from nowhere, of a new house.
+    fn crown_stranger(&mut self, id: u16, court: &mut Court, scan: &Scan, announce: bool) {
+        let culture = self.civ(id).culture;
+        let house = self.namer.house(culture);
+        let elected = court.term_end != 0;
+        let age = if elected {
+            self.dice.dynasty.between(40, 62)
+        } else {
+            self.dice.dynasty.between(25, 48)
+        };
+        let person = self.add_person(person_kind::RULER, id, &house, age);
+        let mut traits = self.fresh_traits(None);
+        if matches!(
+            self.civ(id).government,
+            government::EMPIRE | government::DICTATORSHIP
+        ) {
+            traits.skill = traits.skill.max(0.7);
+            traits.boldness = traits.boldness.max(0.6);
+        }
+        self.dynasty.traits.insert(person, traits);
+        court.house = house;
+        court.since = self.year;
+        self.install(id, court, person, scan, announce);
+    }
+
+    /// Puts a person on the throne.
+    fn install(&mut self, id: u16, court: &mut Court, person: u32, scan: &Scan, announce: bool) {
+        court.ruler = person;
+        court.crowned = self.year;
+        court.byname.clear();
+        court.start_regions = scan.regions[id as usize];
+        court.peak = court.start_regions;
+        court.peak_centre = scan.centre(id);
+        let region = self.court_region(id);
+        self.civ_mut(id).ruler = person;
+        self.person_mut(person).region = region;
+        if self.year - self.person(person).born_year < CHILD {
+            court.byname = "called the Boy".to_owned();
+            self.person_mut(person).note = court.byname.clone();
+        }
+        if announce && court.dynastic && self.traits_of(person).skill >= 0.85 {
+            let (name, civ) = (self.full_name(person), self.civ(id).name.clone());
+            let text = match self.dice.dynasty.below(3) {
+                0 => format!("*{name}* was crowned in *{civ}*, and much was hoped of the new ruler."),
+                1 => format!("*{name}* took the crown of *{civ}* to wide praise."),
+                _ => format!("*{civ}* crowned *{name}*, a ruler of great promise."),
+            };
+            let big = scan.regions[id as usize] >= 10;
+            self.speak(&[id], region, false, if big { 0.5 } else { 0.0 }, text);
+        }
+    }
+
+    // ---- The yearly step of one realm ----
+
+    /// Returns false when the realm no longer exists.
+    fn step(&mut self, id: u16, court: &mut Court, scan: &Scan) -> bool {
+        let civ = self.civ(id);
+        let (gov, flag, stability, age_level) = (civ.government, civ.flag, civ.stability, civ.age);
+        if flag != court.flag {
+            court.flag = flag;
+            self.overthrow(id, court, scan);
+            return true;
+        }
+        let elected = hereditary(gov) == Some(false);
+        if elected && court.term_end == 0 {
+            court.dynastic = false;
+            court.term_end = self.year + self.dice.dynasty.between(5, 12);
+            court.kin.drain(..).for_each(|kin| self.finish(kin));
+        } else if !elected && court.term_end != 0 {
+            court.term_end = 0;
+            court.dynastic = self.dynastic_roll(gov);
+            court.since = self.year;
+        }
+        self.civ_mut(id).ruler = court.ruler;
+
+        let traits = self.traits_of(court.ruler);
+        let age = self.year - self.person(court.ruler).born_year;
+        let ease = (1.0 - 0.09 * f64::from(age_level)).max(0.3);
+        let i = id as usize;
+        let dice = &mut self.dice.dynasty;
+        let cause = if dice.chance(hazard(age, ease)) {
+            Some(Cause::Age)
+        } else if scan.at_war[i] && dice.chance(0.004 + 0.012 * traits.boldness) {
+            Some(Cause::War)
+        } else if scan.plague[i] * 6 > scan.regions[i] && dice.chance(0.01) {
+            Some(Cause::Plague)
+        } else if dice.chance(
+            0.0012 + 0.005 * (0.5 - stability).max(0.0) + 0.0008 * (1.0 - traits.mercy),
+        ) {
+            Some(Cause::Murder)
+        } else if court.term_end != 0 && self.year >= court.term_end {
+            Some(Cause::Term)
+        } else {
+            None
+        };
+        if let Some(cause) = cause {
+            return self.succeed(id, court, cause, scan);
+        }
+        if court.dynastic {
+            self.grow_family(id, court, ease, age);
+        }
+        self.reign_checks(id, court, scan);
+        true
+    }
+
+    fn grow_family(&mut self, id: u16, court: &mut Court, ease: f64, age: i32) {
+        let year = self.year;
+        for kin in court.kin.clone() {
+            let kin_age = year - self.person(kin).born_year;
+            if self.dice.dynasty.chance(hazard(kin_age, ease)) {
+                self.finish(kin);
+                court.kin.retain(|&k| k != kin);
+            }
+        }
+        let children = court
+            .kin
+            .iter()
+            .filter(|&&k| self.person(k).parent == court.ruler)
+            .count();
+        let odds = [0.10, 0.03, 0.012].get(children).copied().unwrap_or(0.0);
+        if (18..=48).contains(&age) && self.dice.dynasty.chance(odds) {
+            let child = self.add_person(person_kind::RULER, id, &court.house, 0);
+            self.person_mut(child).parent = court.ruler;
+            let traits = self.fresh_traits(Some(court.ruler));
+            self.dynasty.traits.insert(child, traits);
+            court.kin.push(child);
+        }
+    }
+
+    /// Every few years: track the realm's size, find a byname, mark jubilees.
+    fn reign_checks(&mut self, id: u16, court: &mut Court, scan: &Scan) {
+        let now = scan.regions[id as usize];
+        if now > court.peak {
+            court.peak = now;
+            court.peak_centre = scan.centre(id);
+        }
+        let reign = self.year - court.crowned;
+        if court.dynastic && reign == 50 {
+            let (name, civ) = (self.full_name(court.ruler), self.civ(id).name.clone());
+            let text = match self.dice.dynasty.below(3) {
+                0 => format!("*{name}* of *{civ}* marked fifty years on the throne."),
+                1 => format!("*{civ}* celebrated fifty years of *{name}*."),
+                _ => format!("*{name}* has ruled *{civ}* for fifty years."),
+            };
+            let region = self.civ(id).home;
+            self.speak(&[id], region, false, 0.7, text);
+        }
+        if (self.year + i32::from(id)) % 5 != 0 {
+            return;
+        }
+        let age = self.year - self.person(court.ruler).born_year;
+        if court.byname == "called the Boy" && age >= 18 {
+            court.byname.clear();
+            self.person_mut(court.ruler).note.clear();
+        }
+        if court.byname.is_empty() {
+            if let Some(name) = self.find_byname(id, court, scan) {
+                court.byname = name.clone();
+                self.person_mut(court.ruler).note = name;
+            }
+        }
+    }
+
+    /// A byname from what happened in the reign, if anything did.
+    fn find_byname(&mut self, id: u16, court: &Court, scan: &Scan) -> Option<String> {
+        let reign = self.year - court.crowned;
+        if reign < 8 {
+            return None;
+        }
+        let t = self.traits_of(court.ruler);
+        let now = scan.regions[id as usize];
+        let built = self
+            .settlements
+            .iter()
+            .filter(|s| s.civ == id && s.ended.is_none() && s.founded >= court.crowned)
+            .count();
+        let called = |what: &str| Some(format!("called the {what}"));
+        if court.peak >= 5 && now * 10 <= court.peak * 7 {
+            if t.skill < 0.35 {
+                return called("Unready");
+            }
+            let (now_at, then) = (scan.centre(id), court.peak_centre);
+            let (dx, dy) = (then.0 - now_at.0, then.1 - now_at.1);
+            let side = match (dx.abs() > dy.abs(), dx > 0.0, dy > 0.0) {
+                (true, true, _) => "east",
+                (true, false, _) => "west",
+                (false, _, true) => "south",
+                (false, _, false) => "north",
+            };
+            return Some(format!("who lost the {side}"));
+        }
+        if now >= court.start_regions * 3 / 2 && now >= court.start_regions + 4 {
+            return called(if t.boldness >= 0.55 {
+                "Conqueror"
+            } else if t.skill >= 0.6 {
+                "Great"
+            } else {
+                "Bold"
+            });
+        }
+        if built >= 3 {
+            return called("Builder");
+        }
+        if t.boldness >= 0.85 {
+            called("Bold")
+        } else if t.mercy >= 0.85 {
+            called("Merciful")
+        } else if t.mercy <= 0.12 {
+            called("Cruel")
+        } else if t.skill >= 0.88 {
+            called("Wise")
+        } else if t.skill <= 0.12 {
+            called("Unready")
+        } else if reign >= 40 {
+            called("Old")
+        } else {
+            None
+        }
+    }
+
+    // ---- Succession ----
+
+    /// The ruler is gone. Returns false when the realm is gone too.
+    fn succeed(&mut self, id: u16, court: &mut Court, cause: Cause, scan: &Scan) -> bool {
+        let dead = court.ruler;
+        let name = self.full_name(dead);
+        if court.byname.is_empty() {
+            let note = self.find_byname(id, court, scan);
+            self.person_mut(dead).note = note.unwrap_or_default();
+        }
+        self.finish(dead);
+        self.mourn(id, &name, cause, scan);
+        if !court.dynastic {
+            self.crown_stranger(id, court, scan, false);
+            court.kin.drain(..).for_each(|kin| self.finish(kin));
+            if court.term_end != 0 {
+                court.term_end = self.year + self.dice.dynasty.between(5, 12);
+            }
+            return true;
+        }
+        match self.pick_heir(id, court, dead) {
+            Some(heir) => {
+                court.kin.retain(|&k| k != heir);
+                self.install(id, court, heir, scan, true);
+                self.maybe_dispute(id, court, &name, dead, heir, scan);
+                true
+            }
+            None => self.house_ends(id, court, scan),
+        }
+    }
+
+    fn mourn(&mut self, id: u16, name: &str, cause: Cause, scan: &Scan) {
+        let (civ, modern) = (self.civ(id).name.clone(), self.civ(id).age >= 4);
+        let roll = self.dice.dynasty.below(3);
+        let text = match (cause, modern) {
+            (Cause::War, false) => match roll {
+                0 => format!("*{name}* of *{civ}* fell in battle."),
+                1 => format!("*{civ}* lost its ruler *{name}* in the fighting."),
+                _ => format!("*{name}* died on campaign for *{civ}*."),
+            },
+            (Cause::War, true) => format!("*{name}* of *{civ}* was killed in the war."),
+            (Cause::Plague, false) => match roll {
+                0 => format!("*{name}* of *{civ}* died in the plague years."),
+                1 => format!("Plague took *{name}*, ruler of *{civ}*."),
+                _ => format!("*{civ}* buried *{name}*, a victim of the plague."),
+            },
+            (Cause::Plague, true) => format!("*{name}* of *{civ}* died of the epidemic."),
+            (Cause::Murder, false) => match roll {
+                0 => format!("*{name}* of *{civ}* was murdered."),
+                1 => format!("Poison ended the reign of *{name}* in *{civ}*."),
+                _ => format!("*{civ}* lost *{name}* to a knife in the dark."),
+            },
+            (Cause::Murder, true) => format!("*{name}* of *{civ}* was assassinated."),
+            _ => return,
+        };
+        let big = scan.regions[id as usize] >= 6;
+        let region = self.civ(id).home;
+        self.speak(&[id], region, false, if big { 0.5 } else { 0.05 }, text);
+    }
+
+    /// Child first, then sibling, then any kin, then a distant cousin.
+    fn pick_heir(&mut self, id: u16, court: &Court, dead: u32) -> Option<u32> {
+        let parent = self.person(dead).parent;
+        let eldest = |this: &Self, pick: &dyn Fn(u32) -> bool| {
+            court
+                .kin
+                .iter()
+                .copied()
+                .filter(|&k| pick(k))
+                .min_by_key(|&k| (this.person(k).born_year, k))
+        };
+        let child = eldest(self, &|k| self.person(k).parent == dead);
+        let sibling = || eldest(self, &|k| parent != 0 && self.person(k).parent == parent);
+        let anyone = || eldest(self, &|_| true);
+        if let Some(found) = child.or_else(sibling).or_else(anyone) {
+            return Some(found);
+        }
+        if parent == 0 || !self.dice.dynasty.chance(0.5) {
+            return None;
+        }
+        let earliest = self.person(parent).born_year + 16;
+        let born = (self.person(dead).born_year + self.dice.dynasty.between(-6, 10)).max(earliest);
+        let cousin = self.add_person(person_kind::RULER, id, &court.house, (self.year - born).max(0));
+        self.person_mut(cousin).parent = parent;
+        let traits = self.fresh_traits(Some(dead));
+        self.dynasty.traits.insert(cousin, traits);
+        Some(cousin)
+    }
+
+    fn maybe_dispute(
+        &mut self,
+        id: u16,
+        court: &mut Court,
+        dead_name: &str,
+        dead: u32,
+        heir: u32,
+        scan: &Scan,
+    ) {
+        let direct = self.person(heir).parent == dead;
+        let child = self.year - self.person(heir).born_year < CHILD;
+        let odds = if direct && !child { 0.06 } else { 0.3 };
+        if !self.dice.dynasty.chance(odds) {
+            return;
+        }
+        court.dispute = self.dice.dynasty.range(0.10, 0.22);
+        court.dispute_from = self.year;
+        court.dispute_until = self.year + self.dice.dynasty.between(6, 14);
+        let civ = self.civ(id).name.clone();
+        let text = match self.dice.dynasty.below(3) {
+            0 => format!("*{civ}* split over the crown after *{dead_name}* died."),
+            1 => format!("A war of succession broke out in *{civ}* when *{dead_name}* died."),
+            _ => format!("Rival heirs of *{dead_name}* tore *{civ}* apart."),
+        };
+        let odds = if scan.regions[id as usize] >= 8 { 0.35 } else { 0.0 };
+        let region = self.civ(id).home;
+        self.speak(&[id], region, true, odds, text);
+    }
+
+    /// No heir at all. A married foreign house may claim the realm.
+    fn house_ends(&mut self, id: u16, court: &mut Court, scan: &Scan) -> bool {
+        let year = self.year;
+        let years = year - court.since;
+        let (civ, house) = (self.civ(id).name.clone(), court.house.clone());
+        let region = self.civ(id).home;
+        let text = match self.dice.dynasty.below(3) {
+            0 => format!("The House of {house} died out after {years} years on the throne of *{civ}*."),
+            1 => format!("The line of {house} ended in *{civ}* after {years} years."),
+            _ => format!("*{civ}* lost the last of the House of {house} after {years} years."),
+        };
+        let odds = if years >= 90 { 0.8 } else { 0.05 };
+        self.speak(&[id], region, years >= 200, odds, text);
+
+        court.ties.retain(|&(_, since)| year - since <= 80);
+        let claimant = court.ties.iter().map(|t| t.0).find(|&b| {
+            self.is_alive(b) && self.dynasty.courts.get(&b).is_some_and(|k| k.dynastic)
+        });
+        if let Some(b) = claimant {
+            let near = self.pacts.get(&pair(id, b)).is_some_and(|p| p.border > 0);
+            let smaller = scan.regions[id as usize].min(scan.regions[b as usize]);
+            if near && smaller < 60 && self.dynasty.unions < MOST_UNIONS {
+                return self.unite(id, b, court, scan);
+            }
+            if let Some(pact) = self.pacts.get_mut(&pair(id, b)) {
+                pact.warmth = -0.8;
+                let other = self.civs[b as usize].name.clone();
+                let text = match self.dice.dynasty.below(3) {
+                    0 => format!("*{other}* claimed the crown of *{civ}*, and was refused."),
+                    1 => format!("*{other}* pressed an old marriage claim on *{civ}*."),
+                    _ => format!("*{other}* denied that the new ruler of *{civ}* was rightful."),
+                };
+                self.speak(&[id, b], region, true, 0.6, text);
+            }
+        }
+        court.kin.clear();
+        court.ties.clear();
+        self.crown_stranger(id, court, scan, true);
+        true
+    }
+
+    /// The smaller of two realms joins the larger. Returns false if `id` is the one that went.
+    fn unite(&mut self, id: u16, b: u16, court: &mut Court, scan: &Scan) -> bool {
+        self.dynasty.unions += 1;
+        let (small, large) = if scan.regions[id as usize] <= scan.regions[b as usize] {
+            (id, b)
+        } else {
+            (b, id)
+        };
+        let house = court.house.clone();
+        let (s, l) = (
+            self.civ(small).name.clone(),
+            self.civ(large).name.clone(),
+        );
+        let text = match self.dice.dynasty.below(3) {
+            0 => format!("The House of {house} died out, and *{s}* was joined to *{l}*."),
+            1 => format!("*{s}* passed to *{l}* by an old marriage claim."),
+            _ => format!("*{s}* and *{l}* became one realm through an old marriage."),
+        };
+        let region = self.civ(small).home;
+        self.dynasty.spoken += 1;
+        let event = self.log(event::POLITICS, &[small, large], region, true, text);
+        self.end_wars_of(small);
+        for land in self.regions_of(small) {
+            self.give(land, large);
+        }
+        for town in self.settlements_of(small) {
+            self.settlements[town as usize].civ = large;
+        }
+        self.mark_key(small, event);
+        self.mark_key(large, event);
+        if small == id {
+            self.end_civ(id);
+            court.kin.clear();
+            return false;
+        }
+        // The claimant's house now rules here.
+        let theirs = self.dynasty.courts.remove(&b).expect("claimant has a court");
+        *court = theirs;
+        court.ties.clear();
+        let region = self.court_region(id);
+        for person in std::iter::once(court.ruler).chain(court.kin.clone()) {
+            let person = self.person_mut(person);
+            person.civ = id;
+            person.region = region;
+        }
+        self.civ_mut(id).ruler = court.ruler;
+        self.end_civ(b);
+        true
+    }
+
+    /// A revolution: the old ruler falls and a stranger takes over.
+    fn overthrow(&mut self, id: u16, court: &mut Court, scan: &Scan) {
+        let gov = self.civ(id).government;
+        let old = court.ruler;
+        if self.person(old).note.is_empty() {
+            self.person_mut(old).note = "who was overthrown".to_owned();
+        }
+        self.finish(old);
+        court.kin.drain(..).for_each(|kin| self.finish(kin));
+        court.dynastic = self.dynastic_roll(gov);
+        court.term_end = if hereditary(gov) == Some(false) {
+            self.year + self.dice.dynasty.between(5, 12)
+        } else {
+            0
+        };
+        court.ties.clear();
+        self.crown_stranger(id, court, scan, false);
+    }
+
+    // ---- Marriages ----
+
+    /// Rulers of neighbors that get along sometimes marry, which warms relations.
+    fn arrange_marriages(&mut self) {
+        let year = self.year;
+        let pairs: Vec<(u16, u16)> = self
+            .pacts
+            .iter()
+            .filter(|(key, pact)| {
+                matches!(pact.status, status::NEUTRAL | status::TRADE)
+                    && pact.border > 0
+                    && (year + i32::from(key.0) + i32::from(key.1)) % 10 == 0
+            })
+            .map(|(&key, _)| key)
+            .collect();
+        for (a, b) in pairs {
+            if !self.dice.dynasty.chance(0.12) {
+                continue;
+            }
+            let (Some(first), Some(second)) = (
+                self.dynasty.courts.get(&a),
+                self.dynasty.courts.get(&b),
+            ) else {
+                continue;
+            };
+            let (x, y) = (first.ruler, second.ruler);
+            let free = |this: &Self, court: &Court, person: u32| {
+                let p = this.person(person);
+                court.dynastic && p.spouse == 0 && (16..=55).contains(&(year - p.born_year))
+            };
+            if !(free(self, first, x) && free(self, second, y)) {
+                continue;
+            }
+            self.person_mut(x).spouse = y;
+            self.person_mut(y).spouse = x;
+            if let Some(pact) = self.pacts.get_mut(&(a, b)) {
+                pact.warmth = (pact.warmth + 0.15).min(1.0);
+            }
+            for (here, there) in [(a, b), (b, a)] {
+                let court = self.dynasty.courts.get_mut(&here).expect("court exists");
+                court.ties.retain(|t| t.0 != there);
+                court.ties.push((there, year));
+                if court.ties.len() > 3 {
+                    court.ties.remove(0);
+                }
+            }
+            let (na, nb) = (self.civ(a).name.clone(), self.civ(b).name.clone());
+            let text = match self.dice.dynasty.below(3) {
+                0 => format!("*{na}* and *{nb}* sealed their peace with a royal wedding."),
+                1 => format!("A royal marriage joined the houses of *{na}* and *{nb}*."),
+                _ => format!("The rulers of *{na}* and *{nb}* were wed."),
+            };
+            let region = self.pacts[&(a, b)].focus;
+            self.speak(&[a, b], region, false, 0.15, text);
+        }
     }
 }
