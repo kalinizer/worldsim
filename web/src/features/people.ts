@@ -309,6 +309,12 @@ export function setUp(world: World): Feature {
   world.openPerson = (id) => show({ kind: "person", id });
 
   return {
+    key(key) {
+      if (key !== "p") return false;
+      if (open) world.panels.close();
+      else show();
+      return true;
+    },
     frame(changes, now) {
       year = now.year;
       for (const person of changes ? changes.persons : store.persons.values()) index.add(person);

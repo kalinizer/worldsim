@@ -77,7 +77,7 @@ test("a big house folds branches without rulers", () => {
   expect(tree.nodes.some((n) => n.id === 1)).toBe(true);
 });
 
-const look = (id: number, over: Partial<Look> = {}): Look => ({ id, parent: 0, kind: id % 8, age: 20 + (id % 50), civAge: id % 8, folk: id % 5, color: CIV_COLORS[1 + (id % 12)], ...over });
+const look = (id: number, over: Partial<Look> = {}): Look => ({ id, parent: 0, kind: id % 8, age: 20 + (id % 50), civAge: id % 8, folk: id % 5, color: CIV_COLORS[1 + (id % 12)]!, ...over });
 
 test("portraits are stable and different enough", () => {
   const sheets: string[] = [];

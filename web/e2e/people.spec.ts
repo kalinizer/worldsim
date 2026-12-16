@@ -4,7 +4,7 @@ import { CIV_COLORS } from "../src/map/palette";
 
 test("contact sheet of 60 portraits", async ({ page }) => {
   const faces = Array.from({ length: 60 }, (_, i) => ({
-    pixels: [...renderFace({ id: i * 7 + 3, parent: i % 3 ? 0 : i * 7 - 40, kind: i % 8, age: [8, 25, 40, 70][i % 4]!, civAge: Math.floor(i / 8), folk: i % 5, color: CIV_COLORS[1 + (i % 12)]! })],
+    pixels: [...renderFace({ id: i * 7 + 3, parent: i % 3 ? 0 : i * 7 - 40, kind: i % 8, age: [8, 25, 40, 70][(i + Math.floor(i / 8)) % 4]!, civAge: Math.floor(i / 8), folk: i % 5, color: CIV_COLORS[1 + (i % 12)]! })],
   }));
   await page.goto("about:blank");
   await page.setContent('<body style="margin:0;background:#1B1A17"><canvas id="c" width="780" height="320" style="image-rendering:pixelated"></canvas></body>');

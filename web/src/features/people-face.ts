@@ -16,7 +16,12 @@ const BACK = "#3A3730";
 
 /** Earth tones only. Skin is the mix of two of them, evenly chosen. */
 const SKIN_BASE = [THATCH, STEPPE, RUST, STONE, DARK, BRICK];
-const HAIR_TONES = [INK, DARK, BRICK, STEPPE, STONE, "#4A3F36", "#6B4A35"];
+const HAIR_TONES = [INK, DARK, BRICK, STEPPE, STONE, mix2(INK, BRICK, 0.4), mix2(DARK, RUST, 0.5)];
+function mix2(a: string, b: string, t: number): string {
+  const p = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
+  const f = (i: number) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t).toString(16).padStart(2, "0");
+  return `#${f(1)}${f(3)}${f(5)}`;
+}
 
 export type Hat = "none" | "crown" | "helmet" | "hood" | "wig" | "tophat" | "cap" | "headset" | "space";
 export type HairStyle = "short" | "long" | "bald" | "bun" | "wild" | "fringe";
@@ -114,7 +119,7 @@ export function skinTone(index: number): string {
   const a = SKIN_BASE[index % 6]!;
   const b = SKIN_BASE[Math.floor(index / 6) % 6]!;
   // Never as dark as the backdrop: lift every tone a little toward Thatch.
-  return mix(mix(a, b, 0.5), THATCH, 0.3);
+  return mix(mix(a, b, 0.5), THATCH, 0.5);
 }
 
 export interface Look {
@@ -155,7 +160,7 @@ export function renderFace(look: Look): Uint8ClampedArray {
   const shade = mix(skin, DARK, 0.35);
   const lite = mix(skin, PAPER, 0.18);
   const hairColor = old ? mix(HAIR_TONES[f.hair]!, PAPER, 0.7) : HAIR_TONES[f.hair]!;
-  const hairHi = mix(hairColor, PAPER, 0.18);
+  const hairHi = mix(hairColor, PAPER, 0.25);
   const [main, dark] = look.color;
 
   // Backdrop: dark with a faint tint of the civ color.
@@ -178,8 +183,8 @@ export function renderFace(look: Look): Uint8ClampedArray {
   // Face by shape. Children are smaller and rounder.
   const cx = 12;
   const cy = child ? 12 : 11;
-  const rx = child ? 5 : [5.2, 6.2, 4.6, 5.6][f.shape]!;
-  const ry = child ? 5.4 : [6.6, 6.0, 7.2, 6.4][f.shape]!;
+  const rx = child ? 5 : [5.8, 6.8, 5.2, 6.2][f.shape]!;
+  const ry = child ? 5.4 : [7.0, 6.4, 7.6, 6.8][f.shape]!;
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
       const dx = (x + 0.5 - cx - 0.5) / rx;
@@ -286,6 +291,8 @@ function headgear(c: Canvas, hat: Hat, g: { cx: number; top: number; rx: number;
   const width = Math.round(rx * 2) + 2;
   switch (hat) {
     case "crown":
+      c.rect(left, top - 2, width, 5, INK);
+      for (let i = 0; i < 4; i++) c.rect(left + 1 + Math.round((i * (width - 3)) / 3), top - 4, 1, 2, INK);
       c.rect(left + 1, top - 1, width - 2, 3, GOLD);
       c.rect(left + 1, top + 1, width - 2, 1, THATCH);
       for (let i = 0; i < 4; i++) c.rect(left + 1 + Math.round((i * (width - 3)) / 3), top - 3, 1, 2, GOLD);
