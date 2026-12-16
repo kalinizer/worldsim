@@ -20,7 +20,7 @@ const MOST_PADS: usize = 8;
 const MOST_SATELLITES: u32 = 25;
 const MOST_SHIPS: u8 = 3;
 /// Knowledge the leader needs for each step of the race.
-const NEEDS: [f64; 6] = [5.6, 6.0, 6.2, 6.6, 7.3, 7.8];
+const NEEDS: [f64; 6] = [5.6, 6.0, 6.2, 6.6, 7.3, 7.6];
 /// Years a step takes for an average leader.
 const YEARS: [f64; 6] = [6.0, 9.0, 8.0, 12.0, 18.0, 22.0];
 const ORBIT: u8 = 0;
@@ -115,6 +115,7 @@ pub struct SpaceState {
     /// Standing satellites of each realm. Counted again every year.
     dishes: BTreeMap<u16, u32>,
     satellites: u32,
+    pads_built: u32,
     first_satellite: i32,
     /// Steps of the race already done.
     done: u8,
@@ -153,7 +154,12 @@ impl SpaceState {
             hasher.u16(civ);
             hasher.u32(count);
         }
-        for number in [self.satellites, u32::from(self.done), u32::from(self.ships)] {
+        for number in [
+            self.pads_built,
+            self.satellites,
+            u32::from(self.done),
+            u32::from(self.ships),
+        ] {
             hasher.u32(number);
         }
         for year in [self.first_satellite, self.last_step, self.info_year] {
@@ -201,7 +207,7 @@ fn grouped(number: u32) -> String {
     let digits = number.to_string();
     let mut text = String::new();
     for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index) % 3 == 0 {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
             text.push(',');
         }
         text.push(digit);
@@ -220,7 +226,7 @@ impl History {
         }
         let year = self.year;
         self.space.moods.retain(|_, &mut (until, _)| until > year);
-        self.keep_space_sites();
+        self.mend_space_sites();
         self.build_pads();
         self.launch_satellites();
         self.run_race();
@@ -249,8 +255,9 @@ impl History {
 
     // ---- Sites ----
 
-    /// Ends what is over and gives sites of fallen realms to someone alive.
-    fn keep_space_sites(&mut self) {
+    /// Ends what is over and gives sites of fallen realms to someone alive. Runs in
+    /// the space step; a realm that falls later in the same tick is mended next year.
+    pub fn mend_space_sites(&mut self) {
         let year = self.year;
         let due: Vec<u16> = (self.space.expiry.iter())
             .filter(|&(_, &end)| end <= year)
@@ -324,11 +331,11 @@ impl History {
     // ---- Launch pads and satellites ----
 
     fn build_pads(&mut self) {
-        if self.space.pads.len() >= MOST_PADS {
+        if self.space.pads_built as usize >= MOST_PADS {
             return;
         }
         for id in self.realms() {
-            if self.space.pads.len() >= MOST_PADS {
+            if self.space.pads_built as usize >= MOST_PADS {
                 return;
             }
             if self.civ(id).knowledge < 5.4 || self.space.pads.contains_key(&id) {
@@ -343,6 +350,7 @@ impl History {
             let name = format!("{} Spaceport", self.region_name(region));
             let site = self.add_site(site_kind::LAUNCH_PAD, id, region, name.clone());
             self.space.pads.insert(id, site);
+            self.space.pads_built += 1;
             let civ = self.civ(id).name.clone();
             let text = match self.dice.space.below(3) {
                 0 => format!("*{civ}* built the launch site *{name}* where the sky is widest."),
@@ -436,7 +444,7 @@ impl History {
             let event = self.log(event::EXPLORATION, &[id], home, true, text);
             self.mark_epoch(event);
             self.mark_key(id, event);
-        } else if number == 1 || total % 10 == 0 {
+        } else if number == 1 || total.is_multiple_of(10) {
             let text = if number == 1 {
                 format!("*{civ}* launched its first satellite, *{name}*.")
             } else {
@@ -880,9 +888,7 @@ impl History {
             let count = grouped((people as u32 / 10 * 10).max(10));
             let text = match self.dice.space.below(3) {
                 0 => format!("News from *{place}*: about {count} people lived there now."),
-                1 => format!(
-                    "*{place}* reported {count} people, its first child-born council and a good harvest."
-                ),
+                1 => format!("*{place}* reported {count} people and a good harvest under glass."),
                 _ => format!(
                     "Messages reached *{name}* from *{place}*, where {count} people made a home."
                 ),
