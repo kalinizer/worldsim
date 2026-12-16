@@ -1,0 +1,802 @@
+//! Builds the land: continents, climate, rivers, biomes, regions and map labels.
+
+use std::{cmp::Reverse, collections::BinaryHeap};
+
+use crate::{
+    contract::{CELLS, HEIGHT, LabelKind, MapLabel, WIDTH, biome},
+    names::{CULTURES, Namer},
+    noise::{Noise, mix, smooth_step},
+    rng::Rng,
+};
+
+const W: usize = WIDTH as usize;
+const H: usize = HEIGHT as usize;
+/// Average spacing of region centers, in cells.
+const REGION_SPACING: usize = 11;
+/// Land smaller than this many cells sinks back into the sea.
+const SMALLEST_ISLAND: usize = 12;
+pub const FLAG_RIVER: u8 = 1;
+pub const FLAG_COAST: u8 = 2;
+
+/// Everything about a region that never changes.
+#[derive(Clone, Debug)]
+pub struct Region {
+    pub name: String,
+    pub x: u16,
+    pub y: u16,
+    pub area: u32,
+    pub biome: u8,
+    /// People one cell can feed with the simplest tools.
+    pub fertility: f64,
+    pub river: bool,
+    pub coast: bool,
+    pub culture: u8,
+    pub landmass: u16,
+    /// Land neighbors in id order.
+    pub neighbors: Vec<u16>,
+}
+
+pub struct World {
+    pub biome: Vec<u8>,
+    pub elevation: Vec<u8>,
+    pub flags: Vec<u8>,
+    pub cell_region: Vec<u16>,
+    /// Slot 0 is a placeholder for "no region".
+    pub regions: Vec<Region>,
+    pub labels: Vec<MapLabel>,
+}
+
+impl World {
+    pub fn generate(rng: &mut Rng, namer: &mut Namer) -> World {
+        // Nearly every first try passes. The rest are redrawn from the same stream.
+        let mut shape = Shape::draw(rng);
+        for _ in 0..30 {
+            if shape.has_two_continents() {
+                break;
+            }
+            shape = Shape::draw(rng);
+        }
+        shape.finish(rng, namer)
+    }
+}
+
+struct Shape {
+    /// 0 for water, otherwise height above the sea from just over 0 to 1.
+    height: Vec<f64>,
+    /// 0 for water, otherwise a number per connected piece of land.
+    landmass: Vec<u16>,
+    landmass_cells: Vec<usize>,
+}
+
+impl Shape {
+    fn draw(rng: &mut Rng) -> Shape {
+        let (coast, warp, hills, ridges, ranges) = (
+            Noise::new(rng),
+            Noise::new(rng),
+            Noise::new(rng),
+            Noise::new(rng),
+            Noise::new(rng),
+        );
+        let continents = draw_continents(rng);
+        let land_share = 0.30 + 0.10 * rng.fraction();
+
+        let mut raw = vec![0.0f64; CELLS];
+        for y in 0..H {
+            for x in 0..W {
+                let (fx, fy) = (x as f64, y as f64);
+                let wx = fx + 46.0 * warp.layered(fx / 130.0, fy / 130.0, 3);
+                let wy = fy + 46.0 * warp.layered(fx / 130.0 + 91.0, fy / 130.0 + 17.0, 3);
+                let mut base = -0.6f64;
+                for c in &continents {
+                    let (dx, dy) = ((wx - c.x) / c.rx, (wy - c.y) / c.ry);
+                    base = base.max(1.0 - (dx * dx + dy * dy).sqrt());
+                }
+                let edge = fx.min(W as f64 - 1.0 - fx).min(fy.min(H as f64 - 1.0 - fy));
+                // The sea closes in unevenly, so coasts never run along the map edge.
+                let edge = edge + 55.0 * warp.layered(fx / 70.0 + 5.0, fy / 70.0 + 63.0, 4);
+                let sink = 1.8 * (1.0 - smooth_step(12.0, 85.0, edge));
+                raw[y * W + x] = base + 0.75 * coast.layered(fx / 105.0, fy / 105.0, 6) - sink;
+            }
+        }
+
+        let mut sorted = raw.clone();
+        let cut = ((1.0 - land_share) * CELLS as f64) as usize;
+        let (_, sea_level, _) = sorted.select_nth_unstable_by(cut, f64::total_cmp);
+        let sea_level = *sea_level;
+
+        let mut height = vec![0.0f64; CELLS];
+        for y in 0..H {
+            for x in 0..W {
+                let above = raw[y * W + x] - sea_level;
+                if above <= 0.0 {
+                    continue;
+                }
+                let (fx, fy) = (x as f64, y as f64);
+                let inland = smooth_step(0.0, 0.32, above);
+                // Ridged noise gives long thin lines. A second, wider layer picks where they rise.
+                let line = 1.0 - ridges.layered(fx / 150.0, fy / 150.0, 4).abs() * 2.6;
+                let place = smooth_step(-0.05, 0.35, ranges.layered(fx / 210.0, fy / 210.0, 2));
+                let mountain = smooth_step(0.55, 0.97, line) * place * inland;
+                let hill = 0.5 + 0.5 * hills.layered(fx / 48.0, fy / 48.0, 4);
+                let h = 0.02 + 0.22 * inland * hill + 0.12 * inland + 0.64 * mountain;
+                height[y * W + x] = h.clamp(0.01, 1.0);
+            }
+        }
+
+        let (landmass, landmass_cells) = split_landmasses(&mut height);
+        Shape {
+            height,
+            landmass,
+            landmass_cells,
+        }
+    }
+
+    /// Two pieces of land with room for well over 100 regions each.
+    fn has_two_continents(&self) -> bool {
+        let needed = 115 * REGION_SPACING * REGION_SPACING;
+        self.landmass_cells.iter().filter(|&&n| n >= needed).count() >= 2
+    }
+
+    fn finish(self, rng: &mut Rng, namer: &mut Namer) -> World {
+        let Shape {
+            height, landmass, ..
+        } = self;
+        let is_land = |i: usize| landmass[i] != 0;
+        let to_land = distance_from(&(0..CELLS).map(is_land).collect::<Vec<_>>());
+        let to_water = distance_from(&(0..CELLS).map(|i| !is_land(i)).collect::<Vec<_>>());
+
+        // Climate.
+        let (heat, rain, shelf, speckle) = (
+            Noise::new(rng),
+            Noise::new(rng),
+            Noise::new(rng),
+            Noise::new(rng),
+        );
+        let mut temperature = vec![0.0f64; CELLS];
+        let mut moisture = vec![0.0f64; CELLS];
+        for y in 0..H {
+            // The map spans from cold north to warm south, with the equator at four fifths.
+            let latitude = ((y as f64 / H as f64) - 0.80).abs() / 0.80;
+            let dry_belt = 1.0 - ((latitude - 0.36) / 0.17).powi(2);
+            let wet_belt = 1.0 - (latitude / 0.20).powi(2);
+            for x in 0..W {
+                let i = y * W + x;
+                let (fx, fy) = (x as f64, y as f64);
+                temperature[i] = 1.06 - 1.05 * latitude - 0.45 * (height[i] - 0.2).max(0.0)
+                    + 0.13 * heat.layered(fx / 120.0, fy / 120.0, 3)
+                    + 0.035 * speckle.layered(fx / 7.0, fy / 7.0, 2);
+                let near_sea = 1.0 - smooth_step(0.0, 70.0, to_water[i]);
+                moisture[i] = 0.40
+                    + 0.18 * near_sea
+                    + 0.62 * rain.layered(fx / 125.0, fy / 125.0, 4)
+                    + 0.26 * wet_belt.max(0.0)
+                    - 0.34 * dry_belt.max(0.0)
+                    + 0.05 * speckle.layered(fx / 7.0 + 50.0, fy / 7.0 + 50.0, 2);
+            }
+        }
+
+        // Small bumps make rivers wind. They only steer the water and do not show on the map.
+        let bumpy: Vec<f64> = (0..CELLS)
+            .map(|i| {
+                let (fx, fy) = ((i % W) as f64, (i / W) as f64);
+                let bump = 0.5 + 0.5 * speckle.layered(fx / 13.0 + 9.0, fy / 13.0 + 9.0, 3);
+                if is_land(i) {
+                    height[i] + 0.10 * bump.max(0.0)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let river = carve_rivers(&bumpy, &moisture);
+
+        let mut biomes = vec![biome::OCEAN_DEEP; CELLS];
+        let mut elevation = vec![0u8; CELLS];
+        let mut flags = vec![0u8; CELLS];
+        for i in 0..CELLS {
+            if !is_land(i) {
+                let (fx, fy) = ((i % W) as f64, (i / W) as f64);
+                let reach = 11.0 + 9.0 * shelf.layered(fx / 60.0, fy / 60.0, 3);
+                if to_land[i] < reach {
+                    biomes[i] = biome::OCEAN_SHALLOW;
+                }
+                elevation[i] = (90.0 - to_land[i]).clamp(0.0, 89.0) as u8;
+                continue;
+            }
+            elevation[i] = (100.0 + 155.0 * height[i]) as u8;
+            let wet = moisture[i] + if river[i] { 0.15 } else { 0.0 };
+            biomes[i] = pick_biome(height[i], temperature[i], wet);
+            if river[i] {
+                flags[i] |= FLAG_RIVER;
+            }
+            if neighbors4(i).any(|n| !is_land(n)) {
+                flags[i] |= FLAG_COAST;
+            }
+        }
+
+        let cell_region = grow_regions(rng, &height, &landmass, &river);
+        let mut regions = describe_regions(&cell_region, &biomes, &flags, &landmass);
+        assign_cultures(rng, &mut regions);
+        for region in regions.iter_mut().skip(1) {
+            region.name = namer.place(region.culture);
+        }
+        let labels = place_labels(&regions, &to_land, namer);
+
+        World {
+            biome: biomes,
+            elevation,
+            flags,
+            cell_region,
+            regions,
+            labels,
+        }
+    }
+}
+
+struct Continent {
+    x: f64,
+    y: f64,
+    rx: f64,
+    ry: f64,
+}
+
+/// Three to five blobs, each placed far from the ones before it.
+fn draw_continents(rng: &mut Rng) -> Vec<Continent> {
+    let count = 3 + rng.below(3);
+    let mut list: Vec<Continent> = Vec::new();
+    for _ in 0..count {
+        let mut best: Option<(f64, f64, f64)> = None;
+        for _ in 0..12 {
+            let x = 150.0 + 660.0 * rng.fraction();
+            let y = 110.0 + 320.0 * rng.fraction();
+            let gap = list
+                .iter()
+                .map(|c| (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y))
+                .fold(f64::MAX, f64::min);
+            if best.is_none_or(|(old, _, _)| gap > old) {
+                best = Some((gap, x, y));
+            }
+        }
+        let (_, x, y) = best.expect("twelve tries were made");
+        let size = 125.0 + 75.0 * rng.fraction();
+        let stretch = 0.8 + 0.5 * rng.fraction();
+        list.push(Continent {
+            x,
+            y,
+            rx: size * stretch,
+            ry: size / stretch,
+        });
+    }
+    list
+}
+
+pub fn neighbors4(i: usize) -> impl Iterator<Item = usize> {
+    let (x, y) = (i % W, i / W);
+    [
+        (y > 0).then(|| i - W),
+        (x > 0).then(|| i - 1),
+        (x + 1 < W).then(|| i + 1),
+        (y + 1 < H).then(|| i + W),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+fn neighbors8(i: usize) -> impl Iterator<Item = usize> {
+    let (x, y) = ((i % W) as i32, (i / W) as i32);
+    const STEPS: [(i32, i32); 8] = [
+        (0, -1),
+        (-1, 0),
+        (1, 0),
+        (0, 1),
+        (-1, -1),
+        (1, -1),
+        (-1, 1),
+        (1, 1),
+    ];
+    STEPS.into_iter().filter_map(move |(dx, dy)| {
+        let (nx, ny) = (x + dx, y + dy);
+        (nx >= 0 && ny >= 0 && nx < W as i32 && ny < H as i32)
+            .then(|| ny as usize * W + nx as usize)
+    })
+}
+
+/// Numbers each connected piece of land and sinks the tiny ones.
+fn split_landmasses(height: &mut [f64]) -> (Vec<u16>, Vec<usize>) {
+    let mut landmass = vec![0u16; CELLS];
+    let mut sizes = vec![0usize];
+    let mut seen = vec![false; CELLS];
+    let mut piece = Vec::new();
+    for start in 0..CELLS {
+        if height[start] <= 0.0 || seen[start] {
+            continue;
+        }
+        piece.clear();
+        piece.push(start);
+        seen[start] = true;
+        let mut next = 0;
+        while next < piece.len() {
+            for n in neighbors4(piece[next]) {
+                if height[n] > 0.0 && !seen[n] {
+                    seen[n] = true;
+                    piece.push(n);
+                }
+            }
+            next += 1;
+        }
+        if piece.len() < SMALLEST_ISLAND {
+            for &i in &piece {
+                height[i] = 0.0;
+            }
+        } else {
+            let id = sizes.len() as u16;
+            sizes.push(piece.len());
+            for &i in &piece {
+                landmass[i] = id;
+            }
+        }
+    }
+    (landmass, sizes)
+}
+
+/// Approximate distance in cells to the nearest marked cell.
+fn distance_from(marked: &[bool]) -> Vec<f64> {
+    const SIDE: f64 = 1.0;
+    const CORNER: f64 = 1.4;
+    let mut distance: Vec<f64> = marked.iter().map(|&m| if m { 0.0 } else { 1e6 }).collect();
+    for i in 0..CELLS {
+        let (x, y) = (i % W, i / W);
+        let mut best = distance[i];
+        if x > 0 {
+            best = best.min(distance[i - 1] + SIDE);
+        }
+        if y > 0 {
+            best = best.min(distance[i - W] + SIDE);
+            if x > 0 {
+                best = best.min(distance[i - W - 1] + CORNER);
+            }
+            if x + 1 < W {
+                best = best.min(distance[i - W + 1] + CORNER);
+            }
+        }
+        distance[i] = best;
+    }
+    for i in (0..CELLS).rev() {
+        let (x, y) = (i % W, i / W);
+        let mut best = distance[i];
+        if x + 1 < W {
+            best = best.min(distance[i + 1] + SIDE);
+        }
+        if y + 1 < H {
+            best = best.min(distance[i + W] + SIDE);
+            if x + 1 < W {
+                best = best.min(distance[i + W + 1] + CORNER);
+            }
+            if x > 0 {
+                best = best.min(distance[i + W - 1] + CORNER);
+            }
+        }
+        distance[i] = best;
+    }
+    distance
+}
+
+/// Finds a downhill path to the sea for every cell, then marks the ones that collect enough rain.
+fn carve_rivers(height: &[f64], moisture: &[f64]) -> Vec<bool> {
+    const SEA: u32 = u32::MAX;
+    let level = |i: usize| (height[i] * 1_000_000.0) as u32;
+    let mut downhill = vec![SEA; CELLS];
+    let mut seen = vec![false; CELLS];
+    let mut heap = BinaryHeap::new();
+    for i in 0..CELLS {
+        if height[i] > 0.0 && neighbors4(i).any(|n| height[n] <= 0.0) {
+            seen[i] = true;
+            heap.push(Reverse((level(i), i as u32)));
+        }
+    }
+    let mut order = Vec::new();
+    while let Some(Reverse((reached, i))) = heap.pop() {
+        order.push(i);
+        for n in neighbors8(i as usize) {
+            if height[n] > 0.0 && !seen[n] {
+                seen[n] = true;
+                downhill[n] = i;
+                heap.push(Reverse((level(n).max(reached + 1), n as u32)));
+            }
+        }
+    }
+    let mut water: Vec<f64> = moisture.iter().map(|m| m.clamp(0.04, 1.0)).collect();
+    let mut river = vec![false; CELLS];
+    for &i in order.iter().rev() {
+        let i = i as usize;
+        if water[i] > 330.0 {
+            river[i] = true;
+        }
+        if downhill[i] != SEA {
+            water[downhill[i] as usize] += water[i];
+        }
+    }
+    river
+}
+
+fn pick_biome(height: f64, temperature: f64, moisture: f64) -> u8 {
+    if height > 0.56 {
+        return if temperature < 0.22 {
+            biome::SNOW
+        } else {
+            biome::MOUNTAIN
+        };
+    }
+    if temperature < 0.10 {
+        biome::SNOW
+    } else if temperature < 0.26 {
+        biome::TUNDRA
+    } else if moisture < 0.22 && temperature > 0.5 {
+        biome::DESERT
+    } else if moisture < 0.36 {
+        biome::STEPPE
+    } else if temperature > 0.80 && moisture > 0.60 {
+        biome::JUNGLE
+    } else if moisture > 0.57 {
+        biome::FOREST
+    } else {
+        biome::GRASSLAND
+    }
+}
+
+/// Spreads regions out from scattered seeds. Rivers and slopes slow them down,
+/// so borders tend to follow the land.
+fn grow_regions(rng: &mut Rng, height: &[f64], landmass: &[u16], river: &[bool]) -> Vec<u16> {
+    let mut seeds = Vec::new();
+    let mut has_seed = vec![false; usize::from(*landmass.iter().max().unwrap_or(&0)) + 1];
+    for gy in 0..H.div_ceil(REGION_SPACING) {
+        for gx in 0..W.div_ceil(REGION_SPACING) {
+            let x = gx * REGION_SPACING + 2 + rng.below(REGION_SPACING as u32 - 4) as usize;
+            let y = gy * REGION_SPACING + 2 + rng.below(REGION_SPACING as u32 - 4) as usize;
+            if x < W && y < H && landmass[y * W + x] != 0 {
+                seeds.push(y * W + x);
+                has_seed[landmass[y * W + x] as usize] = true;
+            }
+        }
+    }
+    for (i, &id) in landmass.iter().enumerate() {
+        if id != 0 && !has_seed[id as usize] {
+            has_seed[id as usize] = true;
+            seeds.push(i);
+        }
+    }
+    seeds.sort_unstable();
+
+    let mut region = vec![0u16; CELLS];
+    let mut heap = BinaryHeap::new();
+    for (index, &cell) in seeds.iter().enumerate() {
+        heap.push(Reverse((0u32, index as u16 + 1, cell as u32)));
+    }
+    while let Some(Reverse((cost, id, cell))) = heap.pop() {
+        let i = cell as usize;
+        if region[i] != 0 {
+            continue;
+        }
+        region[i] = id;
+        for n in neighbors4(i) {
+            if landmass[n] != 0 && region[n] == 0 {
+                let slope = ((height[n] - height[i]).abs() * 400.0) as u32;
+                let crossing = if river[n] { 30 } else { 0 };
+                let step = 10 + slope + crossing + rng.below(7);
+                heap.push(Reverse((cost + step, id, n as u32)));
+            }
+        }
+    }
+    region
+}
+
+fn describe_regions(
+    cell_region: &[u16],
+    biomes: &[u8],
+    flags: &[u8],
+    landmass: &[u16],
+) -> Vec<Region> {
+    const KINDS: usize = biome::COUNT as usize;
+    #[derive(Clone)]
+    struct Tally {
+        area: u32,
+        x: u64,
+        y: u64,
+        kinds: [u32; KINDS],
+        rivers: u32,
+        coasts: u32,
+        landmass: u16,
+        neighbors: Vec<u16>,
+        center: (u64, usize),
+    }
+    let count = usize::from(*cell_region.iter().max().unwrap_or(&0)) + 1;
+    let empty = Tally {
+        area: 0,
+        x: 0,
+        y: 0,
+        kinds: [0; KINDS],
+        rivers: 0,
+        coasts: 0,
+        landmass: 0,
+        neighbors: Vec::new(),
+        center: (u64::MAX, 0),
+    };
+    let mut tallies = vec![empty; count];
+    for (i, &id) in cell_region.iter().enumerate() {
+        if id == 0 {
+            continue;
+        }
+        let tally = &mut tallies[id as usize];
+        tally.area += 1;
+        tally.x += (i % W) as u64;
+        tally.y += (i / W) as u64;
+        tally.kinds[biomes[i] as usize] += 1;
+        tally.rivers += u32::from(flags[i] & FLAG_RIVER != 0);
+        tally.coasts += u32::from(flags[i] & FLAG_COAST != 0);
+        tally.landmass = landmass[i];
+        for n in neighbors4(i) {
+            let other = cell_region[n];
+            if other != 0 && other != id && !tally.neighbors.contains(&other) {
+                tally.neighbors.push(other);
+            }
+        }
+    }
+    // The center is the region's own cell nearest to its average position.
+    for (i, &id) in cell_region.iter().enumerate() {
+        if id == 0 {
+            continue;
+        }
+        let tally = &mut tallies[id as usize];
+        let area = u64::from(tally.area);
+        let dx = ((i % W) as u64 * area).abs_diff(tally.x);
+        let dy = ((i / W) as u64 * area).abs_diff(tally.y);
+        tally.center = tally.center.min((dx * dx + dy * dy, i));
+    }
+    tallies
+        .into_iter()
+        .map(|mut tally| {
+            tally.neighbors.sort_unstable();
+            let mut main = 0;
+            for kind in 0..KINDS {
+                if tally.kinds[kind] > tally.kinds[main] {
+                    main = kind;
+                }
+            }
+            let food: f64 = (0..KINDS)
+                .map(|kind| f64::from(tally.kinds[kind]) * feeds(kind as u8))
+                .sum();
+            let river = tally.rivers >= 4;
+            let coast = tally.coasts >= 3;
+            let area = f64::from(tally.area.max(1));
+            let bonus = if river { 1.9 } else { 1.0 } * if coast { 1.2 } else { 1.0 };
+            Region {
+                name: String::new(),
+                x: (tally.center.1 % W) as u16,
+                y: (tally.center.1 / W) as u16,
+                area: tally.area,
+                biome: main as u8,
+                fertility: food / area * bonus,
+                river,
+                coast,
+                culture: 0,
+                landmass: tally.landmass,
+                neighbors: tally.neighbors,
+            }
+        })
+        .collect()
+}
+
+/// People per cell that each biome can feed with the simplest tools.
+fn feeds(kind: u8) -> f64 {
+    match kind {
+        biome::GRASSLAND => 3.0,
+        biome::FOREST => 1.9,
+        biome::STEPPE => 1.4,
+        biome::JUNGLE => 1.2,
+        biome::MOUNTAIN => 0.45,
+        biome::DESERT => 0.3,
+        biome::TUNDRA => 0.35,
+        biome::SNOW => 0.06,
+        _ => 0.0,
+    }
+}
+
+/// Every region joins the nearest of a few scattered homelands.
+fn assign_cultures(rng: &mut Rng, regions: &mut [Region]) {
+    let mut homelands: Vec<(f64, f64, u8)> = Vec::new();
+    for number in 0..u32::from(CULTURES) * 2 {
+        let region = &regions[1 + rng.below(regions.len() as u32 - 1) as usize];
+        let culture = (number % u32::from(CULTURES)) as u8;
+        homelands.push((f64::from(region.x), f64::from(region.y), culture));
+    }
+    for region in regions.iter_mut().skip(1) {
+        let (x, y) = (f64::from(region.x), f64::from(region.y));
+        let mut best = (f64::MAX, 0);
+        for &(hx, hy, culture) in &homelands {
+            let distance = (hx - x) * (hx - x) + (hy - y) * (hy - y);
+            if distance < best.0 {
+                best = (distance, culture);
+            }
+        }
+        region.culture = best.1;
+    }
+}
+
+fn place_labels(regions: &[Region], to_land: &[f64], namer: &mut Namer) -> Vec<MapLabel> {
+    let mut labels = Vec::new();
+
+    // Seas: the points furthest from land and from each other.
+    let room = |i: usize| {
+        let (x, y) = (i % W, i / W);
+        let edge = x.min(W - 1 - x).min(2 * y.min(H - 1 - y)) as f64;
+        to_land[i].min(edge)
+    };
+    let mut open: Vec<(u32, usize)> = (0..CELLS)
+        .filter(|i| i % 7 == 0 && (55..H - 35).contains(&(i / W)) && room(*i) >= 30.0)
+        .map(|i| ((room(i) * 10.0) as u32, i))
+        .collect();
+    open.sort_unstable_by_key(|&(space, i)| (Reverse(space), i));
+    let mut seas: Vec<(usize, usize)> = Vec::new();
+    for (space, i) in open {
+        let (x, y) = (i % W, i / W);
+        let far = |&(sx, sy): &(usize, usize)| sx.abs_diff(x).max(2 * sy.abs_diff(y)) > 190;
+        if seas.len() < 6 && seas.iter().all(far) {
+            seas.push((x, y));
+            labels.push(MapLabel {
+                text: namer.sea(space > 900 && seas.len() <= 2),
+                kind: LabelKind::Sea,
+                x: x as u16,
+                y: y as u16,
+                angle: 0,
+            });
+        }
+    }
+
+    for (kind, wanted, smallest, most) in [
+        (LabelKind::Mountains, biome::MOUNTAIN, 6, 7),
+        (LabelKind::Desert, biome::DESERT, 9, 4),
+    ] {
+        let mut groups = region_groups(regions, wanted);
+        groups.retain(|group| group.len() >= smallest);
+        groups.sort_by_key(|group| (Reverse(group.len()), group[0]));
+        for group in groups.into_iter().take(most) {
+            let (x, y, angle) = lay_along(regions, &group);
+            let mountains = matches!(kind, LabelKind::Mountains);
+            labels.push(MapLabel {
+                text: if mountains {
+                    namer.mountains()
+                } else {
+                    namer.desert()
+                },
+                kind,
+                x,
+                y,
+                angle: if mountains { angle } else { 0 },
+            });
+        }
+    }
+    labels
+}
+
+/// Connected groups of regions that mostly share one biome.
+fn region_groups(regions: &[Region], wanted: u8) -> Vec<Vec<u16>> {
+    let mut seen = vec![false; regions.len()];
+    let mut groups = Vec::new();
+    for start in 1..regions.len() {
+        if seen[start] || regions[start].biome != wanted {
+            continue;
+        }
+        seen[start] = true;
+        let mut group = vec![start as u16];
+        let mut next = 0;
+        while next < group.len() {
+            for &n in &regions[group[next] as usize].neighbors {
+                if !seen[n as usize] && regions[n as usize].biome == wanted {
+                    seen[n as usize] = true;
+                    group.push(n);
+                }
+            }
+            next += 1;
+        }
+        groups.push(group);
+    }
+    groups
+}
+
+/// The middle of a group and the direction it stretches in, in whole degrees.
+fn lay_along(regions: &[Region], group: &[u16]) -> (u16, u16, i16) {
+    let size = group.len() as f64;
+    let spot = |id: u16| {
+        let region = &regions[id as usize];
+        (f64::from(region.x), f64::from(region.y))
+    };
+    let (sx, sy) = group.iter().fold((0.0, 0.0), |(sx, sy), &id| {
+        let (x, y) = spot(id);
+        (sx + x, sy + y)
+    });
+    let (mx, my) = (sx / size, sy / size);
+    let (mut xx, mut yy, mut xy) = (0.0, 0.0, 0.0);
+    let mut middle = (f64::MAX, group[0]);
+    for &id in group {
+        let (dx, dy) = (spot(id).0 - mx, spot(id).1 - my);
+        xx += dx * dx;
+        yy += dy * dy;
+        xy += dx * dy;
+        let distance = dx * dx + dy * dy;
+        if distance < middle.0 {
+            middle = (distance, id);
+        }
+    }
+    let angle = 0.5 * libm::atan2(2.0 * xy, xx - yy) * 180.0 / core::f64::consts::PI;
+    let region = &regions[middle.1 as usize];
+    let x = mix(f64::from(region.x), mx, 0.5) as u16;
+    let y = mix(f64::from(region.y), my, 0.5) as u16;
+    (x, y, angle as i16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rng::Stream;
+
+    fn world(seed: u32) -> World {
+        let mut namer = Namer::new(Rng::new(seed, Stream::Names));
+        World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer)
+    }
+
+    #[test]
+    fn twenty_seeds_meet_the_land_targets() {
+        for seed in 1..=20 {
+            let world = world(seed);
+            let land = world.cell_region.iter().filter(|&&r| r != 0).count() as f64 / CELLS as f64;
+            assert!((0.25..=0.45).contains(&land), "seed {seed}: {land} land");
+
+            let pieces = world.regions.iter().map(|r| r.landmass).max().unwrap();
+            let large = (1..=pieces)
+                .filter(|&id| world.regions.iter().filter(|r| r.landmass == id).count() >= 100)
+                .count();
+            assert!(large >= 2, "seed {seed}: {large} continents");
+            assert!((900..4_096).contains(&world.regions.len()), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn regions_and_layers_agree() {
+        let world = world(42);
+        for i in 0..CELLS {
+            let land = world.biome[i] > biome::OCEAN_SHALLOW;
+            assert_eq!(land, world.cell_region[i] != 0);
+            assert_eq!(land, world.elevation[i] >= 100);
+        }
+        for (id, region) in world.regions.iter().enumerate().skip(1) {
+            assert!(region.area > 0);
+            let center = region.y as usize * W + region.x as usize;
+            assert_eq!(world.cell_region[center] as usize, id);
+            for &n in &region.neighbors {
+                assert!(world.regions[n as usize].neighbors.contains(&(id as u16)));
+            }
+        }
+    }
+
+    #[test]
+    fn rivers_reach_the_sea() {
+        let world = world(42);
+        let is_river = |i: usize| world.flags[i] & FLAG_RIVER != 0;
+        let mut reached = vec![false; CELLS];
+        let mut queue: Vec<usize> = (0..CELLS)
+            .filter(|&i| is_river(i) && world.flags[i] & FLAG_COAST != 0)
+            .collect();
+        for &i in &queue {
+            reached[i] = true;
+        }
+        while let Some(i) = queue.pop() {
+            for n in neighbors8(i) {
+                if is_river(n) && !reached[n] {
+                    reached[n] = true;
+                    queue.push(n);
+                }
+            }
+        }
+        assert!((0..CELLS).filter(|&i| is_river(i)).count() > 300);
+        assert!((0..CELLS).all(|i| !is_river(i) || reached[i]));
+    }
+}

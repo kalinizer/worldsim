@@ -11,6 +11,7 @@ use rand_core::{Rng as _, SeedableRng};
 #[repr(u64)]
 pub enum Stream {
     Names = 1,
+    Terrain = 2,
 }
 
 pub struct Rng(ChaCha8Rng);
@@ -34,6 +35,16 @@ impl Rng {
                 return (wide >> 32) as u32;
             }
         }
+    }
+
+    /// A whole number from `low` to `high`, both included.
+    pub fn between(&mut self, low: i32, high: i32) -> i32 {
+        low + self.below((high - low + 1) as u32) as i32
+    }
+
+    /// A fraction from 0 up to but not including 1.
+    pub fn fraction(&mut self) -> f64 {
+        f64::from(self.0.next_u32()) / 4_294_967_296.0
     }
 
     pub fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {

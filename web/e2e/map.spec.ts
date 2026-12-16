@@ -1,0 +1,83 @@
+import { expect, test, type Page } from "@playwright/test";
+import { COAST_FOAM, TERRAIN, rgb } from "../src/map/palette";
+
+const palette = new Set([...TERRAIN.flat(), rgb(COAST_FOAM)].map((color) => color.join(",")));
+
+async function open(page: Page): Promise<void> {
+  await page.goto("/?seed=42");
+  await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
+}
+
+/** Reads a screenshot back as rows of "r,g,b". */
+async function readPixels(page: Page, clip: { x: number; y: number; width: number; height: number }): Promise<string[][]> {
+  const image = (await page.screenshot({ clip })).toString("base64");
+  return page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    const { data: raw, width, height } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    return Array.from({ length: height }, (_, y) =>
+      Array.from({ length: width }, (_, x) => raw.slice((y * width + x) * 4, (y * width + x) * 4 + 3).join(",")),
+    );
+  }, image);
+}
+
+for (const [zoom, clicks] of [[1, -1], [2, 0], [4, 1], [8, 2]] as const) {
+  test(`the map is sharp and correct at ${zoom}x`, async ({ page }) => {
+    await open(page);
+    for (let i = 0; i < Math.abs(clicks); i++) await page.locator(clicks < 0 ? "#zoom-out" : "#zoom-in").click();
+    await expect(page.locator("#map")).toHaveAttribute("data-zoom", String(zoom));
+    await expect(page).toHaveScreenshot(`seed42-${zoom}x.png`, { maxDiffPixelRatio: 0.001 });
+  });
+}
+
+test("map pixels are never blended", async ({ page }) => {
+  await open(page);
+  await page.locator("#zoom-in").click();
+  await page.locator("#zoom-in").click();
+  await expect(page.locator("#map")).toHaveAttribute("data-zoom", "8");
+  // Move some coast into view, away from any label.
+  await page.mouse.move(960, 600);
+  await page.mouse.down();
+  await page.mouse.move(1400, 400, { steps: 4 });
+  await page.mouse.up();
+  const rows = await readPixels(page, { x: 400, y: 200, width: 640, height: 480 });
+  const colors = new Set(rows.flat());
+  expect(colors.size).toBeGreaterThan(3);
+  expect([...colors].filter((color) => !palette.has(color))).toEqual([]);
+  // Every cell is one solid 8 x 8 block, so color changes only happen on one grid.
+  const steps = new Set<number>();
+  for (const row of rows) row.forEach((color, x) => x > 0 && color !== row[x - 1] && steps.add(x % 8));
+  expect(steps.size).toBe(1);
+});
+
+test("another seed can be visited from the world badge", async ({ page }) => {
+  await open(page);
+  await page.locator("#world").click();
+  await page.locator("#seed-input").fill("-3");
+  await page.keyboard.press("Enter");
+  expect(page.url()).toContain("seed=42");
+  await page.locator("#seed-input").fill("9127");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#seed")).toHaveText("Seed 9127");
+});
+
+test("panning is quick", async ({ page }) => {
+  await open(page);
+  await page.mouse.move(900, 600);
+  await page.mouse.down();
+  const frames = page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        const start = performance.now();
+        let count = 0;
+        const tick = () => (performance.now() - start < 1000 ? (count++, requestAnimationFrame(tick)) : done(count));
+        requestAnimationFrame(tick);
+      }),
+  );
+  for (let i = 0; i < 40; i++) await page.mouse.move(900 - i * 5, 600 - i * 3);
+  await page.mouse.up();
+  const count = await frames;
+  test.info().annotations.push({ type: "frames per second", description: String(count) });
+  expect(count).toBeGreaterThan(30);
+});

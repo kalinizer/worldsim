@@ -1,23 +1,264 @@
-//! Names made from syllables. Place and civ names join in later milestones.
+//! Names made from word parts. Each culture has its own parts, so places that
+//! share a culture sound alike.
+
+use std::collections::BTreeSet;
 
 use crate::rng::Rng;
 
-const STARTS: &[&str] = &[
+struct Culture {
+    starts: &'static [&'static str],
+    middles: &'static [&'static str],
+    place_ends: &'static [&'static str],
+    people_ends: &'static [&'static str],
+}
+
+pub const CULTURES: u8 = 6;
+
+const TABLE: [Culture; CULTURES as usize] = [
+    // Broad and Slavic-like.
+    Culture {
+        starts: &[
+            "Ostr", "Vael", "Bor", "Drav", "Kov", "Mil", "Rad", "Stav", "Vol", "Zor", "Tver",
+            "Lub", "Gor", "Bel", "Pol", "Dorn",
+        ],
+        middles: &["", "", "a", "o", "en", "in"],
+        place_ends: &["ava", "grad", "ice", "ov", "itsa", "na", "sk", "in"],
+        people_ends: &["or", "an", "ia", "eni", "ov", "ar"],
+    },
+    // Soft and southern.
+    Culture {
+        starts: &[
+            "Sef", "Cal", "Ar", "Cor", "Lir", "Mar", "Sol", "Tal", "Vel", "Ner", "Os", "Pal",
+            "Sun", "Tir", "Leth", "Am",
+        ],
+        middles: &["", "a", "e", "i", "an", "er"],
+        place_ends: &["a", "ona", "entum", "ia", "ora", "os", "essa", "ium"],
+        people_ends: &["ia", "ene", "ara", "eth", "ine", "oria"],
+    },
+    // Steppe and desert.
+    Culture {
+        starts: &[
+            "Khar", "Tam", "Ul", "Ash", "Sar", "Qar", "Bas", "Nur", "Tem", "Dar", "Kaz", "Jal",
+            "Oz", "Har", "Zin", "Tash",
+        ],
+        middles: &["", "a", "u", "ab", "im", "ar"],
+        place_ends: &["kar", "mar", "abad", "kand", "ur", "esh", "tal", "an"],
+        people_ends: &["un", "aru", "id", "ai", "ush", "an"],
+    },
+    // Short and northern.
+    Culture {
+        starts: &[
+            "Bren", "Hesk", "Skar", "Thor", "Ulf", "Grim", "Hal", "Sten", "Var", "Eld", "Frost",
+            "Hol", "Ran", "Sig", "Torv", "Vin",
+        ],
+        middles: &["", "", "", "e", "a", "er"],
+        place_ends: &["hold", "vik", "stad", "fell", "by", "heim", "dal", "gard"],
+        people_ends: &["nic", "mark", "ing", "lund", "ur", "and"],
+    },
+    // Flowing and forested.
+    Culture {
+        starts: &[
+            "Nym", "Idr", "Ael", "Bryn", "Caer", "Elan", "Fion", "Gwen", "Lys", "Myr", "Rhos",
+            "Syl", "Tal", "Wyn", "Ith", "Avel",
+        ],
+        middles: &["", "a", "i", "ol", "er", "y"],
+        place_ends: &["wen", "dor", "is", "veth", "lin", "mor", "eth", "ryn"],
+        people_ends: &["isa", "eth", "yr", "ian", "wen", "or"],
+    },
+    // Open and island-like.
+    Culture {
+        starts: &[
+            "Or", "Tan", "Mak", "Lo", "Hani", "Kai", "Pel", "Ra", "Tuma", "Wai", "Nalu", "Keo",
+            "Mano", "Sefa", "Ano", "Tiki",
+        ],
+        middles: &["", "la", "na", "ra", "u", "ko"],
+        place_ends: &["tal", "nui", "loa", "hani", "mea", "pu", "rua", "ti"],
+        people_ends: &["u", "ani", "oa", "ala", "ui", "eru"],
+    },
+];
+
+const WORLD_STARTS: &[&str] = &[
     "As", "Bel", "Cor", "Dra", "El", "Fen", "Gal", "Hal", "Il", "Kar", "Lor", "Mar", "Nor", "Or",
     "Per", "Sel", "Tal", "Ul", "Var", "Yr",
 ];
-const MIDDLES: &[&str] = &["a", "e", "i", "o", "an", "en", "ir", "or"];
-const ENDS: &[&str] = &[
+const WORLD_MIDDLES: &[&str] = &["a", "e", "i", "o", "an", "en", "ir", "or"];
+const WORLD_ENDS: &[&str] = &[
     "dor", "lia", "mar", "nia", "ra", "ris", "ster", "than", "ther", "via",
 ];
 
-pub fn world_name(rng: &mut Rng) -> String {
-    let start = rng.pick(STARTS);
-    let middle = if rng.below(2) == 0 {
-        ""
-    } else {
-        rng.pick(MIDDLES)
-    };
-    let end = rng.pick(ENDS);
-    format!("{start}{middle}{end}")
+const SEA_WORDS: &[&str] = &[
+    "Ashes", "Glass", "Storms", "Reeds", "Salt", "Whispers", "Gulls", "Amber", "Mists", "Kings",
+    "Lanterns", "Sorrow",
+];
+const OCEAN_WORDS: &[&str] = &[
+    "Pale", "Eastern", "Western", "Silent", "Grey", "Long", "Outer", "Cold", "Endless", "Deep",
+];
+const RANGE_STARTS: &[&str] = &[
+    "Grey", "Iron", "Storm", "Wolf", "Stone", "Cloud", "Raven", "Frost", "Red", "Thunder", "Elder",
+    "Broken",
+];
+const RANGE_ENDS: &[&str] = &[
+    "spine", "teeth", "crest", "horns", "back", "wall", "peaks", "crown",
+];
+const DESERT_STARTS: &[&str] = &[
+    "Amber", "Burning", "Hollow", "Bone", "Golden", "Red", "Silent", "Shifting", "White", "Thirsty",
+];
+const DESERT_ENDS: &[&str] = &["Waste", "Sands", "Expanse", "Reach", "Barrens", "Dunes"];
+
+/// Makes names and never gives the same one twice.
+pub struct Namer {
+    rng: Rng,
+    used: BTreeSet<String>,
+}
+
+impl Namer {
+    pub fn new(rng: Rng) -> Self {
+        Self {
+            rng,
+            used: BTreeSet::new(),
+        }
+    }
+
+    pub fn position(&self) -> u128 {
+        self.rng.position()
+    }
+
+    fn unique(&mut self, make: impl Fn(&mut Rng) -> String) -> String {
+        for _ in 0..40 {
+            let name = make(&mut self.rng);
+            if self.used.insert(name.clone()) {
+                return name;
+            }
+        }
+        // Every easy name is taken, so number one of them.
+        let base = make(&mut self.rng);
+        let name = (2u32..)
+            .map(|number| format!("{base} {}", roman(number)))
+            .find(|name| !self.used.contains(name))
+            .expect("there is always a higher number");
+        self.used.insert(name.clone());
+        name
+    }
+
+    pub fn world(&mut self) -> String {
+        self.unique(|rng| {
+            let start = rng.pick(WORLD_STARTS);
+            let middle = if rng.below(2) == 0 {
+                ""
+            } else {
+                rng.pick(WORLD_MIDDLES)
+            };
+            let end = rng.pick(WORLD_ENDS);
+            format!("{start}{middle}{end}")
+        })
+    }
+
+    pub fn place(&mut self, culture: u8) -> String {
+        let parts = &TABLE[culture as usize];
+        self.unique(|rng| {
+            join(
+                rng.pick(parts.starts),
+                rng.pick(parts.middles),
+                rng.pick(parts.place_ends),
+            )
+        })
+    }
+
+    pub fn sea(&mut self, large: bool) -> String {
+        self.unique(|rng| {
+            if large {
+                format!("The {} Ocean", rng.pick(OCEAN_WORDS))
+            } else {
+                format!("Sea of {}", rng.pick(SEA_WORDS))
+            }
+        })
+    }
+
+    pub fn mountains(&mut self) -> String {
+        self.unique(|rng| format!("{}{}", rng.pick(RANGE_STARTS), rng.pick(RANGE_ENDS)))
+    }
+
+    pub fn desert(&mut self) -> String {
+        self.unique(|rng| format!("{} {}", rng.pick(DESERT_STARTS), rng.pick(DESERT_ENDS)))
+    }
+
+    pub fn people(&mut self, culture: u8) -> String {
+        let parts = &TABLE[culture as usize];
+        self.unique(|rng| {
+            join(
+                rng.pick(parts.starts),
+                rng.pick(parts.middles),
+                rng.pick(parts.people_ends),
+            )
+        })
+    }
+}
+
+/// Joins word parts without doubling a vowel or tripling a letter at the seams.
+fn join(start: &str, middle: &str, end: &str) -> String {
+    let mut name = start.to_owned();
+    for part in [middle, end] {
+        let (Some(last), Some(next)) = (name.chars().last(), part.chars().next()) else {
+            continue;
+        };
+        let skip = last == next || (is_vowel(last) && is_vowel(next) && part.len() > 1);
+        name.push_str(if skip { &part[1..] } else { part });
+    }
+    name
+}
+
+fn is_vowel(letter: char) -> bool {
+    matches!(letter, 'a' | 'e' | 'i' | 'o' | 'u' | 'y')
+}
+
+pub fn roman(mut number: u32) -> String {
+    const STEPS: [(u32, &str); 9] = [
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ];
+    let mut text = String::new();
+    for (value, letters) in STEPS {
+        while number >= value {
+            text.push_str(letters);
+            number -= value;
+        }
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rng::Stream;
+
+    #[test]
+    fn names_are_unique_and_clean() {
+        let mut namer = Namer::new(Rng::new(42, Stream::Names));
+        let mut seen = BTreeSet::new();
+        for i in 0..6_000u32 {
+            let culture = (i % u32::from(CULTURES)) as u8;
+            let name = if i % 2 == 0 {
+                namer.place(culture)
+            } else {
+                namer.people(culture)
+            };
+            assert!(name.len() >= 3, "{name}");
+            assert!(name.starts_with(|c: char| c.is_ascii_uppercase()), "{name}");
+            assert!(!name.contains('*'), "{name}");
+            assert!(seen.insert(name.clone()), "{name} came up twice");
+        }
+    }
+
+    #[test]
+    fn roman_numbers() {
+        assert_eq!(roman(2), "II");
+        assert_eq!(roman(49), "XLIX");
+    }
 }

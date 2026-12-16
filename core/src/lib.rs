@@ -3,25 +3,24 @@
 pub mod contract;
 mod hash;
 mod names;
+mod noise;
 mod rng;
+mod worldgen;
 
-use contract::{CELLS, CONTRACT_VERSION, Changes, HEIGHT, START_YEAR, WIDTH, WorldInfo};
+use contract::{CONTRACT_VERSION, Changes, HEIGHT, RegionInfo, START_YEAR, WIDTH, WorldInfo};
 use hash::StateHasher;
+use names::Namer;
 use rng::{Rng, Stream};
 use wasm_bindgen::prelude::*;
+use worldgen::World;
 
 #[wasm_bindgen]
 pub struct Sim {
     seed: u32,
     year: i32,
     name: String,
-    names_rng: Rng,
-
-    // Map layers, one value per cell. Empty ocean until M1 generates a world.
-    biome: Vec<u8>,
-    elevation: Vec<u8>,
-    flags: Vec<u8>,
-    cell_region: Vec<u16>,
+    namer: Namer,
+    world: World,
 
     // Indexed by region id, so slot 0 ("no region") always exists.
     region_owner: Vec<u16>,
@@ -35,18 +34,18 @@ pub struct Sim {
 impl Sim {
     #[wasm_bindgen(constructor)]
     pub fn new(seed: u32) -> Sim {
-        let mut names_rng = Rng::new(seed, Stream::Names);
+        let mut namer = Namer::new(Rng::new(seed, Stream::Names));
+        let name = namer.world();
+        let world = World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer);
+        let slots = world.regions.len();
         Sim {
             seed,
             year: START_YEAR,
-            name: names::world_name(&mut names_rng),
-            names_rng,
-            biome: vec![0; CELLS],
-            elevation: vec![0; CELLS],
-            flags: vec![0; CELLS],
-            cell_region: vec![0; CELLS],
-            region_owner: vec![0],
-            region_population: vec![0],
+            name,
+            namer,
+            world,
+            region_owner: vec![0; slots],
+            region_population: vec![0; slots],
             pending: Changes::default(),
         }
     }
@@ -70,11 +69,11 @@ impl Sim {
         hasher.u32(self.seed);
         hasher.i32(self.year);
         hasher.str(&self.name);
-        hasher.u128(self.names_rng.position());
-        hasher.bytes(&self.biome);
-        hasher.bytes(&self.elevation);
-        hasher.bytes(&self.flags);
-        for &region in &self.cell_region {
+        hasher.u128(self.namer.position());
+        hasher.bytes(&self.world.biome);
+        hasher.bytes(&self.world.elevation);
+        hasher.bytes(&self.world.flags);
+        for &region in &self.world.cell_region {
             hasher.bytes(&region.to_le_bytes());
         }
         for &owner in &self.region_owner {
@@ -94,8 +93,20 @@ impl Sim {
             height: HEIGHT,
             start_year: START_YEAR,
             region_count: (self.region_owner.len() - 1) as u16,
-            regions: Vec::new(),
-            labels: Vec::new(),
+            regions: self
+                .world
+                .regions
+                .iter()
+                .enumerate()
+                .skip(1)
+                .map(|(id, region)| RegionInfo {
+                    id: id as u16,
+                    name: region.name.clone(),
+                    x: region.x,
+                    y: region.y,
+                })
+                .collect(),
+            labels: self.world.labels.clone(),
         })
     }
 
@@ -112,19 +123,19 @@ impl Sim {
     }
 
     pub fn biome_ptr(&self) -> *const u8 {
-        self.biome.as_ptr()
+        self.world.biome.as_ptr()
     }
 
     pub fn elevation_ptr(&self) -> *const u8 {
-        self.elevation.as_ptr()
+        self.world.elevation.as_ptr()
     }
 
     pub fn flags_ptr(&self) -> *const u8 {
-        self.flags.as_ptr()
+        self.world.flags.as_ptr()
     }
 
     pub fn cell_region_ptr(&self) -> *const u16 {
-        self.cell_region.as_ptr()
+        self.world.cell_region.as_ptr()
     }
 
     pub fn region_owner_ptr(&self) -> *const u16 {
@@ -189,7 +200,9 @@ mod tests {
         let mut sim = Sim::new(42);
         let world: serde_json::Value = serde_json::from_str(&sim.world_json()).unwrap();
         assert_eq!(world["startYear"], -2999);
-        assert_eq!(world["regionCount"], 0);
+        let count = world["regionCount"].as_u64().unwrap();
+        assert_eq!(world["regions"].as_array().unwrap().len() as u64, count);
+        assert_eq!(world["regions"][0]["id"], 1);
         assert_eq!(
             sim.take_changes_json(),
             r#"{"year":-2999,"civs":[],"settlements":[],"events":[]}"#

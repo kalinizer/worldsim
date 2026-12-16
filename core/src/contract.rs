@@ -9,6 +9,20 @@ pub const CELLS: usize = (WIDTH * HEIGHT) as usize;
 /// 3,000 BCE. Years have no gap: 0 is 1 BCE and 1 is 1 CE.
 pub const START_YEAR: i32 = -2999;
 
+pub mod biome {
+    pub const OCEAN_DEEP: u8 = 0;
+    pub const OCEAN_SHALLOW: u8 = 1;
+    pub const GRASSLAND: u8 = 2;
+    pub const STEPPE: u8 = 3;
+    pub const FOREST: u8 = 4;
+    pub const JUNGLE: u8 = 5;
+    pub const DESERT: u8 = 6;
+    pub const TUNDRA: u8 = 7;
+    pub const SNOW: u8 = 8;
+    pub const MOUNTAIN: u8 = 9;
+    pub const COUNT: u8 = 10;
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldInfo {

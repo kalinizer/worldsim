@@ -1,46 +1,41 @@
-import type { FromWorker, Speed, ToWorker } from "./contract";
+import type { FromWorker, ToWorker } from "./contract";
+import { loadMapFonts } from "./fonts";
+import { MapView } from "./map/view";
 import { readSeed } from "./seed";
 import "./style.css";
+import { element } from "./ui/dom";
+import { SpeedControl } from "./ui/speed";
+import { setUpWorldBadge } from "./ui/world-badge";
 import { splitYear } from "./year";
 
-function element(id: string): HTMLElement {
-  const found = document.getElementById(id);
-  if (!found) throw new Error(`Missing #${id} in index.html`);
-  return found;
-}
-
-const buttons = [...document.querySelectorAll<HTMLButtonElement>("button[data-speed]")];
+const seed = readSeed(location.search);
+const fonts = loadMapFonts();
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 const send = (message: ToWorker) => worker.postMessage(message);
-
-let speed: Speed = 0;
-let speedBeforePause: Speed = 1;
-
-function setSpeed(next: Speed): void {
-  if (next === 0 && speed !== 0) speedBeforePause = speed;
-  speed = next;
-  send({ kind: "setSpeed", yearsPerSecond: next });
-  for (const button of buttons) {
-    button.setAttribute("aria-pressed", String(Number(button.dataset.speed) === next));
-  }
-  element("rate").textContent = next === 0 ? "Paused" : `${next} year${next === 1 ? "" : "s"} / sec`;
-  element("hint").textContent = next === 0 ? "Space to play" : "Space to pause";
-}
+const speed = new SpeedControl((yearsPerSecond) => send({ kind: "setSpeed", yearsPerSecond }));
+let map: MapView | undefined;
 
 function showError(message: string): void {
   const box = element("error");
   box.textContent = message;
   box.hidden = false;
-  for (const button of buttons) button.disabled = true;
+  speed.enable(false);
+}
+
+async function start(message: Extract<FromWorker, { kind: "ready" }>): Promise<void> {
+  const { world } = message;
+  element("world-name").textContent = world.name;
+  element("seed").textContent = `Seed ${world.seed}`;
+  await fonts;
+  map = await MapView.create(document.body, { ...message, width: world.width, height: world.height }, world.labels);
+  speed.enable(true);
 }
 
 worker.onmessage = (event: MessageEvent<FromWorker>) => {
   const message = event.data;
   switch (message.kind) {
     case "ready":
-      element("world-name").textContent = message.world.name;
-      element("seed").textContent = `Seed ${message.world.seed}`;
-      for (const button of buttons) button.disabled = false;
+      start(message).catch((error: unknown) => showError(`The map could not be drawn: ${String(error)}`));
       break;
     case "frame": {
       const year = splitYear(message.changes.year);
@@ -57,20 +52,9 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
 };
 worker.onerror = (event) => showError(event.message || "The simulation worker stopped.");
 
-for (const button of buttons) {
-  button.addEventListener("click", () => setSpeed(Number(button.dataset.speed) as Speed));
-}
+element("zoom-in").addEventListener("click", () => map?.zoomBy(1));
+element("zoom-out").addEventListener("click", () => map?.zoomBy(-1));
+element("recenter").addEventListener("click", () => map?.recenter());
 
-// Space always means pause or play, even right after a speed button was clicked.
-// A focused button would also react to Space, on key up in some browsers, so both are stopped.
-for (const type of ["keydown", "keyup"] as const) {
-  window.addEventListener(type, (event) => {
-    if (event.code !== "Space" || event.ctrlKey || event.altKey || event.metaKey) return;
-    event.preventDefault();
-    if (type === "keydown" && !event.repeat && !buttons[0]?.disabled) {
-      setSpeed(speed === 0 ? speedBeforePause : 0);
-    }
-  });
-}
-
-send({ kind: "init", seed: readSeed(location.search) });
+setUpWorldBadge(seed);
+send({ kind: "init", seed });

@@ -1,0 +1,33 @@
+import { parseSeed } from "../seed";
+import { element } from "./dom";
+
+/** World name and seed. Clicking it opens a small form to visit another seed. */
+export function setUpWorldBadge(seed: number): void {
+  const button = element<HTMLButtonElement>("world");
+  const form = element<HTMLFormElement>("seed-form");
+  const input = element<HTMLInputElement>("seed-input");
+
+  const open = (show: boolean) => {
+    form.hidden = !show;
+    button.setAttribute("aria-expanded", String(show));
+    if (show) {
+      input.value = String(seed);
+      input.select();
+    }
+  };
+  button.addEventListener("click", () => open(form.hidden === true));
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      open(false);
+      button.focus();
+    }
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const next = parseSeed(input.value.trim());
+    input.setCustomValidity(next === null ? "Enter a whole number from 0 to 4294967295." : "");
+    if (next === null) input.reportValidity();
+    else location.search = `?seed=${next}`;
+  });
+  input.addEventListener("input", () => input.setCustomValidity(""));
+}

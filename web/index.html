@@ -8,13 +8,20 @@
   </head>
   <body>
     <main>
-      <section class="panel world" aria-label="World">
-        <div>
-          <span class="label">World</span>
-          <strong id="world-name" class="name">…</strong>
-        </div>
-        <span id="seed" class="caption"></span>
-      </section>
+      <div class="world-box">
+        <button type="button" id="world" class="panel world" aria-expanded="false" aria-controls="seed-form" title="Visit another world">
+          <svg class="globe" viewBox="0 0 28 28" aria-hidden="true">
+            <circle cx="14" cy="14" r="11" /><ellipse cx="14" cy="14" rx="5" ry="11" /><path d="M3 14h22M5 8h18M5 20h18" />
+          </svg>
+          <span><span class="label">World</span><span id="world-name" class="name">…</span></span>
+          <span class="world-meta caption"><span id="seed"></span></span>
+        </button>
+        <form id="seed-form" class="panel" hidden>
+          <label for="seed-input" class="caption">Visit another seed</label>
+          <input id="seed-input" inputmode="numeric" autocomplete="off" />
+          <button type="submit">Go</button>
+        </form>
+      </div>
 
       <section class="panel" aria-label="Year">
         <span class="label">Year</span>
@@ -40,6 +47,11 @@
         </div>
       </section>
     </main>
+    <div class="panel zoom" role="group" aria-label="Zoom">
+      <button type="button" id="zoom-in" aria-label="Zoom in"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3v12M3 9h12" /></svg></button>
+      <button type="button" id="zoom-out" aria-label="Zoom out"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h12" /></svg></button>
+      <button type="button" id="recenter" aria-label="Recenter"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="5" /><circle cx="9" cy="9" r="1" /></svg></button>
+    </div>
     <p id="error" role="alert" class="panel error" hidden></p>
     <script type="module" src="/src/main.ts"></script>
   </body>

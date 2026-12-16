@@ -1,7 +1,7 @@
 # Build plan
 
 Status: **approved 2026-12-16**
-Current milestone: **M1** (M0 finished 2026-12-16)
+Current milestone: **M2** (M1 finished 2026-12-16)
 
 Version 1 is done when M6 is done. Work only on the current milestone. When it passes its "done when" list, the orchestrator updates the line above.
 
