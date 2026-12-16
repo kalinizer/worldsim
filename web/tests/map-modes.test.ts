@@ -1,0 +1,102 @@
+import { expect, test } from "vitest";
+import type { Civ, Faith, Lands } from "../src/contract";
+import { devStep, fillPaint, legendFor, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
+import { makePaint, RegionPainter, type RegionPaint } from "../src/features/map-modes-paint";
+
+/** A strip 12 wide and 6 high: three land regions of 4 columns each. */
+const W = 12;
+const region = Uint16Array.from({ length: 72 }, (_, i) => Math.floor((i % W) / 4) + 1);
+const land = new Uint8Array(72).fill(1);
+const painter = () => new RegionPainter(W, land, region, 3);
+
+function paint(group: number[], color: number[], owner = [0, 0, 0, 0]): RegionPaint {
+  const p = makePaint(3);
+  p.borders = true;
+  group.forEach((g, i) => ((p.group[i] = g), (p.color[i] = color[i]!), (p.alpha[i] = g ? 115 : 0), (p.owner[i] = owner[i]!)));
+  return p;
+}
+
+test("only changed regions repaint, and the picture equals painting from scratch", () => {
+  const a = painter();
+  expect(a.update(paint([0, 1, 1, 2], [0, 0xff0000, 0xff0000, 0x0000ff]))).toBe(3);
+  expect(a.update(paint([0, 1, 1, 2], [0, 0xff0000, 0xff0000, 0x0000ff]))).toBe(0);
+  const next = paint([0, 1, 2, 2], [0, 0xff0000, 0x0000ff, 0x0000ff], [0, 1, 1, 2]);
+  const repainted = a.update(next);
+  expect(repainted).toBeGreaterThan(0);
+  const fresh = painter();
+  fresh.update(next);
+  expect(a.pixels).toEqual(fresh.pixels);
+});
+
+test("a border between faiths is solid and premultiplied", () => {
+  const a = painter();
+  a.update(paint([0, 1, 2, 2], [0, 0xff0000, 0x0000ff, 0x0000ff]));
+  const edge = 3; // last column of region 1, row 0
+  expect(a.pixels[edge * 4 + 3]).toBe(255);
+  const inside = 1;
+  expect(a.pixels[inside * 4 + 3]).toBe(115);
+  expect(a.pixels[inside * 4]).toBe(Math.round((255 * 115) / 255));
+});
+
+test("highlight raises alpha and undoes cleanly", () => {
+  const a = painter();
+  const p = paint([0, 1, 2, 2], [0, 0xff0000, 0x0000ff, 0x0000ff]);
+  a.update(p);
+  const before = a.pixels.slice();
+  expect(a.highlight(1)).toBe(1);
+  expect(a.pixels[1 * 4 + 3]).toBeGreaterThan(115);
+  a.highlight(0);
+  expect(a.pixels).toEqual(before);
+});
+
+test("steps are right at the limits", () => {
+  expect([0, 42, 43, 85, 86, 127, 128, 170, 171, 213, 214, 255].map(devStep)).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  expect(devStep(0)).toBe(0);
+  expect(devStep(255)).toBe(5);
+  expect([100, 50, 50.1, 25, 25.1, 12.5, 12.6, 6.25, 6.3, 0, -1].map((w) => wealthStep(w, 100))).toEqual([4, 3, 4, 2, 3, 1, 2, 0, 1, 0, 0]);
+  expect(wealthStep(5, 0)).toBe(0);
+});
+
+test("shares add up to 100", () => {
+  expect(shares([1, 1, 1]).reduce((a, b) => a + b)).toBe(100);
+  expect(shares([5, 3, 2, 7, 11, 13]).reduce((a, b) => a + b)).toBe(100);
+  expect(shares([0, 0])).toEqual([0, 0]);
+});
+
+const faith = (id: number, color: number, parent = 0, holy = 0) => [id, { id, name: `Faith ${id}`, color, parent, holyRegion: holy, foundedYear: 0, endedYear: null } as Faith] as const;
+function sources(faithOf: number[], pop: number[]): Sources {
+  const lands = {
+    owner: Uint16Array.from([0, 1, 1, 1]), population: Uint32Array.from(pop), faith: Uint16Array.from(faithOf),
+    folk: new Uint16Array(4), state: new Uint8Array(4), development: Uint8Array.from([0, 0, 128, 255]),
+  } as Lands;
+  return { lands, civs: new Map([[1, { id: 1, wealth: 10 } as Civ]]), faiths: new Map([faith(1, 1), faith(2, 2, 1, 3)]), folks: new Map(), year: 5 };
+}
+
+test("legend lists the biggest faiths with shares that add up, and sects hatch", () => {
+  const s = sources([0, 1, 2, 2], [0, 30, 10, 10]);
+  const legend = legendFor("religion", s);
+  expect(legend.rows.map((r) => r.label)).toEqual(["Faith 1", "Faith 2"]);
+  expect(legend.rows.reduce((a, r) => a + (r.share ?? 0), 0)).toBe(100);
+  const p = makePaint(3);
+  fillPaint("religion", s, p);
+  expect(p.hatch[2]).not.toBe(0);
+  expect(p.color[2]).toBe(p.color[1]);
+  expect(p.mark[3]).toBe(1);
+});
+
+test("more than eight faiths fold into n more", () => {
+  const faiths = new Map(Array.from({ length: 10 }, (_, i) => faith(i + 1, (i % 12) + 1)));
+  const n = 11;
+  const lands = { owner: new Uint16Array(n), population: Uint32Array.from({ length: n }, (_, i) => i * 10), faith: Uint16Array.from({ length: n }, (_, i) => i), folk: new Uint16Array(n), state: new Uint8Array(n), development: new Uint8Array(n) } as Lands;
+  const legend = legendFor("religion", { lands, civs: new Map(), faiths, folks: new Map(), year: 0 });
+  expect(legend.rows).toHaveLength(8);
+  expect(legend.more?.count).toBe(2);
+  expect(legend.rows.reduce((a, r) => a + (r.share ?? 0), legend.more!.share)).toBe(100);
+});
+
+test("empty data shows a friendly note", () => {
+  const legend = legendFor("religion", sources([0, 0, 0, 0], [0, 30, 10, 10]));
+  expect(legend.rows).toEqual([]);
+  expect(legend.note).toMatch(/No faith/);
+  expect(legendFor("development", sources([0, 0, 0, 0], [0, 0, 0, 0])).rows).toHaveLength(6);
+});

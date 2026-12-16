@@ -1,0 +1,35 @@
+.mm-more { display: none; padding: 6px 14px; border: 0; border-radius: 8px; background: none; color: var(--text-secondary); font-size: 13px; cursor: pointer; }
+.mm-more:hover { color: var(--text-primary); }
+.mm-more[aria-pressed="true"] { background: var(--surface-raised); color: var(--text-primary); }
+.mm-menu { position: fixed; z-index: 30; display: grid; gap: 2px; padding: 4px; }
+.mm-menu[hidden] { display: none; }
+.mm-menu button { padding: 6px 14px; border: 0; border-radius: 8px; background: none; color: var(--text-secondary); font-size: 13px; text-align: left; cursor: pointer; }
+.mm-menu button:hover { color: var(--text-primary); }
+.mm-menu button[aria-pressed="true"] { background: var(--surface-raised); color: var(--text-primary); }
+
+@media (max-width: 1239px) {
+  .modes .mm-extra { display: none; }
+  .mm-more { display: block; }
+}
+
+.mm-legend { position: fixed; z-index: 5; width: 232px; padding: 10px 12px; }
+.mm-legend[hidden] { display: none; }
+.mm-legend h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+.mm-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.mm-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: var(--text-primary); font-size: 13px; text-align: left; cursor: default; }
+.mm-row:hover, .mm-row:focus-visible { background: var(--surface-raised); }
+.mm-row .dot { flex: none; background: var(--color); width: 10px; height: 10px; border-radius: 2px; }
+.mm-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-share { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.mm-detail { color: var(--text-muted); font-size: 11px; }
+.mm-more-row { display: flex; justify-content: space-between; padding: 3px 4px 0 22px; color: var(--text-muted); font-size: 12px; }
+.mm-note { margin: 0; color: var(--text-secondary); font-size: 13px; }
+.mm-note[hidden] { display: none; }
+
+@media (max-width: 760px) {
+  .mm-legend { left: 12px; bottom: 180px; width: auto; max-width: calc(100vw - 24px); padding: 6px 10px; display: flex; align-items: center; gap: 10px; overflow: hidden; }
+  .mm-legend h3 { margin: 0; white-space: nowrap; }
+  .mm-rows { display: flex; gap: 8px; flex-wrap: nowrap; overflow: hidden; }
+  .mm-row { width: auto; white-space: nowrap; padding: 2px 4px; }
+  .mm-detail, .mm-more-row { display: none; }
+}
