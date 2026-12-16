@@ -158,8 +158,8 @@ export class LandPaint {
           break;
         }
         case LAND.ash: {
-          if (r < 140) put(g, i, DARK_STONE, 235);
-          else if (r < 700) put(g, i, DARK_STONE, q < 50 ? 150 : 105);
+          if (r < 260) put(g, i, DARK_STONE, 245);
+          else if (r < 860) put(g, i, DARK_STONE, q < 50 ? 185 : 130);
           break;
         }
         case LAND.fallout: {
@@ -184,9 +184,14 @@ export class LandPaint {
         // Embers that stay, and flames that flicker between the two looks.
         put(this.fireA, i, WAR, 110);
         put(this.fireB, i, WAR, 110);
-      } else if (r < 14) {
+      } else if (r < 24) {
         put(this.fireA, i, WAR, 245);
         put(this.fireB, i, WAR, 140);
+        const side = i + 1;
+        if (this.cellRegion[side] === region && this.biome[side]! >= 2 && i % this.width < this.width - 1) {
+          put(this.fireA, side, WAR, 170);
+          put(this.fireB, side, WAR, 245);
+        }
         const up = i - this.width;
         if (up >= 0 && this.cellRegion[up] === region && this.biome[up]! >= 2) put(this.fireB, up, WAR, 230);
       }
