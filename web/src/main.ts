@@ -1,4 +1,6 @@
-import type { FromWorker, HistoryEvent, Settlement, ToWorker, WorldInfo } from "./contract";
+import type { FromWorker, HistoryEvent, Lands, Settlement, ToWorker, WorldInfo } from "./contract";
+import { SidePanels, type Feature, type View, type World } from "./feature";
+import { FEATURES } from "./features";
 import { loadMapFonts } from "./fonts";
 import { MapView, type MapMode } from "./map/view";
 import { readSeed } from "./seed";
@@ -7,12 +9,12 @@ import "./style.css";
 import { AgeTrack } from "./ui/age-track";
 import { Chronicle } from "./ui/chronicle";
 import { CivPanel } from "./ui/civ-panel";
-import { element } from "./ui/dom";
+import { element, make } from "./ui/dom";
 import { SpeedControl } from "./ui/speed";
 import { plural } from "./ui/text";
 import { Ticker } from "./ui/ticker";
 import { Tooltip } from "./ui/tooltip";
-import { setUpWorldBadge } from "./ui/world-badge";
+import { setUpWorldBadge, showClimate } from "./ui/world-badge";
 import { splitYear } from "./year";
 
 type Ready = Extract<FromWorker, { kind: "ready" }>;
@@ -35,7 +37,17 @@ const speed = new SpeedControl((yearsPerSecond) => {
 });
 let map: MapView | undefined;
 let chronicle: Chronicle | undefined;
-let owners: Uint16Array = new Uint16Array(0);
+let lands: Lands = {
+  owner: new Uint16Array(0),
+  population: new Uint32Array(0),
+  faith: new Uint16Array(0),
+  folk: new Uint16Array(0),
+  state: new Uint8Array(0),
+  development: new Uint8Array(0),
+};
+const features: Feature[] = [];
+/** A moment in the past that is shown instead of now, or null. */
+let past: View | null = null;
 let hovered: { id: number; at: { x: number; y: number } } | null = null;
 
 function showError(message: string): void {
@@ -55,14 +67,16 @@ const civPanel = new CivPanel(store, {
   close: () => select(0),
   select,
   fullHistory: (civ) => openChronicle(true, civ),
+  person: (id) => openPerson(id),
   jump: (region) => map?.jumpTo(region, covered()),
 });
 
 function select(civ: number): void {
+  if (civ) sidePanels.close();
   if (civ === selected) return;
   selected = civ;
   map?.select(civ);
-  document.body.classList.toggle("civ-open", civ !== 0);
+  markOpen();
   if (civ === 0) civPanel.close();
   else askForDetail();
 }
@@ -78,6 +92,88 @@ function showDetail(message: Extract<FromWorker, { kind: "civ" }>): void {
   if (element("civ-panel").hidden) civPanel.open();
   civPanel.show(civ, message.detail);
 }
+
+// ---- Features ----
+
+const sidePanels = new SidePanels(() => {
+  if (sidePanels.isOpen) select(0);
+  markOpen();
+});
+
+/** Moves the map buttons aside while something is open on the right. */
+function markOpen(): void {
+  document.body.classList.toggle("civ-open", selected !== 0 || sidePanels.isOpen);
+}
+
+const cityRequests = new Map<number, (detail: Extract<FromWorker, { kind: "city" }>["detail"]) => void>();
+
+function addTool(label: string, key: string, path: string, press: () => void): HTMLButtonElement {
+  const button = make("button", { type: "button", title: key ? `${label} (${key})` : label, "aria-label": label, "aria-pressed": "false" });
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 18 18");
+  icon.setAttribute("aria-hidden", "true");
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  line.setAttribute("d", path);
+  icon.append(line);
+  button.append(icon);
+  button.addEventListener("click", press);
+  element("tools").append(button);
+  element("tools").hidden = false;
+  return button;
+}
+
+function addMode(name: string, label: string): void {
+  const button = make("button", { type: "button", "data-mode": name, "aria-pressed": "false" }, label);
+  button.addEventListener("click", () => setMode(name));
+  element("modes").append(button);
+}
+
+function now(): View {
+  return { year: store.year, moment: store, lands, live: true };
+}
+
+/** Draws the present, or the moment in the past that the timeline picked. */
+function drawMap(): void {
+  const view = past ?? now();
+  map?.update(view.moment, view.lands.owner);
+  for (const feature of features) feature.draw?.(view);
+}
+
+function startFeatures(message: Ready, view: MapView): void {
+  const world: World = {
+    store,
+    info: message.world,
+    cells: { biome: message.biome, elevation: message.elevation, flags: message.flags, cellRegion: message.cellRegion },
+    map: view,
+    panels: sidePanels,
+    addTool,
+    addMode,
+    openCiv: select,
+    openCity: () => {},
+    openPerson: (id) => openPerson(id),
+    showEvent,
+    jumpTo: (region) => view.jumpTo(region, covered()),
+    speed: () => speed.speed,
+    setSpeed: (next) => speed.set(next),
+    showPast: (moment) => {
+      past = moment;
+      document.body.classList.toggle("past", moment !== null);
+      element("looking").hidden = moment === null;
+      drawMap();
+    },
+    askCity: (id) =>
+      new Promise((resolve) => {
+        cityRequests.set(++requestId, resolve);
+        send({ kind: "getCity", requestId, id });
+      }),
+  };
+  for (const setUp of FEATURES) features.push(setUp(world));
+  openCity = (id) => world.openCity(id);
+  openPerson = (id) => world.openPerson(id);
+}
+
+let openCity: (id: number) => void = () => {};
+let openPerson: (id: number) => void = () => {};
 
 // ---- Chronicle ----
 
@@ -98,7 +194,7 @@ function showEvent(event: HistoryEvent): void {
 /** How much of the map the open panels hide on each side, in page pixels. */
 function covered(): { left: number; right: number } {
   const log = element("chronicle").getBoundingClientRect();
-  const civ = element("civ-panel").getBoundingClientRect();
+  const civ = (sidePanels.current ?? element("civ-panel")).getBoundingClientRect();
   const free = window.innerWidth - log.width - civ.width;
   if (free < 200) return { left: 0, right: 0 };
   return { left: log.width, right: civ.width };
@@ -110,6 +206,27 @@ function setMode(mode: MapMode): void {
   map?.setMode(mode);
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-mode]")) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+  }
+}
+
+/** Remembered for the next visit. */
+const DEEP_KEY = "land-3d";
+
+function wantsDeep(): boolean {
+  try {
+    return localStorage.getItem(DEEP_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function setDeep(on: boolean): void {
+  map?.setDeep(on);
+  element("deep").setAttribute("aria-pressed", String(on));
+  try {
+    localStorage.setItem(DEEP_KEY, on ? "on" : "off");
+  } catch {
+    // Without storage the choice lasts until the page closes.
   }
 }
 
@@ -130,26 +247,36 @@ async function start(message: Ready): Promise<void> {
       hovered = settlement && { id: settlement.id, at };
       showTooltip();
     },
-    pick: select,
+    pick: (civ, settlement) => {
+      select(civ);
+      if (settlement) openCity(settlement.id);
+    },
   });
+  if (import.meta.env.DEV) Object.assign(window, { map, store });
+  if (map.canGoDeep) setDeep(wantsDeep());
+  else element("deep").hidden = true;
   chronicle = new Chronicle(store, ["", ...world.regions.map((region) => region.name)], showEvent, () => openChronicle(false));
-  map.update(store, owners);
+  startFeatures(message, map);
+  for (const feature of features) feature.frame?.(null, now());
+  drawMap();
   speed.enable(true);
 }
 
-function showFrame({ changes, regionOwner }: Extract<FromWorker, { kind: "frame" }>): void {
+function showFrame({ changes, lands: fresh }: Extract<FromWorker, { kind: "frame" }>): void {
   store.apply(changes);
-  owners = regionOwner;
+  lands = fresh;
   const year = splitYear(store.year);
   element("year").textContent = year.number;
   element("era").textContent = year.era;
   const realms = store.realms().length;
   element("civ-count").textContent = realms ? plural(realms, "civilization") : "Only tribes";
   ages.update(store);
+  showClimate(store);
   ticker.update(store, speed.speed === 25);
   chronicle?.update();
-  map?.update(store, owners);
-  if (map) for (const event of changes.events) if (event.major) map.mark(event);
+  for (const feature of features) feature.frame?.(changes, now());
+  if (!past) drawMap();
+  if (map && !past) for (const event of changes.events) if (event.major) map.mark(event);
   if (hovered) showTooltip();
   if (selected && performance.now() - askedAt > DETAIL_MS) askForDetail();
 }
@@ -166,6 +293,10 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
     case "civ":
       showDetail(message);
       break;
+    case "city":
+      cityRequests.get(message.requestId)?.(message.detail);
+      cityRequests.delete(message.requestId);
+      break;
     case "error":
       showError(message.message);
       break;
@@ -177,6 +308,7 @@ worker.onerror = (event) => showError(event.message || "The simulation worker st
 
 element("zoom-in").addEventListener("click", () => map?.zoomBy(1));
 element("zoom-out").addEventListener("click", () => map?.zoomBy(-1));
+element("deep").addEventListener("click", () => setDeep(element("deep").getAttribute("aria-pressed") !== "true"));
 element("recenter").addEventListener("click", () => map?.recenter());
 element("open-log").addEventListener("click", () => openChronicle(true));
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-mode]")) {
@@ -189,6 +321,7 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (event.defaultPrevented) return;
     if (chronicle?.isOpen) openChronicle(false);
+    else if (sidePanels.isOpen) sidePanels.close();
     else select(0);
   } else if (typing) {
     return;
@@ -198,6 +331,8 @@ window.addEventListener("keydown", (event) => {
     chronicle?.focusSearch();
   } else if (event.key === "h" || event.key === "H") {
     openChronicle(!chronicle?.isOpen);
+  } else {
+    features.some((feature) => feature.key?.(event.key.toLowerCase()));
   }
 });
 

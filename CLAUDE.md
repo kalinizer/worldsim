@@ -1,11 +1,13 @@
 # World history sim
 
-A zero-player world history simulator. You press start and watch a generated world go from wandering tribes to kingdoms and empires, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
+A zero-player world history simulator. You press start and watch a generated world go from wandering tribes to the space age, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
 
-Version 1 scope: tribal, ancient and medieval ages only. Everything else waits until milestone M6 is done.
+Versions 1 and 2 are finished. Together they cover everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut.
 
 ## Read first
 
+- `VISION.md` — the full vision, from the user. The master reference for what to build.
+- `docs/agents.md` — how to work on one system without getting in the way of the others.
 - `docs/build-plan.md` — milestones, targets, risks. Work only on the current milestone.
 - `docs/contracts.md` — data formats between Rust and TypeScript. Never change a contract without the orchestrator approving it and updating that file first.
 - `docs/art-direction.md` — palette and sprite rules.
@@ -53,7 +55,8 @@ Use the mold linker for Rust builds (set in `.cargo/config.toml` at the repo roo
 ## Art rules (pixel art)
 
 - The map is pixel art: each map pixel gets a biome color, like a WorldBox-style world.
-- Render with nearest-neighbor scaling and whole-number zoom only (1x, 2x, 4x, 8x). Never smooth or blur pixels.
+- Render with nearest-neighbor scaling. The flat map uses whole-number zoom only (1x, 2x, and 4x, 8x when 3D is off). Never smooth or blur pixels.
+- Zoomed in past 2x, the land is low-poly 3D in the style of the first PlayStation (`web/src/map/deep/`): drawn small, then enlarged with hard pixels. See "The land in 3D" in `docs/art-direction.md`.
 - Use only colors from `docs/art-direction.md`. No new colors without updating that file.
 - Sprites are 16x16 for settlements and 8x8 for small markers and units, drawn as color-index grids in code (`web/src/sprites/`), using the palette only.
 - Settlement sprites grow by age and size: camp, village, town, walled town, castle.

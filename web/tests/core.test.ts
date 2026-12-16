@@ -45,8 +45,8 @@ test("starting sends the world, then one frame, and stays paused", () => {
     expect(layer.length).toBe(960 * 540);
   }
   expect(frame.changes.year).toBe(-2999);
-  expect(frame.regionOwner.length).toBe(ready.world.regionCount + 1);
-  expect(frame.regionPopulation.length).toBe(ready.world.regionCount + 1);
+  expect(frame.lands.owner.length).toBe(ready.world.regionCount + 1);
+  expect(frame.lands.population.length).toBe(ready.world.regionCount + 1);
 });
 
 test("step moves one year, and speed moves the clock", () => {

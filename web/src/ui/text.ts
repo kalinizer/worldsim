@@ -3,9 +3,16 @@ import { CIV_COLORS } from "../map/palette";
 import type { Store } from "../store";
 import { make } from "./dom";
 
-export const AGES = ["Tribal", "Ancient", "Medieval"] as const;
+export const AGES = ["Tribal", "Ancient", "Medieval", "Sail", "Industrial", "Modern", "Information", "Space"] as const;
 export const STAGES = ["Tribe", "Chiefdom", "Kingdom", "Empire"] as const;
-export const EVENT_TYPES = ["War", "Founding", "Diplomacy", "Discovery", "Collapse"] as const;
+export const EVENT_TYPES = ["War", "Founding", "Diplomacy", "Discovery", "Collapse", "Religion", "Disaster", "Culture", "Economy", "Politics", "Exploration"] as const;
+export const SIZES = ["Camp", "Village", "Town", "Walled town", "Castle", "City", "Factory city", "Metropolis"] as const;
+export const GOVERNMENTS = ["Chiefdom", "Monarchy", "Republic", "Empire", "Democracy", "Dictatorship", "Theocracy"] as const;
+export const PATHS = ["", "Ships", "Gunpowder", "Crafts", "Learning", "Horses"] as const;
+export const FAITH_KINDS = ["Folk belief", "Religion", "Sect", "Ideology"] as const;
+export const PERSON_KINDS = ["Ruler", "Conqueror", "Prophet", "Inventor", "Artist", "Thinker", "Explorer", "Rebel"] as const;
+export const BLOC_KINDS = ["Coalition", "Alliance", "Union", "Trade league"] as const;
+export const CLIMATE_ERAS = ["Mild", "Warm", "Cold", "Ice age", "Overheated"] as const;
 export const RELATIONS = ["Neutral", "Trade", "Allied", "Rival", "At war"] as const;
 
 /** Event text with the names between asterisks in bold. */
@@ -27,6 +34,11 @@ export function formatPeople(count: number): string {
 
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
+}
+
+/** Faith and people colors use the same twelve as the civs. */
+export function paletteColor(index: number): string {
+  return (CIV_COLORS[index] ?? CIV_COLORS[0])[0];
 }
 
 export function civColor(civ: Civ | undefined): string {

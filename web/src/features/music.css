@@ -1,0 +1,23 @@
+.music-volume {
+  position: fixed;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 200px;
+}
+
+.music-volume[hidden] {
+  display: none;
+}
+
+.music-volume input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--brass);
+}
+
+.music-volume input[type="range"]:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}

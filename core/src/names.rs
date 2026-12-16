@@ -197,6 +197,38 @@ impl Namer {
     }
 }
 
+const PERSON_ENDS: [&[&str]; CULTURES as usize] = [
+    &["an", "ka", "mir", "ena", "oslav", "ila"],
+    &["io", "ia", "us", "elle", "ano", "ina"],
+    &["im", "a", "ir", "ara", "id", "een"],
+    &["a", "ulf", "i", "hild", "var", "un"],
+    &["wyn", "en", "iel", "a", "oc", "eth"],
+    &["o", "ani", "oa", "ina", "eki", "ua"],
+];
+
+impl Namer {
+    /// A first name. Unlike places and peoples, two persons may share one.
+    pub fn person(&mut self, culture: u8) -> String {
+        let start = self.rng.pick(TABLE[culture as usize].starts);
+        join(start, "", self.rng.pick(PERSON_ENDS[culture as usize]))
+    }
+
+    /// Any other name that must never repeat, such as a faith or a language.
+    pub fn special(&mut self, make: impl Fn(&mut Rng) -> String) -> String {
+        self.unique(make)
+    }
+
+    /// A family name. Two families may share one, though seldom.
+    pub fn house(&mut self, culture: u8) -> String {
+        let parts = &TABLE[culture as usize];
+        join(
+            self.rng.pick(parts.starts),
+            self.rng.pick(parts.middles),
+            self.rng.pick(parts.place_ends),
+        )
+    }
+}
+
 /// Joins word parts without doubling a vowel or tripling a letter at the seams.
 fn join(start: &str, middle: &str, end: &str) -> String {
     let mut name = start.to_owned();

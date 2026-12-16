@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **1**
+Contract version: **2** (changed 2026-12-16 for all eight ages)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 
@@ -26,13 +26,29 @@ Both files hold only what is written here. The worker compares `contract_version
 | 0 | Ocean deep | War | Tribal | Tribe | Camp | Neutral |
 | 1 | Ocean shallow | Founding | Ancient | Chiefdom | Village | Trade |
 | 2 | Grassland | Diplomacy | Medieval | Kingdom | Town | Allied |
-| 3 | Steppe | Discovery | | Empire | Walled town | Rival |
-| 4 | Forest | Collapse | | | Castle | At war |
-| 5 | Jungle | | | | | |
-| 6 | Desert | | | | | |
-| 7 | Tundra | | | | | |
-| 8 | Snow | | | | | |
-| 9 | Mountain | | | | | |
+| 3 | Steppe | Discovery | Sail | Empire | Walled town | Rival |
+| 4 | Forest | Collapse | Industrial | | Castle | At war |
+| 5 | Jungle | Religion | Modern | | City | |
+| 6 | Desert | Disaster | Information | | Factory city | |
+| 7 | Tundra | Culture | Space | | Metropolis | |
+| 8 | Snow | Economy | | | | |
+| 9 | Mountain | Politics | | | | |
+| 10 | | Exploration | | | | |
+
+| Code | Government | Tech path | Faith kind | Person kind | Route kind | Bloc kind | Climate era |
+|---|---|---|---|---|---|---|---|
+| 0 | Chiefdom | None | Folk belief | Ruler | Caravan | Coalition | Mild |
+| 1 | Monarchy | Ships | Organized religion | Conqueror | Sea | Alliance | Warm |
+| 2 | Republic | Gunpowder | Sect | Prophet | Rail | Union | Cold |
+| 3 | Empire | Crafts | Ideology | Inventor | Highway | Trade league | Ice age |
+| 4 | Democracy | Learning | | Artist | Air | | Overheated |
+| 5 | Dictatorship | Horses | | Thinker | | | |
+| 6 | Theocracy | | | Explorer | | | |
+| 7 | | | | Rebel | | | |
+
+Site kinds: 0 ruin, 1 wonder, 2 temple, 3 wall, 4 canal, 5 dam, 6 volcano, 7 crater, 8 dig, 9 monument, 10 launch pad. In space, with `x` and `y` at 0: 11 satellite, 12 station, 13 moon base, 14 Mars colony, 15 colony ship.
+
+Region state bits: 1 drought, 2 plague, 4 frozen, 8 flooded, 16 smog, 32 fallout, 64 revolt, 128 ash.
 
 New codes go at the end. Existing codes never change meaning.
 
@@ -52,6 +68,7 @@ impl Sim {
     pub fn world_json(&self) -> String;              // WorldInfo
     pub fn take_changes_json(&mut self) -> String;   // Changes
     pub fn civ_detail_json(&self, id: u16) -> String; // CivDetail, or "null"
+    pub fn city_detail_json(&self, id: u16) -> String; // CityDetail, or "null"
 
     // Array views: pointer into WebAssembly memory. Lengths are below.
     pub fn biome_ptr(&self) -> *const u8;
@@ -60,6 +77,10 @@ impl Sim {
     pub fn cell_region_ptr(&self) -> *const u16;
     pub fn region_owner_ptr(&self) -> *const u16;
     pub fn region_population_ptr(&self) -> *const u32;
+    pub fn region_faith_ptr(&self) -> *const u16;
+    pub fn region_folk_ptr(&self) -> *const u16;
+    pub fn region_state_ptr(&self) -> *const u8;
+    pub fn region_development_ptr(&self) -> *const u8;
 }
 ```
 
@@ -75,6 +96,10 @@ impl Sim {
 | `cellRegion` | u16 region id, 0 for water | 518,400 | never |
 | `regionOwner` | u16 civ id, 0 for nobody | `regionCount + 1` | most ticks |
 | `regionPopulation` | u32 | `regionCount + 1` | every tick |
+| `regionFaith` | u16 faith id, 0 for none | `regionCount + 1` | some ticks |
+| `regionFolk` | u16 folk id | `regionCount + 1` | some ticks |
+| `regionState` | u8, bits listed above | `regionCount + 1` | some ticks |
+| `regionDevelopment` | u8, 0 wilderness to 255 modern city | `regionCount + 1` | most ticks |
 
 Region arrays are indexed by region id, so slot 0 is always 0. The owner of a cell is `regionOwner[cellRegion[i]]`.
 
@@ -84,7 +109,7 @@ WebAssembly memory lives inside the worker, so the main thread cannot look into 
 
 1. The worker makes typed array views into WebAssembly memory. This is the "views" part of hard rule 6.
 2. At startup it copies the four cell arrays once, about 2.6 MB, and transfers them to the main thread.
-3. After that it only copies the two region arrays, about 9 KB together. Cell arrays are never sent again.
+3. After that it only copies the six region arrays, about 18 KB together. Cell arrays are never sent again.
 
 Views stop working when WebAssembly memory grows. Make a new view after any call into `Sim`, and never keep one.
 
@@ -98,30 +123,39 @@ interface WorldInfo {
   height: 540;
   startYear: number;
   regionCount: number;
-  regions: RegionInfo[];      // in id order, starting at id 1
+  regions: RegionInfo[];
   labels: MapLabel[];
 }
 
 interface RegionInfo {
   id: number;
   name: string;
-  x: number;                  // a land cell near the middle
+  x: number;
   y: number;
 }
 
 interface MapLabel {
   text: string;
   kind: "sea" | "mountains" | "desert";
-  x: number;                  // center of the label
+  x: number;
   y: number;
-  angle: number;              // degrees, clockwise
+  angle: number;
 }
 
 interface Changes {
   year: number;
-  civs: Civ[];                // whole record for each civ that changed
-  settlements: Settlement[];  // whole record for each one that changed
-  events: HistoryEvent[];     // oldest first
+  civs: Civ[];
+  settlements: Settlement[];
+  events: HistoryEvent[];
+  faiths: Faith[];
+  folks: Folk[];
+  persons: Person[];
+  routes: Route[];
+  sites: Site[];
+  blocs: Bloc[];
+  /** One per decade. */
+  stats: Stat[];
+  climate: Climate;
 }
 
 interface Civ {
@@ -129,12 +163,24 @@ interface Civ {
   name: string;
   stage: number;
   age: number;
-  color: number;              // 1 to 12, or 0 for tribes
-  emblem: number;             // 0 sun, 1 chevron, 2 crescent, 3 peak
-  capital: number;            // settlement id, or 0
+  color: number;
+  emblem: number;
+  capital: number;
   population: number;
   foundedYear: number;
-  endedYear: number | null;   // set once, when the civ dies
+  endedYear: number | null;
+  government: number;
+  /** Banner pattern, 0 to 5. */
+  flag: number;
+  /** Person id, or 0. */
+  ruler: number;
+  faith: number;
+  folk: number;
+  path: number;
+  /** The civ it answers to, or 0. */
+  overlord: number;
+  wealth: number;
+  golden: boolean;
 }
 
 interface Settlement {
@@ -148,40 +194,148 @@ interface Settlement {
   population: number;
   foundedYear: number;
   endedYear: number | null;
+  /** Older names, oldest first. */
+  formerNames: string[];
+}
+
+interface Faith {
+  id: number;
+  name: string;
+  kind: number;
+  parent: number;
+  /** 1 to 12, from the civ colors. */
+  color: number;
+  founder: number;
+  holyRegion: number;
+  creed: string;
+  foundedYear: number;
+  endedYear: number | null;
+}
+
+interface Folk {
+  id: number;
+  name: string;
+  language: string;
+  parent: number;
+  color: number;
+  foundedYear: number;
+  endedYear: number | null;
+}
+
+interface Person {
+  id: number;
+  name: string;
+  house: string;
+  kind: number;
+  civ: number;
+  region: number;
+  parent: number;
+  spouse: number;
+  note: string;
+  bornYear: number;
+  diedYear: number | null;
+}
+
+interface Route {
+  id: number;
+  kind: number;
+  from: number;
+  to: number;
+  /** x, y, x, y and so on, in cells. */
+  points: number[];
+  traffic: number;
+  openedYear: number;
+  closedYear: number | null;
+}
+
+interface Site {
+  id: number;
+  kind: number;
+  name: string;
+  civ: number;
+  region: number;
+  x: number;
+  y: number;
+  points: number[];
+  builtYear: number;
+  endedYear: number | null;
+}
+
+interface Bloc {
+  id: number;
+  name: string;
+  kind: number;
+  members: number[];
+  foundedYear: number;
+  endedYear: number | null;
+}
+
+interface Stat {
+  year: number;
+  population: number;
+  civs: number;
+  settlements: number;
+  wars: number;
+  richest: number;
+  poorest: number;
+  temperature: number;
+  furthestAge: number;
+}
+
+interface Climate {
+  temperature: number;
+  era: number;
+  warming: number;
 }
 
 interface HistoryEvent {
   id: number;
   year: number;
   type: number;
-  civs: number[];             // main civ first, at most 4
-  region: number;             // 0 if it has no place
-  major: boolean;             // shown in the ticker at high speed
+  civs: number[];
+  region: number;
+  major: boolean;
+  /** A turning point for the whole world. */
+  epoch: boolean;
   text: string;
 }
 
 interface CivDetail {
   id: number;
   trend: "rising" | "steady" | "falling";
-  growthPerDecade: number;    // 0.021 means +2.1%
-  populationHistory: number[]; // one value per 10 years, oldest first, at most 61
+  growthPerDecade: number;
+  populationHistory: number[];
   settlementCount: number;
   walledCount: number;
-  keyEvents: number[];        // event ids, oldest first, at most 6
+  keyEvents: number[];
   relations: Relation[];
+  tellings: Telling[];
+  troubles: string[];
+  goods: string[];
 }
 
-interface Relation {
-  civ: number;
-  status: number;
-  sinceYear: number;
-  note: string;               // such as "Grain for bronze"
+interface Telling {
+  event: number;
+  text: string;
+}
+
+interface CityDetail {
+  id: number;
+  populationHistory: number[];
+  owners: { civ: number; sinceYear: number }[];
+  events: number[];
+  river: boolean;
+  coast: boolean;
+  biome: number;
+  faith: number;
+  folk: number;
+  goods: string[];
 }
 ```
 
 Event text is plain text of at most 120 characters. Names to show in bold are wrapped in asterisks: `*Sunmere* and *Ashkaru* signed a trade pact.` Names never contain an asterisk. The page must insert the text as text, never as HTML.
 
-A tribe that still wanders has a camp, and the camp keeps its settlement id when it moves. Its `region`, `x` and `y` then change. When the tribe settles, the same record becomes a village with a new name. All other settlements stay where they are.
+A tribe that still wanders has a camp, and the camp keeps its settlement id when it moves. Its `region`, `x` and `y` then change. When the tribe settles, the same record becomes a village with a new name. All other settlements stay where they are, but may get a new name; the old one moves to `formerNames`.
 
 A tribe owns no land, so its settlement can stand in a region whose owner is 0.
 
@@ -196,7 +350,8 @@ type ToWorker =
   | { kind: "init"; seed: number }
   | { kind: "setSpeed"; yearsPerSecond: 0 | 1 | 5 | 25 }
   | { kind: "step" }                        // one year, while paused
-  | { kind: "getCiv"; requestId: number; id: number };
+  | { kind: "getCiv"; requestId: number; id: number }
+  | { kind: "getCity"; requestId: number; id: number };
 ```
 
 Worker to main thread:
@@ -207,8 +362,9 @@ type FromWorker =
       biome: Uint8Array; elevation: Uint8Array;
       flags: Uint8Array; cellRegion: Uint16Array }
   | { kind: "frame"; changes: Changes;
-      regionOwner: Uint16Array; regionPopulation: Uint32Array }
+      lands: Lands }            // the six region arrays
   | { kind: "civ"; requestId: number; detail: CivDetail | null }
+  | { kind: "city"; requestId: number; detail: CityDetail | null }
   | { kind: "error"; message: string };
 ```
 

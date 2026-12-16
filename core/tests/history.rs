@@ -9,7 +9,7 @@ use std::{
 use serde_json::Value;
 use world_sim_core::Sim;
 
-const YEARS: u32 = 4_500;
+const YEARS: u32 = 5_500;
 
 /// What the page would know after reading every change so far.
 #[derive(Default)]
@@ -82,7 +82,7 @@ fn check_world(seed: u32) {
         }
 
         let realms: Vec<&Value> = living(&page.civs).filter(|civ| civ["stage"] != 0).collect();
-        assert!(realms.len() <= 16, "{at}: {} realms", realms.len());
+        assert!(realms.len() <= 24, "{at}: {} realms", realms.len());
         let colors: BTreeSet<u64> = realms
             .iter()
             .map(|civ| civ["color"].as_u64().unwrap())
@@ -133,7 +133,7 @@ fn check_world(seed: u32) {
             .map(|&people| u64::from(people))
             .sum();
         assert!(
-            (20_000..120_000_000).contains(&total),
+            (20_000..1_500_000_000).contains(&total),
             "{at}: {total} people"
         );
         if step % 500 == 0 {
@@ -216,7 +216,7 @@ fn unknown_civs_have_no_details() {
 /// The golden run ends before the first realm, so this one covers the later ages.
 #[test]
 fn golden_long_run_matches() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/seed42-4500y.hash");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/seed42-5500y.hash");
     let mut sim = Sim::new(42);
     for _ in 0..YEARS {
         sim.tick();
@@ -226,6 +226,6 @@ fn golden_long_run_matches() {
         fs::write(&path, actual).unwrap();
     } else {
         let expected = fs::read_to_string(&path).expect("no saved hash yet: run with --update");
-        assert_eq!(expected, actual, "the 4,500-year history changed");
+        assert_eq!(expected, actual, "the 5,500-year history changed");
     }
 }

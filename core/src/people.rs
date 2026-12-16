@@ -14,8 +14,13 @@ pub fn food_factor(knowledge: f64) -> f64 {
         0.30 + 1.70 * knowledge * knowledge
     } else if knowledge < 2.0 {
         2.0 + 6.0 * (knowledge - 1.0)
-    } else {
+    } else if knowledge < 4.0 {
         8.0 + 9.0 * (knowledge - 2.0)
+    } else if knowledge < 6.0 {
+        // Machines, fertilizer and medicine.
+        26.0 + 37.0 * (knowledge - 4.0)
+    } else {
+        100.0 + 15.0 * (knowledge - 6.0)
     }
 }
 
@@ -43,7 +48,7 @@ impl History {
         if self.drought[slot] > 0 {
             food *= 0.6;
         }
-        (food * (1.0 - 0.6 * self.ruin[slot])).max(1.0)
+        (food * self.food[slot] * (1.0 - 0.6 * self.ruin[slot])).max(1.0)
     }
 
     pub fn first_people(&mut self) {

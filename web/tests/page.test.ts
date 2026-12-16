@@ -4,19 +4,24 @@ import { fitBoxes, overlap, turnedBox } from "../src/map/labels";
 import { MARKERS, SETTLEMENTS, withFlag } from "../src/sprites/grids";
 import { Store } from "../src/store";
 import { matches, type Filter } from "../src/ui/chronicle-filter";
-import { formatPeople, plural } from "../src/ui/text";
+import { blocsOf, ordinal, subjectsOf, wealthOf } from "../src/ui/facts";
+import { AGES, EVENT_TYPES, GOVERNMENTS, SIZES, formatPeople, plural } from "../src/ui/text";
 import { centuryOf, formatCentury, formatYear } from "../src/year";
 
 const civ = (id: number, more: Partial<Civ> = {}): Civ => ({
-  id, name: `Civ${id}`, stage: 1, age: 0, color: 1, emblem: 0, capital: 0, population: 1, foundedYear: 0, endedYear: null, ...more,
+  id, name: `Civ${id}`, stage: 1, age: 0, color: 1, emblem: 0, capital: 0, population: 1, foundedYear: 0, endedYear: null,
+  government: 0, flag: 0, ruler: 0, faith: 0, folk: 0, path: 0, overlord: 0, wealth: 1, golden: false, ...more,
 });
 const town = (id: number, more: Partial<Settlement> = {}): Settlement => ({
-  id, name: `Town${id}`, civ: 1, region: 1, x: 0, y: 0, size: 1, population: 1, foundedYear: 0, endedYear: null, ...more,
+  id, name: `Town${id}`, civ: 1, region: 1, x: 0, y: 0, size: 1, population: 1, foundedYear: 0, endedYear: null, formerNames: [], ...more,
 });
 const event = (id: number, more: Partial<HistoryEvent> = {}): HistoryEvent => ({
-  id, year: 0, type: 0, civs: [1], region: 1, major: false, text: "*Civ1* did it.", ...more,
+  id, year: 0, type: 0, civs: [1], region: 1, major: false, epoch: false, text: "*Civ1* did it.", ...more,
 });
-const changes = (more: Partial<Changes>): Changes => ({ year: 0, civs: [], settlements: [], events: [], ...more });
+const changes = (more: Partial<Changes>): Changes => ({
+  year: 0, civs: [], settlements: [], events: [], faiths: [], folks: [], persons: [], routes: [], sites: [], blocs: [], stats: [],
+  climate: { temperature: 0, era: 0, warming: 0 }, ...more,
+});
 
 test("the store keeps the dead but lists only the living", () => {
   const store = new Store();
@@ -71,4 +76,44 @@ test("capitals fly a flag above the roof", () => {
     expect(flagged.slice(0, 7).map((row) => row.slice(5, 13))).toEqual(MARKERS.flag.slice(0, 7));
     expect(flagged.at(-1)).toBe(grid.at(-1));
   }
+});
+
+test("subjects are the living realms that answer to a civ", () => {
+  const store = new Store();
+  store.apply(changes({ civs: [civ(1, { population: 9 }), civ(2, { overlord: 1, population: 5 }), civ(3, { overlord: 1, endedYear: 5 }), civ(4, { overlord: 2 })] }));
+  expect(subjectsOf(store, store.civs.get(1)!).map((one) => one.id)).toEqual([2]);
+  expect(subjectsOf(store, store.civs.get(4)!)).toEqual([]);
+});
+
+test("wealth ranks among the living realms and stays silent in the early years", () => {
+  const store = new Store();
+  store.apply(changes({ civs: [civ(1, { wealth: 40 }), civ(2, { wealth: 90 }), civ(3, { wealth: 12 }), civ(4, { stage: 0, wealth: 500 }), civ(5, { wealth: 1 })] }));
+  expect(wealthOf(store, store.civs.get(2)!)).toEqual({ value: 90, rank: 1, of: 4 });
+  expect(wealthOf(store, store.civs.get(3)!)?.rank).toBe(3);
+  expect(wealthOf(store, store.civs.get(4)!)).toBeNull();
+  expect(wealthOf(store, store.civs.get(5)!)).toBeNull();
+  expect([1, 2, 3, 4, 11, 12, 22, 101].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "22nd", "101st"]);
+});
+
+test("only blocs that still stand are listed", () => {
+  const store = new Store();
+  const bloc = (id: number, endedYear: number | null, members: number[]) => ({ id, name: `Bloc${id}`, kind: 0, members, foundedYear: 0, endedYear });
+  store.apply(changes({ civs: [civ(1)], blocs: [bloc(1, null, [1, 2]), bloc(2, 40, [1]), bloc(3, null, [2])] }));
+  expect(blocsOf(store, store.civs.get(1)!).map((one) => one.id)).toEqual([1]);
+});
+
+test("turning points keep only epoch events", () => {
+  const store = new Store();
+  store.apply(changes({ civs: [civ(1)] }));
+  const base = { type: null, civ: null, search: "", turning: true };
+  expect(matches(event(1, { epoch: true }), base, store, [""])).toBe(true);
+  expect(matches(event(2), base, store, [""])).toBe(false);
+  expect(matches(event(2), { ...base, turning: false }, store, [""])).toBe(true);
+});
+
+test("every code of version 2 has a name", () => {
+  expect(AGES).toHaveLength(8);
+  expect(EVENT_TYPES).toHaveLength(11);
+  expect(SIZES).toHaveLength(8);
+  expect(GOVERNMENTS).toHaveLength(7);
 });

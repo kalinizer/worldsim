@@ -1,0 +1,269 @@
+/* The graphs panel. Colors come from the palette variables in style.css. */
+#graphs-panel {
+  width: min(560px, 100vw - 48px);
+}
+
+.civ-open:has(#graphs-panel:not([hidden])) .map-tools {
+  right: calc(24px + min(560px, 100vw - 48px) + 12px);
+}
+
+.gr-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.gr-fig {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.gr-fig:not(:disabled) {
+  cursor: pointer;
+}
+
+.gr-fig:not(:disabled):hover {
+  border-color: var(--brass);
+}
+
+.gr-fig:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.gr-fig-label,
+.gr-fig-sub,
+.gr-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.gr-fig-value {
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.gr-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.gr-periods {
+  display: flex;
+  gap: 4px;
+}
+
+.gr-period {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gr-period[aria-pressed="true"] {
+  border-color: var(--brass);
+  color: var(--text-primary);
+}
+
+.gr-period:focus-visible {
+  outline: 2px solid var(--text-primary);
+}
+
+.gr-year {
+  color: var(--brass);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-wrap {
+  position: relative;
+}
+
+.gr-chart {
+  margin: 0 0 10px;
+}
+
+.gr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.gr-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gr-value {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-note:empty {
+  display: none;
+}
+
+.gr-svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.gr-svg:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.gr-svg text {
+  font-family: var(--sans);
+  font-size: 11px;
+}
+
+.gr-tick,
+.gr-age {
+  fill: var(--text-secondary);
+}
+
+.gr-age {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.gr-label {
+  font-weight: 600;
+}
+
+.gr-band {
+  fill: #fff;
+  fill-opacity: 0.045;
+}
+
+.gr-grid,
+.gr-edge,
+.gr-zero {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.gr-zero {
+  stroke: var(--text-muted);
+}
+
+.gr-epoch {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-dasharray: 1 3;
+}
+
+.gr-cross {
+  stroke: var(--text-primary);
+  stroke-opacity: 0.7;
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.gr-line {
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.gr-pop,
+.gr-rich,
+.gr-civ {
+  stroke: var(--brass);
+}
+
+.gr-poor {
+  stroke: var(--sky);
+}
+
+.gr-set {
+  stroke: var(--allied);
+}
+
+.gr-temp {
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+}
+
+.gr-bars {
+  fill: var(--war);
+  fill-opacity: 0.85;
+}
+
+.gr-fill {
+  fill: var(--brass);
+  fill-opacity: 0.18;
+  stroke: none;
+}
+
+.gr-warm {
+  fill: var(--war);
+  fill-opacity: 0.6;
+}
+
+.gr-cold {
+  fill: var(--sky);
+  fill-opacity: 0.6;
+}
+
+.gr-stripbox {
+  position: relative;
+  margin-bottom: 4px;
+}
+
+.gr-tick-event {
+  cursor: pointer;
+  fill: var(--brass);
+}
+
+.gr-tick-event:focus-visible {
+  outline: none;
+}
+
+.gr-tick-event:focus-visible path,
+.gr-tick-event:hover path {
+  fill: var(--text-primary);
+}
+
+.gr-tip {
+  position: absolute;
+  top: 46px;
+  z-index: 2;
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: 12px;
+  pointer-events: none;
+}

@@ -1,0 +1,1025 @@
+//! Resources, wealth, money, industry and crashes.
+
+use crate::{
+    contract::{age, biome, event, land_state, size, stage, status},
+    effects::Effect,
+    hash::StateHasher,
+    history::History,
+};
+
+/// A resource a region may hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Good {
+    Grain,
+    Horses,
+    Timber,
+    Spices,
+    Salt,
+    Fish,
+    Furs,
+    Copper,
+    Iron,
+    Gold,
+    Gems,
+    Coal,
+    Oil,
+    RareEarths,
+}
+
+impl Good {
+    const ALL: [Good; 14] = [
+        Good::Grain,
+        Good::Horses,
+        Good::Timber,
+        Good::Spices,
+        Good::Salt,
+        Good::Fish,
+        Good::Furs,
+        Good::Copper,
+        Good::Iron,
+        Good::Gold,
+        Good::Gems,
+        Good::Coal,
+        Good::Oil,
+        Good::RareEarths,
+    ];
+
+    fn name(self) -> &'static str {
+        [
+            "Grain",
+            "Horses",
+            "Timber",
+            "Spices",
+            "Salt",
+            "Fish",
+            "Furs",
+            "Copper",
+            "Iron",
+            "Gold",
+            "Gems",
+            "Coal",
+            "Oil",
+            "Rare earths",
+        ][self as usize]
+    }
+
+    /// How much the good adds to wealth, and how it ranks in a list.
+    fn worth(self) -> f64 {
+        [
+            0.7, 1.0, 0.7, 2.5, 1.2, 0.7, 1.0, 1.0, 1.5, 3.0, 2.5, 2.0, 3.0, 3.0,
+        ][self as usize]
+    }
+
+    /// Knowledge some civ must reach before the good is known to exist.
+    fn unlock(self) -> f64 {
+        match self {
+            Good::Coal => 3.0,
+            Good::Oil => 4.0,
+            Good::RareEarths => 5.5,
+            _ => 0.0,
+        }
+    }
+}
+
+const COINS: u8 = 1;
+const BANK: u8 = 2;
+const PAPER: u8 = 4;
+const STOCKS: u8 = 8;
+/// Bit, knowledge needed.
+const MONEY: [(u8, f64); 4] = [(COINS, 1.6), (BANK, 2.4), (PAPER, 2.9), (STOCKS, 3.5)];
+
+const GUILD: u8 = 1;
+const MARKET: u8 = 2;
+const SHIPPING: u8 = 4;
+const FACTORY: u8 = 8;
+
+/// Marks on a region: a find was already told.
+const FOUND: u8 = 1;
+
+#[derive(Clone)]
+struct Books {
+    /// Multiplies the wealth a civ aims for. Below 1 after a crash, above in a boom.
+    dip: f64,
+    shame_until: i32,
+    strike_until: i32,
+    money: u8,
+    deeds: u8,
+    partners: u8,
+    wars: u8,
+    seen: bool,
+    /// Wealth against what is usual for its knowledge.
+    rel: f64,
+}
+
+impl Default for Books {
+    fn default() -> Books {
+        Books {
+            dip: 1.0,
+            shame_until: 0,
+            strike_until: 0,
+            money: 0,
+            deeds: 0,
+            partners: 0,
+            wars: 0,
+            seen: false,
+            rel: 1.0,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct EconomyState {
+    /// Up to two goods per region, as index + 1, best first. 0 is none.
+    goods: Vec<[u8; 2]>,
+    near_coal: Vec<bool>,
+    marks: Vec<u8>,
+    /// Highest knowledge any civ has had.
+    seen: f64,
+    books: Vec<Books>,
+    next_crash: i32,
+    bubble: u16,
+    /// Bits of `MONEY` and the first factory, oil and so on that someone already did.
+    firsts: u8,
+}
+
+impl EconomyState {
+    pub fn hash(&self, hasher: &mut StateHasher) {
+        for (goods, near) in self.goods.iter().zip(&self.near_coal) {
+            hasher.bytes(&[goods[0], goods[1], u8::from(*near)]);
+        }
+        hasher.bytes(&self.marks);
+        hasher.f64(self.seen);
+        for b in &self.books {
+            hasher.f64(b.dip);
+            hasher.i32(b.shame_until);
+            hasher.i32(b.strike_until);
+            hasher.f64(b.rel);
+            hasher.bytes(&[b.money, b.deeds, b.partners, b.wars, u8::from(b.seen)]);
+        }
+        hasher.i32(self.next_crash);
+        hasher.u16(self.bubble);
+        hasher.bytes(&[self.firsts]);
+    }
+}
+
+/// Wealth per head that is usual at a knowledge level.
+fn typical(knowledge: f64) -> f64 {
+    const POINTS: [(f64, f64); 10] = [
+        (0.0, 1.0),
+        (0.5, 1.2),
+        (1.0, 2.4),
+        (2.0, 5.0),
+        (3.0, 10.0),
+        (4.0, 40.0),
+        (5.0, 130.0),
+        (6.0, 420.0),
+        (7.0, 750.0),
+        (8.0, 1_000.0),
+    ];
+    let k = knowledge.clamp(0.0, 8.0);
+    for pair in POINTS.windows(2) {
+        let ((k0, w0), (k1, w1)) = (pair[0], pair[1]);
+        if k <= k1 {
+            let t = (k - k0) / (k1 - k0);
+            return libm::exp(libm::log(w0) + t * (libm::log(w1) - libm::log(w0)));
+        }
+    }
+    1_000.0
+}
+
+/// The development a region of this knowledge can reach at most.
+fn ceiling(knowledge: f64) -> f64 {
+    const POINTS: [(f64, f64); 10] = [
+        (0.0, 2.0),
+        (0.5, 8.0),
+        (1.0, 16.0),
+        (2.0, 42.0),
+        (3.0, 75.0),
+        (4.0, 115.0),
+        (5.0, 170.0),
+        (6.0, 220.0),
+        (7.0, 245.0),
+        (8.0, 255.0),
+    ];
+    let k = knowledge.clamp(0.0, 8.0);
+    for pair in POINTS.windows(2) {
+        let ((k0, d0), (k1, d1)) = (pair[0], pair[1]);
+        if k <= k1 {
+            return d0 + (d1 - d0) * (k - k0) / (k1 - k0);
+        }
+    }
+    255.0
+}
+
+/// How well a region suits a good. 0 means never.
+fn suits(good: Good, biome_of: u8, coast: bool, river: bool, hilly: bool) -> f64 {
+    let hill = |v: f64| if hilly { v } else { 0.0 };
+    let high = biome_of == biome::MOUNTAIN;
+    match good {
+        Good::Grain => match biome_of {
+            biome::GRASSLAND => 3.0 + if river { 2.0 } else { 0.0 },
+            biome::STEPPE => 1.0,
+            _ => 0.0,
+        },
+        Good::Horses => match biome_of {
+            biome::STEPPE => 3.0,
+            biome::GRASSLAND => 1.5,
+            _ => 0.0,
+        },
+        Good::Timber => match biome_of {
+            biome::FOREST => 3.0,
+            biome::JUNGLE => 2.0,
+            _ => 0.0,
+        },
+        Good::Spices => match biome_of {
+            biome::JUNGLE => 3.0,
+            biome::GRASSLAND if coast => 0.8,
+            _ => 0.0,
+        },
+        Good::Salt => match biome_of {
+            biome::DESERT => 2.5,
+            _ if coast => 1.5,
+            biome::STEPPE => 0.8,
+            _ => 0.0,
+        },
+        Good::Fish => {
+            if coast {
+                3.0
+            } else {
+                0.0
+            }
+        }
+        Good::Furs => match biome_of {
+            biome::TUNDRA => 3.0,
+            biome::FOREST => 1.5,
+            biome::SNOW => 1.0,
+            _ => 0.0,
+        },
+        Good::Copper | Good::Iron => (if high { 3.0 } else { 0.0 }) + hill(2.0),
+        Good::Gold => {
+            (if high { 2.0 } else { 0.0 }) + hill(1.0) + (biome_of == biome::DESERT) as u8 as f64
+        }
+        Good::Gems => {
+            (if high { 2.5 } else { 0.0 }) + hill(1.0) + (biome_of == biome::JUNGLE) as u8 as f64
+        }
+        Good::Coal => match biome_of {
+            biome::FOREST => 1.5 + hill(2.0),
+            biome::SNOW | biome::OCEAN_DEEP | biome::OCEAN_SHALLOW => 0.0,
+            _ => 0.3 + hill(2.5),
+        },
+        Good::Oil => match biome_of {
+            biome::DESERT => 3.0,
+            biome::TUNDRA => 2.5,
+            _ if coast => 2.0,
+            _ => 0.1,
+        },
+        Good::RareEarths => (if high { 3.0 } else { 0.0 }) + hill(1.0),
+    }
+}
+
+impl History {
+    /// Runs once, when the world is made.
+    pub fn begin_economy(&mut self) {
+        let slots = self.owner.len();
+        let hilly = self.hilly_regions();
+        let land = (1..slots).count() as f64;
+        let mut goods = vec![[0u8; 2]; slots];
+        let counts: [(Good, usize); 14] = [
+            (Good::Grain, (land * 0.10) as usize),
+            (Good::Horses, (land * 0.05) as usize),
+            (Good::Timber, (land * 0.07) as usize),
+            (Good::Spices, (land * 0.04) as usize),
+            (Good::Salt, (land * 0.04) as usize),
+            (Good::Fish, (land * 0.06) as usize),
+            (Good::Furs, (land * 0.04) as usize),
+            (Good::Copper, (land * 0.04) as usize),
+            (Good::Iron, (land * 0.05) as usize),
+            (Good::Gold, (land * 0.025) as usize + 1),
+            (Good::Gems, (land * 0.025) as usize + 1),
+            (Good::Coal, self.dice.resources.between(4, 8) as usize),
+            (Good::Oil, self.dice.resources.between(3, 6) as usize),
+            (Good::RareEarths, self.dice.resources.between(3, 5) as usize),
+        ];
+        for (good, count) in counts {
+            let weights: Vec<f64> = (0..slots)
+                .map(|r| {
+                    if r == 0 {
+                        return 0.0;
+                    }
+                    let land = &self.world.regions[r];
+                    suits(good, land.biome, land.coast, land.river, hilly[r])
+                })
+                .collect();
+            self.place(&mut goods, good, count, &weights);
+        }
+        for slot in goods.iter_mut() {
+            // Best first.
+            if slot[1] != 0
+                && Good::ALL[slot[1] as usize - 1].worth() > Good::ALL[slot[0] as usize - 1].worth()
+            {
+                slot.swap(0, 1);
+            }
+        }
+        self.economy.near_coal = self.near_coal(&goods);
+        self.economy.goods = goods;
+        self.economy.marks = vec![0; slots];
+    }
+
+    /// Regions in the highest third of land by average height.
+    fn hilly_regions(&self) -> Vec<bool> {
+        let slots = self.owner.len();
+        let (mut sum, mut cells) = (vec![0.0f64; slots], vec![0u32; slots]);
+        for (cell, &region) in self.world.cell_region.iter().enumerate() {
+            sum[region as usize] += f64::from(self.world.elevation[cell]);
+            cells[region as usize] += 1;
+        }
+        let mean: Vec<f64> = (0..slots)
+            .map(|r| sum[r] / f64::from(cells[r].max(1)))
+            .collect();
+        let mut sorted: Vec<f64> = mean[1..].to_vec();
+        sorted.sort_by(f64::total_cmp);
+        let line = sorted.get(sorted.len() * 2 / 3).copied().unwrap_or(0.0);
+        mean.iter().map(|&m| m >= line).collect()
+    }
+
+    /// Puts a good in clusters of one to three neighboring regions.
+    fn place(&mut self, goods: &mut [[u8; 2]], good: Good, count: usize, weights: &[f64]) {
+        let code = good as u8 + 1;
+        let mut placed = 0;
+        let mut tries = 0;
+        while placed < count && tries < 300 {
+            tries += 1;
+            let open = |goods: &[[u8; 2]], r: usize| goods[r][1] == 0 && !goods[r].contains(&code);
+            let total: f64 = (1..weights.len())
+                .filter(|&r| open(goods, r))
+                .map(|r| weights[r])
+                .sum();
+            if total <= 0.0 {
+                return;
+            }
+            let mut roll = self.dice.resources.fraction() * total;
+            let mut seed = 0;
+            for (r, weight) in weights.iter().enumerate().skip(1) {
+                if open(goods, r) {
+                    roll -= weight;
+                    if roll <= 0.0 {
+                        seed = r;
+                        break;
+                    }
+                }
+            }
+            if seed == 0 {
+                continue;
+            }
+            let mut members = vec![seed];
+            for n in self.world.regions[seed].neighbors.clone() {
+                if members.len() < 3 && weights[n as usize] > 0.0 && self.dice.resources.chance(0.5)
+                {
+                    members.push(n as usize);
+                }
+            }
+            for r in members {
+                if placed < count && open(goods, r) {
+                    let slot = &mut goods[r];
+                    slot[usize::from(slot[0] != 0)] = code;
+                    placed += 1;
+                }
+            }
+        }
+    }
+
+    /// Regions within two steps of a coal field.
+    fn near_coal(&self, goods: &[[u8; 2]]) -> Vec<bool> {
+        let coal = Good::Coal as u8 + 1;
+        let mut near = vec![false; goods.len()];
+        let mut edge: Vec<usize> = (1..goods.len())
+            .filter(|&r| goods[r].contains(&coal))
+            .collect();
+        for &r in &edge {
+            near[r] = true;
+        }
+        for _ in 0..2 {
+            let mut next = Vec::new();
+            for &r in &edge {
+                for &n in &self.world.regions[r].neighbors {
+                    if !near[n as usize] {
+                        near[n as usize] = true;
+                        next.push(n as usize);
+                    }
+                }
+            }
+            edge = next;
+        }
+        near
+    }
+
+    fn visible(&self, good: Good) -> bool {
+        self.economy.seen >= good.unlock()
+    }
+
+    /// Whether a region holds a good that people already know about.
+    #[allow(dead_code)] // Used by learning.rs once it is merged.
+    pub fn has_good(&self, region: u16, good: Good) -> bool {
+        let code = good as u8 + 1;
+        self.visible(good)
+            && self
+                .economy
+                .goods
+                .get(region as usize)
+                .is_some_and(|slot| slot.contains(&code))
+    }
+
+    /// What a region is known for, best first, such as "Iron".
+    pub fn goods_of(&self, region: u16) -> Vec<String> {
+        let Some(slot) = self.economy.goods.get(region as usize) else {
+            return Vec::new();
+        };
+        slot.iter()
+            .filter(|&&code| code != 0)
+            .map(|&code| Good::ALL[code as usize - 1])
+            .filter(|&good| self.visible(good))
+            .map(|good| good.name().to_owned())
+            .collect()
+    }
+
+    /// Runs every year.
+    pub fn work_and_trade(&mut self) {
+        let best = self
+            .alive
+            .iter()
+            .map(|&id| self.civs[id as usize].knowledge)
+            .fold(self.economy.seen, f64::max);
+        self.economy.seen = best;
+        self.economy.books.resize(self.civs.len(), Books::default());
+        self.count_ties();
+        self.settle_accounts();
+        self.invent_money();
+        self.run_bubbles();
+        self.do_deeds();
+        self.develop_regions();
+    }
+
+    fn count_ties(&mut self) {
+        for &id in &self.alive {
+            let b = &mut self.economy.books[id as usize];
+            b.partners = 0;
+            b.wars = 0;
+        }
+        for (&(a, c), pact) in &self.pacts {
+            if !(self.civs[a as usize].ended.is_none() && self.civs[c as usize].ended.is_none()) {
+                continue;
+            }
+            for id in [a, c] {
+                let b = &mut self.economy.books[id as usize];
+                match pact.status {
+                    status::TRADE | status::ALLIED => b.partners = b.partners.saturating_add(1),
+                    status::WAR => b.wars = b.wars.saturating_add(1),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn settle_accounts(&mut self) {
+        let mut goods = vec![0.0f64; self.civs.len()];
+        for r in 1..self.owner.len() {
+            let owner = self.owner[r] as usize;
+            if owner == 0 {
+                continue;
+            }
+            let k = self.civs[owner].knowledge;
+            for &code in &self.economy.goods[r] {
+                if code != 0 && k >= Good::ALL[code as usize - 1].unlock() {
+                    goods[owner] += Good::ALL[code as usize - 1].worth();
+                }
+            }
+        }
+        let leader = typical(self.economy.seen.min(self.furthest as f64 + 0.99));
+        for id in self.alive.clone() {
+            let civ = &self.civs[id as usize];
+            let (k, vigor, regions) = (civ.knowledge, civ.vigor, f64::from(civ.regions.max(1)));
+            let (stability, weariness, tribe) =
+                (civ.stability, civ.weariness, civ.stage == stage::TRIBE);
+            let usual = typical(k);
+            let books = &self.economy.books[id as usize];
+            let mut target = usual * libm::pow(vigor, 1.2);
+            if !tribe {
+                let average = goods[id as usize] / regions;
+                target *= (1.0 + 0.05 * f64::from(books.partners.min(5)))
+                    * (1.0 + 0.4 * average.min(1.5))
+                    * (0.7 + 0.5 * stability)
+                    * (1.0 + 0.05 * f64::from(books.money.count_ones()))
+                    * (1.0 + 0.04 * libm::log(regions))
+                    / (1.0 + 0.4 * weariness);
+            }
+            if books.partners > 0 {
+                // Trade with richer lands lifts laggards.
+                target = target.max(0.06 * leader);
+            }
+            target *= self.effect(id).wealth * books.dip;
+            let fresh = !books.seen;
+            let civ = &mut self.civs[id as usize];
+            if fresh {
+                civ.wealth = target * 0.7;
+            }
+            let ratio = (target / civ.wealth.max(0.1)).clamp(0.2, 5.0);
+            civ.wealth = (civ.wealth * libm::exp(0.04 * libm::log(ratio))).clamp(0.6, 1_400.0);
+            let wealth = civ.wealth;
+            if !tribe {
+                let rel = wealth / usual;
+                let mut change = if books.wars == 0 {
+                    0.05 + 0.02 * (rel - 1.0).clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                };
+                change -= 0.02 * f64::from(books.wars.min(2))
+                    + 0.0006 * (regions - 10.0).max(0.0)
+                    + 0.015 * weariness.min(2.0)
+                    + 0.08 * civ.treasury.min(0.0);
+                civ.treasury = (civ.treasury + change).clamp(-3.0, 6.0);
+            }
+            let b = &mut self.economy.books[id as usize];
+            b.seen = true;
+            b.rel = wealth / usual;
+            b.dip += (1.0 - b.dip) * 0.05;
+            if !tribe {
+                self.maybe_default(id);
+            }
+        }
+    }
+
+    fn maybe_default(&mut self, id: u16) {
+        if self.civs[id as usize].treasury > -1.5
+            || self.year < self.economy.books[id as usize].shame_until
+            || !self.dice.economy.chance(0.05)
+        {
+            return;
+        }
+        self.civs[id as usize].treasury = -0.3;
+        let year = self.year;
+        let b = &mut self.economy.books[id as usize];
+        b.dip = b.dip.min(0.85);
+        b.shame_until = year + 8;
+        let (name, home) = (
+            self.civs[id as usize].name.clone(),
+            self.civs[id as usize].home,
+        );
+        let text = match self.dice.economy.below(3) {
+            0 => format!("*{name}* could not pay its debts and defaulted."),
+            1 => format!("The treasury of *{name}* ran dry. Its creditors were never repaid."),
+            _ => format!("*{name}* defaulted, and lenders in every town lost their savings."),
+        };
+        self.log(event::ECONOMY, &[id], home, false, text);
+    }
+
+    fn invent_money(&mut self) {
+        for id in self.realms() {
+            let civ = &self.civs[id as usize];
+            let (k, name, home) = (civ.knowledge, civ.name.clone(), civ.home);
+            for (bit, level) in MONEY {
+                let books = &self.economy.books[id as usize];
+                if books.money & bit != 0 || k < level || !self.dice.economy.chance(0.02) {
+                    continue;
+                }
+                self.economy.books[id as usize].money |= bit;
+                let first = self.economy.firsts & bit == 0;
+                self.economy.firsts |= bit;
+                // Old news is no news: a late realm takes it over quietly.
+                if !first && (k > level + 0.8 || !self.dice.economy.chance(0.08)) {
+                    continue;
+                }
+                let text = Self::money_text(bit, &name, first, self.dice.economy.below(2));
+                let event = self.log(event::ECONOMY, &[id], home, first, text);
+                if first {
+                    self.mark_epoch(event);
+                    self.mark_key(id, event);
+                }
+            }
+        }
+    }
+
+    fn money_text(bit: u8, name: &str, first: bool, variant: u32) -> String {
+        let (one, two) = match bit {
+            COINS => (
+                format!("*{name}* stamped the first coins, and its merchants stopped bartering."),
+                format!("*{name}* struck the first coins, and trade grew easier."),
+            ),
+            BANK => (
+                format!("The first bank opened in *{name}*, lending against grain and land."),
+                format!("Money changers in *{name}* founded the first bank."),
+            ),
+            PAPER => (
+                format!("*{name}* began to print paper money."),
+                format!("Paper notes replaced coin in the markets of *{name}*."),
+            ),
+            _ => (
+                format!("Brokers in *{name}* opened the first stock market."),
+                format!("Shares in trading ventures were first sold in *{name}*."),
+            ),
+        };
+        let text = if variant == 0 { one } else { two };
+        if first {
+            text
+        } else {
+            text.replace("the first coins", "its own coins")
+                .replace("the first", "a")
+                .replace("The first", "A")
+        }
+    }
+
+    /// Picks the richest realm of the Sail age or later, with some luck.
+    fn pick_rich(&mut self) -> Option<u16> {
+        let mut best = (0.0, 0);
+        for id in self.realms() {
+            let civ = &self.civs[id as usize];
+            if civ.age < age::SAIL {
+                continue;
+            }
+            let score = civ.wealth * self.dice.economy.range(0.6, 1.4);
+            if score > best.0 {
+                best = (score, id);
+            }
+        }
+        (best.1 != 0).then_some(best.1)
+    }
+
+    fn run_bubbles(&mut self) {
+        if self.furthest < age::SAIL {
+            return;
+        }
+        if self.economy.next_crash == 0 {
+            self.economy.next_crash = self.year + self.dice.economy.between(30, 80);
+        }
+        let burst = self.economy.next_crash;
+        if self.economy.bubble == 0
+            && self.year >= burst - 14
+            && self.year < burst
+            && let Some(id) = self.pick_rich()
+        {
+            self.economy.bubble = id;
+            let (name, home) = (
+                self.civs[id as usize].name.clone(),
+                self.civs[id as usize].home,
+            );
+            let text = match self.dice.economy.below(3) {
+                0 => format!("Speculation gripped *{name}*, and prices climbed every year."),
+                1 => format!("A boom swept *{name}*. Everyone bought, and nobody asked why."),
+                _ => format!("Fortunes were made overnight in *{name}*."),
+            };
+            if self.dice.economy.chance(0.5) {
+                self.log(event::ECONOMY, &[id], home, false, text);
+            }
+        }
+        let bubble = self.economy.bubble;
+        if bubble != 0 && self.civs[bubble as usize].ended.is_none() {
+            let grown = 1.0 + 0.012 * f64::from((self.year - (burst - 14)).max(0));
+            let b = &mut self.economy.books[bubble as usize];
+            b.dip = b.dip.max(grown);
+        }
+        if self.year >= burst {
+            let origin = if bubble != 0 && self.civs[bubble as usize].ended.is_none() {
+                Some(bubble)
+            } else {
+                self.pick_rich()
+            };
+            match origin {
+                Some(id) => self.crash(id),
+                None => {
+                    self.economy.next_crash += 5;
+                    return;
+                }
+            }
+            self.economy.bubble = 0;
+            self.economy.next_crash = self.year + self.dice.economy.between(30, 80);
+        }
+    }
+
+    fn hit(&mut self, id: u16, severity: f64) {
+        let civ = &mut self.civs[id as usize];
+        civ.wealth = (civ.wealth * (1.0 - severity)).max(0.6);
+        civ.treasury = (civ.treasury - 0.5 * severity * 3.0).max(-3.0);
+        let b = &mut self.economy.books[id as usize];
+        b.dip = b.dip.min(1.0 - severity);
+    }
+
+    /// A bubble bursts. Trade partners suffer less, and in the modern age the whole world can.
+    fn crash(&mut self, origin: u16) {
+        let origin_age = self.civs[origin as usize].age;
+        let severity = (self.dice.economy.range(0.15, 0.30)
+            + 0.03 * f64::from(origin_age.saturating_sub(3)))
+        .min(0.4);
+        let world = origin_age >= age::MODERN && self.dice.economy.chance(0.5);
+        let mut hurt = vec![origin];
+        for id in self.realms() {
+            let partner = matches!(
+                self.status_between(origin, id),
+                status::TRADE | status::ALLIED
+            );
+            if id != origin && (partner || (world && self.civs[id as usize].age >= age::SAIL)) {
+                hurt.push(id);
+            }
+        }
+        for &id in &hurt {
+            let share = if id == origin {
+                severity
+            } else if world {
+                severity * 0.55
+            } else {
+                severity * 0.6
+            };
+            self.hit(id, share);
+        }
+        let name = self.civs[origin as usize].name.clone();
+        let home = self.civs[origin as usize].home;
+        let text = if world {
+            match self.dice.economy.below(3) {
+                0 => format!("A crash in *{name}* shook every market in the world."),
+                1 => format!(
+                    "Banks failed from *{name}* to the farthest port. The world crash had begun."
+                ),
+                _ => format!(
+                    "The bubble in *{name}* burst, and the crash spread to all trading lands."
+                ),
+            }
+        } else {
+            match self.dice.economy.below(3) {
+                0 => format!("The bubble burst in *{name}*. Its markets crashed and banks closed."),
+                1 => format!("A financial crash ruined merchants across *{name}*."),
+                _ => format!("Prices crashed in *{name}*, and the boom ended in debt."),
+            }
+        };
+        let others: Vec<u16> = hurt.iter().copied().skip(1).take(3).collect();
+        let mut named = vec![origin];
+        named.extend(others);
+        if world || named.len() > 1 || self.dice.economy.chance(0.5) {
+            self.log(event::ECONOMY, &named, home, world, text);
+        }
+    }
+
+    /// Logs a small event, but only now and then: most such deeds happen unremarked.
+    fn say(&mut self, id: u16, region: u16, text: String) {
+        if self.dice.economy.chance(0.3) {
+            self.log(event::ECONOMY, &[id], region, false, text);
+        }
+    }
+
+    fn capital_of(&self, id: u16) -> (String, u16, u8) {
+        let s = &self.settlements[self.civs[id as usize].capital as usize];
+        (s.name.clone(), s.region, s.size)
+    }
+
+    /// Guilds, markets, shipping, factories and strikes.
+    fn do_deeds(&mut self) {
+        for id in self.realms() {
+            let civ = &self.civs[id as usize];
+            let (k, name, stability) = (civ.knowledge, civ.name.clone(), civ.stability);
+            let (town, region, scale) = self.capital_of(id);
+            if self.settlements[civ.capital as usize].ended.is_some() {
+                continue;
+            }
+            let deeds = self.economy.books[id as usize].deeds;
+            let chance = |s: &mut Self, p: f64| s.dice.economy.chance(p);
+            let mut done = 0;
+            if deeds & GUILD == 0 && (2.2..3.8).contains(&k) && chance(self, 0.008) {
+                done = GUILD;
+                let text = match self.dice.economy.below(3) {
+                    0 => format!(
+                        "Craftsmen in *{town}* formed guilds and fixed the price of their work."
+                    ),
+                    1 => format!("Guilds of *{name}* took charge of trades in *{town}*."),
+                    _ => format!("The weavers and smiths of *{town}* banded into guilds."),
+                };
+                self.say(id, region, text);
+            } else if deeds & MARKET == 0 && k >= 2.0 && scale >= size::TOWN && chance(self, 0.006)
+            {
+                done = MARKET;
+                let text = match self.dice.economy.below(3) {
+                    0 => format!("The market of *{town}* grew famous across *{name}*."),
+                    1 => format!("Traders from far lands came to the great market of *{town}*."),
+                    _ => format!("Buyers filled the market of *{town}*, the best in *{name}*."),
+                };
+                self.say(id, region, text);
+            } else if deeds & SHIPPING == 0
+                && k >= 3.2
+                && self.world.regions[region as usize].coast
+                && chance(self, 0.02)
+            {
+                done = SHIPPING;
+                let text = match self.dice.economy.below(3) {
+                    0 => format!("A shipping company was chartered in *{town}*, in *{name}*."),
+                    1 => format!(
+                        "Merchants of *{town}* pooled their money in a great shipping company."
+                    ),
+                    _ => format!(
+                        "The shipping company of *{town}* sent fleets across the seas for *{name}*."
+                    ),
+                };
+                self.say(id, region, text);
+            } else if deeds & FACTORY == 0 && k >= 4.0 && chance(self, 0.05) {
+                done = FACTORY;
+                let first = self.economy.firsts & 16 == 0;
+                self.economy.firsts |= 16;
+                let text = match (first, self.dice.economy.below(2)) {
+                    (true, 0) => format!(
+                        "The first factory opened in *{town}*, and *{name}* began to change."
+                    ),
+                    (true, _) => format!(
+                        "Machines and wage labor arrived: *{town}* built the first factory."
+                    ),
+                    (false, 0) => format!("Factories rose around *{town}* in *{name}*."),
+                    (false, _) => format!("*{name}* opened its first factory, in *{town}*."),
+                };
+                if first || self.dice.economy.chance(0.3) {
+                    let event = self.log(event::ECONOMY, &[id], region, first, text);
+                    if first {
+                        self.mark_epoch(event);
+                    }
+                }
+            }
+            if done != 0 {
+                self.economy.books[id as usize].deeds |= done;
+            }
+            let b = &self.economy.books[id as usize];
+            if k >= 4.2
+                && stability < 0.65
+                && self.year >= b.strike_until + 15
+                && chance(self, 0.004)
+            {
+                self.economy.books[id as usize].strike_until = self.year + 3;
+                let text = match self.dice.economy.below(3) {
+                    0 => format!(
+                        "Workers in *{town}* walked out, and strikes spread through *{name}*."
+                    ),
+                    1 => format!("A general strike halted the mills of *{name}*."),
+                    _ => format!("Dockers and weavers of *{town}* struck for better pay."),
+                };
+                self.log(event::ECONOMY, &[id], region, false, text);
+            }
+        }
+    }
+
+    /// Development and smog for a tenth of the regions each year, plus finds of ore and gold.
+    fn develop_regions(&mut self) {
+        let turn = self.year.rem_euclid(10) as usize;
+        for region in (1..self.owner.len()).filter(|r| r % 10 == turn) {
+            self.find_riches(region as u16);
+            self.grow_region(region);
+        }
+    }
+
+    fn grow_region(&mut self, region: usize) {
+        let k = self.knowledge[region];
+        let owner = self.owner[region] as usize;
+        let area = f64::from(self.world.regions[region].area.max(1));
+        let density = self.people[region] / area;
+        let town: f64 = match self.settled[region] {
+            0 => 0.1,
+            s => [0.2, 0.35, 0.55, 0.65, 0.65, 0.9, 1.0]
+                [self.settlements[s as usize].size.min(6) as usize],
+        };
+        let urban = town.max(0.8 * (density / (3.0 + 6.0 * k)).min(1.0));
+        let mut target = ceiling(k) * (0.3 + 0.7 * urban) * (1.0 - 0.7 * self.ruin[region]);
+        if owner != 0 {
+            target *= 0.85
+                + 0.15
+                    * self
+                        .economy
+                        .books
+                        .get(owner)
+                        .map_or(1.0, |b| b.rel)
+                        .clamp(0.6, 1.4);
+        } else if self.people[region] < 1.0 {
+            target = 0.0;
+        }
+        let now = f64::from(self.development[region]);
+        let rate = if target < now { 0.5 } else { 0.35 };
+        let step = (target - now) * rate;
+        let step = if step.abs() < 1.0 {
+            step.signum() * f64::from(u8::from((target - now).abs() >= 1.0))
+        } else {
+            step.round()
+        };
+        self.development[region] = (now + step).clamp(0.0, 255.0) as u8;
+        self.clear_or_spread_smog(region, owner);
+    }
+
+    fn clear_or_spread_smog(&mut self, region: usize, owner: usize) {
+        let owner_age = if owner != 0 { self.civs[owner].age } else { 0 };
+        let dirty = self.economy.near_coal[region]
+            && (age::INDUSTRIAL..=age::MODERN).contains(&owner_age)
+            && self.development[region] >= 100;
+        let smoggy = self.has_state(region as u16, land_state::SMOG);
+        if dirty && !smoggy {
+            self.set_state(region as u16, land_state::SMOG, true);
+        } else if smoggy && !dirty && self.dice.economy.chance(0.4) {
+            self.set_state(region as u16, land_state::SMOG, false);
+        }
+    }
+
+    /// Gold rushes and the opening of coal, oil and rare earth fields.
+    fn find_riches(&mut self, region: u16) {
+        let owner = self.owner[region as usize];
+        if owner == 0 || self.economy.marks[region as usize] & FOUND != 0 {
+            return;
+        }
+        let k = self.civs[owner as usize].knowledge;
+        let slot = self.economy.goods[region as usize];
+        for code in slot.into_iter().filter(|&c| c != 0) {
+            let good = Good::ALL[code as usize - 1];
+            let ready = match good {
+                Good::Gold => k >= 1.5,
+                Good::Coal | Good::Oil | Good::RareEarths => k >= good.unlock(),
+                _ => false,
+            };
+            if !ready || !self.dice.economy.chance(0.08) {
+                continue;
+            }
+            self.economy.marks[region as usize] |= FOUND;
+            let b = &mut self.economy.books[owner as usize];
+            b.dip = b.dip.max(1.1);
+            let name = self.civs[owner as usize].name.clone();
+            let place = self.region_name(region).to_owned();
+            let variant = self.dice.economy.below(2);
+            let text = match (good, variant) {
+                (Good::Gold, 0) => {
+                    format!("Gold was struck in {place}, and prospectors flooded into *{name}*.")
+                }
+                (Good::Gold, _) => {
+                    format!("A gold rush emptied the towns of *{name}* and filled {place}.")
+                }
+                (Good::Coal, 0) => format!("Miners in *{name}* opened the coal seams of {place}."),
+                (Good::Coal, _) => {
+                    format!("Black coal was found in {place}, and *{name}* dug deep.")
+                }
+                (Good::Oil, 0) => {
+                    format!("Oil was found in {place}, and *{name}* drilled at once.")
+                }
+                (Good::Oil, _) => format!("A well in {place} struck oil for *{name}*."),
+                (_, 0) => format!("Prospectors in {place} found rare earths for *{name}*."),
+                (_, _) => format!("Strange metals in {place} gave *{name}* a new industry."),
+            };
+            let bit = 32 << (good == Good::Oil) as u8;
+            let first =
+                matches!(good, Good::Oil | Good::RareEarths) && self.economy.firsts & bit == 0;
+            if first {
+                self.economy.firsts |= bit;
+            }
+            if !first && !self.dice.economy.chance(0.25) {
+                return;
+            }
+            let event = self.log(event::ECONOMY, &[owner], region, first, text);
+            if first {
+                self.mark_epoch(event);
+            }
+            return;
+        }
+    }
+
+    pub fn economy_effect(&self, civ: u16) -> Effect {
+        let Some(b) = self.economy.books.get(civ as usize) else {
+            return Effect::NONE;
+        };
+        let c = self.civ(civ);
+        if c.stage == stage::TRIBE {
+            return Effect::NONE;
+        }
+        let rich = (b.rel - 1.0).clamp(-1.0, 1.0);
+        let mut stability = 0.04 * rich + 0.015 * c.treasury.clamp(-1.0, 3.0);
+        stability -= 0.05 * (-c.treasury - 1.0).clamp(0.0, 2.0);
+        if self.year < b.shame_until {
+            stability -= 0.05;
+        }
+        if self.year < b.strike_until {
+            stability -= 0.04;
+        }
+        let arms = if c.treasury < 0.0 { 0.9 } else { 1.0 } * (1.0 + 0.1 * rich);
+        Effect {
+            stability: stability.clamp(-0.2, 0.08),
+            arms: arms.clamp(0.8, 1.15),
+            ..Effect::NONE
+        }
+    }
+
+    /// Multiplies what a region gives. 1 is neutral.
+    pub fn economy_food(&self, region: u16) -> f64 {
+        let mut food = 1.0;
+        if self.has_state(region, land_state::SMOG) {
+            food *= 0.94;
+        }
+        let owner = self.owner[region as usize] as usize;
+        if let Some(b) = self
+            .economy
+            .books
+            .get(owner)
+            .filter(|b| owner != 0 && b.partners > 0)
+        {
+            let grain = if self.economy.goods[region as usize].contains(&(Good::Grain as u8 + 1)) {
+                1.5
+            } else {
+                1.0
+            };
+            food *= 1.0 + 0.04 * grain * (b.rel - 0.8).clamp(0.0, 1.0);
+        }
+        food
+    }
+}

@@ -3,16 +3,22 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    contract::{self, Changes, HistoryEvent, START_YEAR, size, stage},
+    contract::{
+        self, Changes, HistoryEvent, Holder, Person, START_YEAR, Site, Stat, age, size, stage,
+        status,
+    },
     diplomacy::Pact,
+    effects::Effect,
     hash::StateHasher,
     names::Namer,
+    records::{Sent, hash_records, nobody, nowhere},
     rng::{Rng, Stream},
     worldgen::World,
 };
 
 /// No new civ may form or split off once this many are alive. Tribes do not count.
-pub const MOST_CIVS: usize = 16;
+/// The second number applies once oceans can be crossed.
+const MOST_CIVS: [usize; 2] = [16, 24];
 pub const CIV_COLORS: u8 = 12;
 /// Settlements keep at least this many cells between them.
 const SETTLEMENT_GAP: i32 = 27;
@@ -51,6 +57,27 @@ pub struct Civ {
     // Totals, counted again every year.
     pub population: f64,
     pub regions: u32,
+    // Set by the systems named here and read by everyone.
+    /// `contract::government`, set by politics.rs.
+    pub government: u8,
+    /// Banner pattern 0 to 5. Changes with revolutions. Set by politics.rs.
+    pub flag: u8,
+    /// Person id, set by dynasty.rs.
+    pub ruler: u32,
+    /// State religion, or 0. Set by faith.rs.
+    pub faith: u16,
+    /// Leading people, set by folk.rs.
+    pub folk: u16,
+    /// `contract::path`, set by learning.rs.
+    pub path: u8,
+    /// The civ this one answers to, or 0. Set by voyages.rs and blocs.rs.
+    pub overlord: u16,
+    /// Wealth per head. About 1 for a tribe, 1,000 for a space age democracy. Set by economy.rs.
+    pub wealth: f64,
+    /// What the state has saved, in years of its income. Below 0 is debt. Set by economy.rs.
+    pub treasury: f64,
+    /// A golden age lasts until this year. Set by genius.rs.
+    pub golden_until: i32,
     /// Population once per decade, newest last.
     pub record: Vec<u32>,
     /// Importance and id of notable events, oldest first.
@@ -64,6 +91,14 @@ pub struct Settlement {
     pub size: u8,
     pub founded: i32,
     pub ended: Option<i32>,
+    /// Older names, oldest first. Use `rename_settlement`.
+    pub former_names: Vec<String>,
+    /// Everyone who held it, oldest first. Kept up to date on its own.
+    pub holders: Vec<Holder>,
+    /// Population of its region once per decade, newest last.
+    pub record: Vec<u32>,
+    /// Importance and id of events that happened here.
+    pub notable: Vec<(u8, u32)>,
 }
 
 /// One independent random stream per system.
@@ -75,6 +110,21 @@ pub struct Dice {
     pub war: Rng,
     pub unrest: Rng,
     pub learning: Rng,
+    pub faith: Rng,
+    pub politics: Rng,
+    pub economy: Rng,
+    pub voyages: Rng,
+    pub works: Rng,
+    pub disasters: Rng,
+    pub folk: Rng,
+    pub blocs: Rng,
+    pub space: Rng,
+    pub resources: Rng,
+    pub paths: Rng,
+    pub dynasty: Rng,
+    pub memory: Rng,
+    pub genius: Rng,
+    pub warfare: Rng,
 }
 
 pub struct History {
@@ -94,6 +144,16 @@ pub struct History {
     pub ruin: Vec<f64>,
     /// Living settlement in each region, or 0.
     pub settled: Vec<u16>,
+    /// Main faith, set by faith.rs.
+    pub faith_of: Vec<u16>,
+    /// Main people, set by folk.rs.
+    pub folk_of: Vec<u16>,
+    /// Bits from `contract::land_state`. Use `set_state`.
+    pub state: Vec<u8>,
+    /// 0 for wilderness to 255 for a modern city. Set by economy.rs.
+    pub development: Vec<u8>,
+    /// What all systems together do to this year's food. See effects.rs.
+    pub food: Vec<f64>,
 
     // Indexed by id. Slot 0 is a placeholder that ended before history began.
     pub civs: Vec<Civ>,
@@ -105,11 +165,46 @@ pub struct History {
     /// How many civs know each named discovery.
     pub discoveries: Vec<u16>,
     pub event_count: u32,
+    /// Indexed by civ id. See effects.rs.
+    pub effects: Vec<Effect>,
+    /// Highest age any civ has ever reached.
+    pub furthest: u8,
+
+    // Shared records, indexed by id. Slot 0 is a placeholder.
+    pub persons: Vec<Person>,
+    /// Ids of living persons, in id order.
+    pub living: Vec<u32>,
+    pub sites: Vec<Site>,
+    pub climate: contract::Climate,
+    pub weather: crate::climate::Weather,
+
+    // One per system, in its own file.
+    pub faith: crate::faith::FaithState,
+    pub politics: crate::politics::PoliticsState,
+    pub dynasty: crate::dynasty::DynastyState,
+    pub economy: crate::economy::EconomyState,
+    pub routes: crate::routes::RouteState,
+    pub voyages: crate::voyages::VoyageState,
+    pub works: crate::works::WorkState,
+    pub memory: crate::memory::MemoryState,
+    pub disasters: crate::disasters::DisasterState,
+    pub folk: crate::folk::FolkState,
+    pub genius: crate::genius::GeniusState,
+    pub blocs: crate::blocs::BlocState,
+    pub warfare: crate::warfare::WarfareState,
+    pub space: crate::space::SpaceState,
 
     // Reporting only. Never read by the simulation and not part of the hash.
     events: Vec<HistoryEvent>,
     sent_civs: Vec<Option<contract::Civ>>,
     sent_settlements: Vec<Option<contract::Settlement>>,
+    sent_faiths: Sent<contract::Faith>,
+    sent_folks: Sent<contract::Folk>,
+    sent_persons: Sent<Person>,
+    sent_routes: Sent<contract::Route>,
+    sent_sites: Sent<Site>,
+    sent_blocs: Sent<contract::Bloc>,
+    stats: Vec<Stat>,
 }
 
 impl History {
@@ -127,6 +222,21 @@ impl History {
                 war: Rng::new(seed, Stream::War),
                 unrest: Rng::new(seed, Stream::Unrest),
                 learning: Rng::new(seed, Stream::Learning),
+                faith: Rng::new(seed, Stream::Faith),
+                politics: Rng::new(seed, Stream::Politics),
+                economy: Rng::new(seed, Stream::Economy),
+                voyages: Rng::new(seed, Stream::Voyages),
+                works: Rng::new(seed, Stream::Works),
+                disasters: Rng::new(seed, Stream::Disasters),
+                folk: Rng::new(seed, Stream::Folk),
+                blocs: Rng::new(seed, Stream::Blocs),
+                space: Rng::new(seed, Stream::Space),
+                resources: Rng::new(seed, Stream::Resources),
+                paths: Rng::new(seed, Stream::Paths),
+                dynasty: Rng::new(seed, Stream::Dynasty),
+                memory: Rng::new(seed, Stream::Memory),
+                genius: Rng::new(seed, Stream::Genius),
+                warfare: Rng::new(seed, Stream::Warfare),
             },
             owner: vec![0; slots],
             people: vec![0.0; slots],
@@ -135,6 +245,11 @@ impl History {
             drought: vec![0; slots],
             ruin: vec![0.0; slots],
             settled: vec![0; slots],
+            faith_of: vec![0; slots],
+            folk_of: vec![0; slots],
+            state: vec![0; slots],
+            development: vec![0; slots],
+            food: vec![1.0; slots],
             civs: vec![Civ::placeholder()],
             settlements: vec![Settlement {
                 name: String::new(),
@@ -143,32 +258,105 @@ impl History {
                 size: 0,
                 founded: START_YEAR,
                 ended: Some(START_YEAR),
+                former_names: Vec::new(),
+                holders: Vec::new(),
+                record: Vec::new(),
+                notable: Vec::new(),
             }],
             alive: Vec::new(),
             pacts: BTreeMap::new(),
             discoveries: vec![0; crate::learning::DISCOVERIES.len()],
             event_count: 0,
+            effects: Vec::new(),
+            furthest: 0,
+            persons: vec![nobody()],
+            living: Vec::new(),
+            sites: vec![nowhere()],
+            climate: contract::Climate::default(),
+            weather: Default::default(),
+            faith: Default::default(),
+            politics: Default::default(),
+            dynasty: Default::default(),
+            economy: Default::default(),
+            routes: Default::default(),
+            voyages: Default::default(),
+            works: Default::default(),
+            memory: Default::default(),
+            disasters: Default::default(),
+            folk: Default::default(),
+            genius: Default::default(),
+            blocs: Default::default(),
+            warfare: Default::default(),
+            space: Default::default(),
             events: Vec::new(),
             sent_civs: Vec::new(),
             sent_settlements: Vec::new(),
+            sent_faiths: Sent::default(),
+            sent_folks: Sent::default(),
+            sent_persons: Sent::default(),
+            sent_routes: Sent::default(),
+            sent_sites: Sent::default(),
+            sent_blocs: Sent::default(),
+            stats: Vec::new(),
         };
         history.first_people();
+        history.begin_folk();
+        history.begin_climate();
+        history.begin_faith();
+        history.begin_economy();
+        history.begin_politics();
+        history.begin_dynasty();
+        history.begin_routes();
+        history.begin_voyages();
+        history.begin_works();
+        history.begin_memory();
+        history.begin_disasters();
+        history.begin_genius();
+        history.begin_blocs();
+        history.begin_warfare();
+        history.begin_space();
         history.count_totals();
+        history.weigh_effects();
         history
     }
 
     /// Advances exactly one year.
     pub fn tick(&mut self) {
         self.year += 1;
+        // The land.
         self.change_climate();
+        self.strike();
         self.grow_population();
+        // Peoples and realms.
         self.live_as_tribes();
         self.grow_realms();
+        self.sail_out();
+        self.drift_folks();
+        self.spread_faiths();
+        // What they know and make.
         self.spread_knowledge();
+        self.raise_great_people();
+        self.work_and_trade();
+        self.keep_routes();
+        self.build_works();
+        self.reach_for_space();
+        // Power.
         self.deal_with_neighbors();
+        self.bind_blocs();
+        self.arm_realms();
         self.fight_wars();
         self.face_unrest();
+        // After wars and collapses, so a realm born this year has a government and a ruler.
+        self.govern();
+        self.follow_dynasties();
+        self.mend_space_sites();
+        self.prune_blocs();
+        self.free_orphans();
+        // Looking back.
+        self.remember();
+        self.grow_old();
         self.count_totals();
+        self.weigh_effects();
     }
 
     fn count_totals(&mut self) {
@@ -197,10 +385,85 @@ impl History {
                 }
                 civ.record.push(civ.population as u32);
             }
+            self.furthest = self.furthest.max(self.civs[id as usize].age);
+        }
+        for settlement in self.settlements.iter_mut().skip(1) {
+            if settlement.ended.is_some() {
+                continue;
+            }
+            if settlement.holders.last().map(|last| last.civ) != Some(settlement.civ) {
+                settlement.holders.push(Holder {
+                    civ: settlement.civ,
+                    since_year: self.year,
+                });
+            }
+            if decade {
+                if settlement.record.len() == 61 {
+                    settlement.record.remove(0);
+                }
+                let people = self.people[settlement.region as usize];
+                settlement
+                    .record
+                    .push((people * townsfolk_share(settlement.size)) as u32);
+            }
+        }
+        if decade {
+            self.take_stock();
         }
     }
 
+    /// One line of world statistics per decade.
+    fn take_stock(&mut self) {
+        let realms = self.realms();
+        let wealth = |pick: fn(f64, f64) -> f64| {
+            let each = realms.iter().map(|&id| self.civ(id).wealth);
+            each.reduce(pick).unwrap_or(0.0) as u16
+        };
+        let total: f64 = self.people.iter().sum();
+        self.stats.push(Stat {
+            year: self.year,
+            population: total as u32,
+            civs: realms.len() as u16,
+            settlements: self
+                .settlements
+                .iter()
+                .filter(|s| s.ended.is_none())
+                .count() as u16,
+            wars: self
+                .pacts
+                .values()
+                .filter(|p| p.status == status::WAR)
+                .count() as u16,
+            richest: wealth(f64::max),
+            poorest: wealth(f64::min),
+            temperature: self.climate.temperature,
+            furthest_age: self.furthest,
+        });
+    }
+
     // ---- Shared helpers ----
+
+    /// How many realms the world has room for.
+    pub fn most_civs(&self) -> usize {
+        MOST_CIVS[usize::from(self.furthest >= age::SAIL)]
+    }
+
+    /// Turns one `contract::land_state` bit of a region on or off.
+    pub fn set_state(&mut self, region: u16, bit: u8, on: bool) {
+        let state = &mut self.state[region as usize];
+        *state = if on { *state | bit } else { *state & !bit };
+    }
+
+    pub fn has_state(&self, region: u16, bit: u8) -> bool {
+        self.state[region as usize] & bit != 0
+    }
+
+    /// Gives a settlement a new name and remembers the old one.
+    pub fn rename_settlement(&mut self, id: u16, name: String) {
+        let settlement = &mut self.settlements[id as usize];
+        let old = std::mem::replace(&mut settlement.name, name);
+        settlement.former_names.push(old);
+    }
 
     pub fn civ(&self, id: u16) -> &Civ {
         &self.civs[id as usize]
@@ -269,6 +532,10 @@ impl History {
             size,
             founded: self.year,
             ended: None,
+            former_names: Vec::new(),
+            holders: Vec::new(),
+            record: Vec::new(),
+            notable: Vec::new(),
         });
         self.settled[region as usize] = id;
         Some(id)
@@ -358,13 +625,17 @@ impl History {
         self.event_count += 1;
         let id = self.event_count;
         for &civ in civs {
-            let notable = &mut self.civs[civ as usize].notable;
-            notable.push((u8::from(major), id));
-            if notable.len() > 40 {
-                let least = notable.iter().map(|n| n.0).min().unwrap_or(0);
-                let first = notable.iter().position(|n| n.0 == least).unwrap_or(0);
-                notable.remove(first);
-            }
+            note(
+                &mut self.civs[civ as usize].notable,
+                u8::from(major),
+                id,
+                40,
+            );
+        }
+        let here = self.settled[region as usize];
+        if region != 0 && here != 0 {
+            let notable = &mut self.settlements[here as usize].notable;
+            note(notable, u8::from(major), id, 12);
         }
         self.events.push(HistoryEvent {
             id,
@@ -373,9 +644,19 @@ impl History {
             civs: civs.iter().copied().take(4).collect(),
             region,
             major,
+            epoch: false,
             text,
         });
         id
+    }
+
+    /// Marks an event from this year as a turning point for the whole world.
+    /// Keep these rare: a handful per age.
+    pub fn mark_epoch(&mut self, event: u32) {
+        if let Some(event) = self.events.iter_mut().rev().find(|e| e.id == event) {
+            event.major = true;
+            event.epoch = true;
+        }
     }
 
     /// Makes sure an event shows up in a civ's short history.
@@ -412,6 +693,15 @@ impl History {
                 population: steady(sent.as_ref().map(|old| old.population), civ.population),
                 founded_year: civ.founded,
                 ended_year: civ.ended,
+                government: civ.government,
+                flag: civ.flag,
+                ruler: civ.ruler,
+                faith: civ.faith,
+                folk: civ.folk,
+                path: civ.path,
+                overlord: civ.overlord,
+                wealth: steady(sent.as_ref().map(|old| old.wealth.into()), civ.wealth) as u16,
+                golden: civ.golden_until > self.year,
             };
             if sent.as_ref() != Some(&now) {
                 civs.push(now.clone());
@@ -442,6 +732,7 @@ impl History {
                 population: steady(sent.as_ref().map(|old| old.population), townsfolk),
                 founded_year: settlement.founded,
                 ended_year: settlement.ended,
+                former_names: settlement.former_names.clone(),
             };
             if sent.as_ref() != Some(&now) {
                 settlements.push(now.clone());
@@ -453,7 +744,33 @@ impl History {
             civs,
             settlements,
             events: std::mem::take(&mut self.events),
+            faiths: self.sent_faiths.news(&self.faith.faiths),
+            folks: self.sent_folks.news(&self.folk.folks),
+            persons: self.sent_persons.news(&self.persons),
+            routes: self.sent_routes.news(&self.routes.routes),
+            sites: self.sent_sites.news(&self.sites),
+            blocs: self.sent_blocs.news(&self.blocs.blocs),
+            stats: std::mem::take(&mut self.stats),
+            climate: self.climate.clone(),
         }
+    }
+
+    pub fn city_detail(&self, id: u16) -> Option<contract::CityDetail> {
+        let settlement = self.settlements.get(id as usize).filter(|_| id != 0)?;
+        let region = settlement.region;
+        let land = &self.world.regions[region as usize];
+        Some(contract::CityDetail {
+            id,
+            population_history: settlement.record.clone(),
+            owners: settlement.holders.clone(),
+            events: settlement.notable.iter().map(|n| n.1).collect(),
+            river: land.river,
+            coast: land.coast,
+            biome: land.biome,
+            faith: self.faith_of[region as usize],
+            folk: self.folk_of[region as usize],
+            goods: self.goods_of(region),
+        })
     }
 
     pub fn detail(&self, id: u16) -> Option<contract::CivDetail> {
@@ -500,6 +817,9 @@ impl History {
             walled_count: walled as u32,
             key_events: key,
             relations: self.relations_of(id),
+            tellings: self.tellings_of(id),
+            troubles: self.troubles_of(id),
+            goods: self.goods_of(civ.home),
         })
     }
 
@@ -515,6 +835,21 @@ impl History {
             &dice.war,
             &dice.unrest,
             &dice.learning,
+            &dice.faith,
+            &dice.politics,
+            &dice.economy,
+            &dice.voyages,
+            &dice.works,
+            &dice.disasters,
+            &dice.folk,
+            &dice.blocs,
+            &dice.space,
+            &dice.resources,
+            &dice.paths,
+            &dice.dynasty,
+            &dice.memory,
+            &dice.genius,
+            &dice.warfare,
         ] {
             hasher.u128(rng.position());
         }
@@ -531,6 +866,10 @@ impl History {
             hasher.bytes(&[self.drought[region]]);
             hasher.f64(self.ruin[region]);
             hasher.u16(self.settled[region]);
+            hasher.u16(self.faith_of[region]);
+            hasher.u16(self.folk_of[region]);
+            hasher.bytes(&[self.state[region], self.development[region]]);
+            hasher.f64(self.food[region]);
         }
         for civ in &self.civs {
             hasher.str(&civ.name);
@@ -541,7 +880,15 @@ impl History {
                 civ.color,
                 civ.emblem,
                 civ.learned,
+                civ.government,
+                civ.flag,
+                civ.path,
             ]);
+            hasher.u32(civ.ruler);
+            hasher.u16(civ.faith);
+            hasher.u16(civ.folk);
+            hasher.u16(civ.overlord);
+            hasher.i32(civ.golden_until);
             hasher.u16(civ.capital);
             hasher.u16(civ.home);
             hasher.i32(civ.founded);
@@ -556,6 +903,8 @@ impl History {
                 civ.weariness,
                 civ.reach,
                 civ.population,
+                civ.wealth,
+                civ.treasury,
             ] {
                 hasher.f64(value);
             }
@@ -575,6 +924,13 @@ impl History {
             hasher.bytes(&[settlement.size]);
             hasher.i32(settlement.founded);
             hasher.i32(settlement.ended.unwrap_or(i32::MAX));
+            for name in &settlement.former_names {
+                hasher.str(name);
+            }
+            for holder in &settlement.holders {
+                hasher.u16(holder.civ);
+                hasher.i32(holder.since_year);
+            }
         }
         for (&(a, b), pact) in &self.pacts {
             hasher.u16(a);
@@ -585,6 +941,26 @@ impl History {
             hasher.u16(count);
         }
         hasher.u32(self.event_count);
+        hasher.bytes(&[self.furthest]);
+        hash_records(&self.persons, hasher);
+        hash_records(&self.sites, hasher);
+        hasher.f64(self.climate.temperature);
+        hasher.f64(self.climate.warming);
+        self.weather.hash(hasher);
+        self.faith.hash(hasher);
+        self.politics.hash(hasher);
+        self.dynasty.hash(hasher);
+        self.economy.hash(hasher);
+        self.routes.hash(hasher);
+        self.voyages.hash(hasher);
+        self.works.hash(hasher);
+        self.memory.hash(hasher);
+        self.disasters.hash(hasher);
+        self.folk.hash(hasher);
+        self.genius.hash(hasher);
+        self.blocs.hash(hasher);
+        self.warfare.hash(hasher);
+        self.space.hash(hasher);
     }
 }
 
@@ -612,6 +988,16 @@ impl Civ {
             arrived: START_YEAR,
             population: 0.0,
             regions: 0,
+            government: contract::government::CHIEFDOM,
+            flag: 0,
+            ruler: 0,
+            faith: 0,
+            folk: 0,
+            path: contract::path::NONE,
+            overlord: 0,
+            wealth: 1.0,
+            treasury: 0.0,
+            golden_until: START_YEAR,
             record: Vec::new(),
             notable: Vec::new(),
         }
@@ -630,6 +1016,16 @@ impl Civ {
             arrived: year,
             ..Civ::placeholder()
         }
+    }
+}
+
+/// Keeps the list short by dropping the oldest of the least important entries.
+fn note(list: &mut Vec<(u8, u32)>, weight: u8, event: u32, most: usize) {
+    list.push((weight, event));
+    if list.len() > most {
+        let least = list.iter().map(|n| n.0).min().unwrap_or(0);
+        let first = list.iter().position(|n| n.0 == least).unwrap_or(0);
+        list.remove(first);
     }
 }
 

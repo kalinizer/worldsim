@@ -1,0 +1,29 @@
+import type { SetUp } from "../feature";
+import { setUp as alerts } from "./alerts";
+import { setUp as city } from "./city";
+import { setUp as graphs } from "./graphs";
+import { setUp as landState } from "./land-state";
+import { setUp as mapModes } from "./map-modes";
+import { setUp as music } from "./music";
+import { setUp as nightLights } from "./night-lights";
+import { setUp as people } from "./people";
+import { setUp as routes } from "./routes";
+import { setUp as sites } from "./sites";
+import { setUp as space } from "./space";
+import { setUp as timeline } from "./timeline";
+
+/** Every feature, in the order they start. Drawing order within a map layer follows it too. */
+export const FEATURES: readonly SetUp[] = [
+  mapModes,
+  landState,
+  nightLights,
+  routes,
+  sites,
+  space,
+  timeline,
+  graphs,
+  city,
+  people,
+  music,
+  alerts,
+];

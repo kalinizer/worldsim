@@ -1,55 +1,58 @@
-{"id":1,"year":-2948,"type":1,"civs":[35,24],"region":348,"major":false,"text":"A quarrel split the *Fionereth*. The *Idrar* left for Wynerlin."}
-{"id":2,"year":-2946,"type":1,"civs":[9],"region":1183,"major":false,"text":"*Naluru* clans settled the Keorarua river valley."}
-{"id":3,"year":-2942,"type":1,"civs":[7],"region":335,"major":false,"text":"The *Pelraa* gave up wandering and built huts at *Tanuti*."}
-{"id":4,"year":-2936,"type":1,"civs":[23],"region":1084,"major":false,"text":"*Jalabaru* clans settled the Darimabad shore."}
-{"id":5,"year":-2919,"type":1,"civs":[36,16],"region":1246,"major":false,"text":"A quarrel split the *Anoraa*. The *Tikinani* left for Kaikoloa."}
-{"id":6,"year":-2900,"type":1,"civs":[29],"region":907,"major":false,"text":"The *Stavor* gave up wandering and built huts at *Gorosk*."}
-{"id":7,"year":-2896,"type":1,"civs":[18],"region":343,"major":false,"text":"The *Brenering* gave up wandering and built huts at *Sylith*."}
-{"id":8,"year":-2882,"type":1,"civs":[3],"region":1127,"major":false,"text":"The *Basad* gave up wandering and built huts at *Ashabad*."}
-{"id":9,"year":-2877,"type":1,"civs":[26],"region":396,"major":false,"text":"*Zoror* clans settled the Gorava river valley."}
-{"id":10,"year":-2877,"type":1,"civs":[37,29],"region":997,"major":false,"text":"*Ozan* hunters left the *Stavor* to follow the herds to Darartal."}
-{"id":11,"year":-2875,"type":1,"civs":[25],"region":1301,"major":false,"text":"The first fields were sown at *Tumanatal* by the *Lorau*."}
-{"id":12,"year":-2871,"type":1,"civs":[10],"region":1457,"major":false,"text":"*Haninani* clans settled the Avelolveth plain."}
-{"id":13,"year":-2865,"type":1,"civs":[38,31],"region":354,"major":false,"text":"A quarrel split the *Hanikou*. The *Tikilau* left for Peloa."}
-{"id":14,"year":-2858,"type":1,"civs":[36],"region":1202,"major":false,"text":"The first fields were sown at *Raranui* by the *Tikinani*."}
-{"id":15,"year":-2854,"type":1,"civs":[11],"region":529,"major":false,"text":"The first fields were sown at *Makoti* by the *Tumalani*."}
-{"id":16,"year":-2851,"type":1,"civs":[39,6],"region":1056,"major":false,"text":"The *Jalimid* parted from the *Harimush* and set out for Basarkand."}
-{"id":17,"year":-2850,"type":1,"civs":[32],"region":363,"major":false,"text":"*Lubor* clans settled the Radna river valley."}
-{"id":18,"year":-2845,"type":1,"civs":[37],"region":984,"major":false,"text":"*Ozan* clans settled the Qarubad plain."}
-{"id":19,"year":-2836,"type":1,"civs":[33],"region":383,"major":false,"text":"*Kaiua* clans settled the Pelrahani shore."}
-{"id":20,"year":-2831,"type":1,"civs":[19],"region":1396,"major":false,"text":"*Nymisa* clans settled the Myrylin river valley."}
-{"id":21,"year":-2830,"type":1,"civs":[5],"region":326,"major":false,"text":"*Arerene* clans settled the Vela river valley."}
-{"id":22,"year":-2830,"type":1,"civs":[40,17],"region":727,"major":false,"text":"A quarrel split the *Polor*. The *Mileni* left for Dornenin."}
-{"id":23,"year":-2825,"type":1,"civs":[2],"region":115,"major":false,"text":"The *Radoa* gave up wandering and built huts at *Borava*."}
-{"id":24,"year":-2823,"type":1,"civs":[12],"region":440,"major":false,"text":"*Sunath* clans settled the Manoti river valley."}
-{"id":25,"year":-2806,"type":1,"civs":[27],"region":1156,"major":false,"text":"*Pelkoa* clans settled the Keouhani river valley."}
-{"id":26,"year":-2796,"type":1,"civs":[1],"region":1318,"major":false,"text":"*Gweneth* clans settled the Myriryn plain."}
-{"id":27,"year":-2795,"type":1,"civs":[41,12],"region":666,"major":false,"text":"The *Seferine* parted from the *Sunath* and set out for Nera."}
-{"id":28,"year":-2792,"type":1,"civs":[42,24],"region":389,"major":false,"text":"The *Liria* parted from the *Fionereth* and set out for Solerium."}
-{"id":29,"year":-2772,"type":1,"civs":[38],"region":471,"major":false,"text":"The first fields were sown at *Anonarua* by the *Tikilau*."}
-{"id":30,"year":-2769,"type":1,"civs":[22],"region":968,"major":false,"text":"The *Vaelia* gave up wandering and built huts at *Radenitsa*."}
-{"id":31,"year":-2767,"type":1,"civs":[4],"region":745,"major":false,"text":"The *Dornar* gave up wandering and built huts at *Osa*."}
-{"id":32,"year":-2766,"type":1,"civs":[43,13],"region":407,"major":false,"text":"A quarrel split the *Seferene*. The *Velane* left for Letheros."}
-{"id":33,"year":-2757,"type":1,"civs":[44,34],"region":1393,"major":false,"text":"*Tikinala* hunters left the *Lokoa* to follow the herds to Nalulanui."}
-{"id":34,"year":-2751,"type":1,"civs":[45,21],"region":502,"major":false,"text":"*Stenermark* hunters left the *Rhosir* to follow the herds to Ulfstad."}
-{"id":35,"year":-2732,"type":1,"civs":[41],"region":666,"major":false,"text":"*Seferine* clans settled the Nera plain."}
-{"id":36,"year":-2709,"type":1,"civs":[21],"region":331,"major":false,"text":"The *Rhosir* gave up wandering and built huts at *Lysiveth*."}
-{"id":37,"year":-2703,"type":1,"civs":[46,7],"region":612,"major":false,"text":"A quarrel split the *Pelraa*. The *Keolau* left for Hanirati."}
-{"id":38,"year":-2703,"type":1,"civs":[24],"region":191,"major":false,"text":"The first fields were sown at *Nymador* by the *Fionereth*."}
-{"id":39,"year":-2701,"type":1,"civs":[30],"region":532,"major":false,"text":"*Belinan* clans settled the Dravgrad river valley."}
-{"id":40,"year":-2679,"type":1,"civs":[45],"region":496,"major":false,"text":"The first fields were sown at *Thorerdal* by the *Stenermark*."}
-{"id":41,"year":-2666,"type":1,"civs":[43],"region":407,"major":false,"text":"The first fields were sown at *Letheros* by the *Velane*."}
-{"id":42,"year":-2647,"type":1,"civs":[39],"region":1184,"major":false,"text":"*Jalimid* clans settled the Qarabtal plain."}
-{"id":43,"year":-2610,"type":1,"civs":[7],"region":335,"major":true,"text":"The clans around *Tanuti* swore loyalty to the chief of *Pelraa*."}
-{"id":44,"year":-2609,"type":1,"civs":[47,2],"region":253,"major":false,"text":"*Ostrar* hunters left the *Radoa* to follow the herds to Dravona."}
-{"id":45,"year":-2600,"type":3,"civs":[7],"region":335,"major":true,"text":"*Pelraa* was the first to irrigate their fields."}
-{"id":46,"year":-2595,"type":1,"civs":[14],"region":1303,"major":false,"text":"The first fields were sown at *Lomea* by the *Manolaa*."}
-{"id":47,"year":-2594,"type":1,"civs":[40],"region":756,"major":false,"text":"*Mileni* clans settled the Zorov river valley."}
-{"id":48,"year":-2551,"type":2,"civs":[7,46],"region":320,"major":false,"text":"The *Keolau* bent the knee to *Pelraa*."}
-{"id":49,"year":-2545,"type":1,"civs":[23],"region":1084,"major":true,"text":"A single chief now rules all the *Jalabaru* from *Darimabad*."}
-{"id":50,"year":-2533,"type":1,"civs":[48,13],"region":419,"major":false,"text":"*Calerara* hunters left the *Seferene* to follow the herds to Calanora."}
-{"id":51,"year":-2527,"type":1,"civs":[49,42],"region":537,"major":false,"text":"The *Sigur* parted from the *Liria* and set out for Stenahold."}
-{"id":52,"year":-2516,"type":1,"civs":[17],"region":410,"major":false,"text":"The first fields were sown at *Lubsk* by the *Polor*."}
-{"id":53,"year":-2504,"type":1,"civs":[20],"region":273,"major":false,"text":"The *Dornani* gave up wandering and built huts at *Vaelengrad*."}
-{"id":54,"year":-2503,"type":3,"civs":[23],"region":1084,"major":false,"text":"*Jalabaru* learned to irrigate their fields."}
-{"year":-2499,"stateHash":"58d6eda6ddff94fe"}
+{"id":1,"year":-2964,"type":1,"civs":[23],"region":1084,"major":false,"epoch":false,"text":"*Jalabaru* clans settled the Darimabad shore."}
+{"id":2,"year":-2948,"type":1,"civs":[22],"region":968,"major":false,"epoch":false,"text":"The first fields were sown at *Radenitsa* by the *Vaelia*."}
+{"id":3,"year":-2947,"type":1,"civs":[35,14],"region":1371,"major":false,"epoch":false,"text":"A quarrel split the *Manolaa*. The *Maklai* left for Tankotal."}
+{"id":4,"year":-2941,"type":1,"civs":[17],"region":444,"major":false,"epoch":false,"text":"The first fields were sown at *Milgrad* by the *Polor*."}
+{"id":5,"year":-2937,"type":1,"civs":[21],"region":331,"major":false,"epoch":false,"text":"The *Rhosir* gave up wandering and built huts at *Lysiveth*."}
+{"id":6,"year":-2931,"type":1,"civs":[36,29],"region":765,"major":false,"epoch":false,"text":"A quarrel split the *Stavor*. The *Kovenor* left for Dravograd."}
+{"id":7,"year":-2923,"type":6,"civs":[28],"region":149,"major":false,"epoch":false,"text":"Frost came early to the north of *Coranara*, and harvests thinned."}
+{"id":8,"year":-2918,"type":1,"civs":[37,10],"region":1402,"major":false,"epoch":false,"text":"A quarrel split the *Haninani*. The *Hanikoru* left for Wailatal."}
+{"id":9,"year":-2911,"type":1,"civs":[7],"region":335,"major":false,"epoch":false,"text":"The first fields were sown at *Tanuti* by the *Pelraa*."}
+{"id":10,"year":-2911,"type":1,"civs":[30],"region":624,"major":false,"epoch":false,"text":"The *Belinan* gave up wandering and built huts at *Lubengrad*."}
+{"id":11,"year":-2885,"type":1,"civs":[5],"region":326,"major":false,"epoch":false,"text":"The *Arerene* gave up wandering and built huts at *Vela*."}
+{"id":12,"year":-2884,"type":1,"civs":[24],"region":400,"major":false,"epoch":false,"text":"The *Fionereth* gave up wandering and built huts at *Brynryn*."}
+{"id":13,"year":-2878,"type":1,"civs":[26],"region":458,"major":false,"epoch":false,"text":"*Zoror* clans settled the Gorsk river valley."}
+{"id":14,"year":-2875,"type":1,"civs":[38,31],"region":530,"major":false,"epoch":false,"text":"*Pelrani* hunters left the *Hanikou* to follow the herds to Ranati."}
+{"id":15,"year":-2862,"type":1,"civs":[39,16],"region":1260,"major":false,"epoch":false,"text":"A quarrel split the *Anoraa*. The *Wailala* left for Sefanatal."}
+{"id":16,"year":-2861,"type":1,"civs":[36],"region":701,"major":false,"epoch":false,"text":"*Kovenor* clans settled the Naluhani river valley."}
+{"id":17,"year":-2856,"type":1,"civs":[40,17],"region":680,"major":false,"epoch":false,"text":"A quarrel split the *Polor*. The *Ostrineni* left for Zorenice."}
+{"id":18,"year":-2849,"type":1,"civs":[41,30],"region":559,"major":false,"epoch":false,"text":"The *Corane* parted from the *Belinan* and set out for Osera."}
+{"id":19,"year":-2835,"type":1,"civs":[12],"region":440,"major":false,"epoch":false,"text":"*Sunath* clans settled the Manoti river valley."}
+{"id":20,"year":-2830,"type":1,"civs":[38],"region":575,"major":false,"epoch":false,"text":"The *Pelrani* gave up wandering and built huts at *Anohani*."}
+{"id":21,"year":-2821,"type":1,"civs":[42,13],"region":545,"major":false,"epoch":false,"text":"*Grimlund* hunters left the *Seferene* to follow the herds to Vareheim."}
+{"id":22,"year":-2803,"type":1,"civs":[4],"region":651,"major":false,"epoch":false,"text":"The first fields were sown at *Tikilatal* by the *Dornar*."}
+{"id":23,"year":-2799,"type":1,"civs":[43,32],"region":282,"major":false,"epoch":false,"text":"The *Kovan* parted from the *Lubor* and set out for Gorov."}
+{"id":24,"year":-2789,"type":1,"civs":[15],"region":1227,"major":false,"epoch":false,"text":"The *Gwenyr* gave up wandering and built huts at *Fionador*."}
+{"id":25,"year":-2779,"type":1,"civs":[44,23],"region":937,"major":false,"epoch":false,"text":"A quarrel split the *Jalabaru*. The *Osene* left for Amassa."}
+{"id":26,"year":-2779,"type":1,"civs":[45,30],"region":586,"major":false,"epoch":false,"text":"A quarrel split the *Belinan*. The *Luban* left for Dorngrad."}
+{"id":27,"year":-2775,"type":1,"civs":[37],"region":1320,"major":false,"epoch":false,"text":"*Hanikoru* clans settled the Tikiti river valley."}
+{"id":28,"year":-2774,"type":1,"civs":[20],"region":284,"major":false,"epoch":false,"text":"*Dornani* clans settled the Volava river delta."}
+{"id":29,"year":-2771,"type":1,"civs":[46,29],"region":860,"major":false,"epoch":false,"text":"*Letharia* hunters left the *Stavor* to follow the herds to Amos."}
+{"id":30,"year":-2759,"type":6,"civs":[2],"region":115,"major":false,"epoch":false,"text":"The climate eased, and *Radoa* saw ordinary winters again."}
+{"id":31,"year":-2754,"type":1,"civs":[31],"region":238,"major":false,"epoch":false,"text":"The first fields were sown at *Tumaranui* by the *Hanikou*."}
+{"id":32,"year":-2753,"type":1,"civs":[16],"region":1254,"major":false,"epoch":false,"text":"The *Anoraa* gave up wandering and built huts at *Tikipu*."}
+{"id":33,"year":-2744,"type":1,"civs":[11],"region":552,"major":false,"epoch":false,"text":"*Tumalani* clans settled the Lokopu river valley."}
+{"id":34,"year":-2738,"type":1,"civs":[39],"region":1213,"major":false,"epoch":false,"text":"The *Wailala* gave up wandering and built huts at *Tanlamea*."}
+{"id":35,"year":-2732,"type":1,"civs":[42],"region":647,"major":false,"epoch":false,"text":"*Grimlund* clans settled the Vinfell river valley."}
+{"id":36,"year":-2731,"type":1,"civs":[28],"region":201,"major":false,"epoch":false,"text":"The *Coranara* gave up wandering and built huts at *Lirerentum*."}
+{"id":37,"year":-2705,"type":1,"civs":[1],"region":1264,"major":false,"epoch":false,"text":"The first fields were sown at *Sylmor* by the *Gweneth*."}
+{"id":38,"year":-2705,"type":1,"civs":[41],"region":471,"major":false,"epoch":false,"text":"The *Corane* gave up wandering and built huts at *Anonarua*."}
+{"id":39,"year":-2693,"type":1,"civs":[43],"region":321,"major":false,"epoch":false,"text":"The *Kovan* gave up wandering and built huts at *Milenov*."}
+{"id":40,"year":-2681,"type":1,"civs":[14],"region":1355,"major":false,"epoch":false,"text":"The first fields were sown at *Ralanui* by the *Manolaa*."}
+{"id":41,"year":-2666,"type":1,"civs":[18],"region":343,"major":false,"epoch":false,"text":"The first fields were sown at *Sylith* by the *Brenering*."}
+{"id":42,"year":-2662,"type":1,"civs":[40],"region":712,"major":false,"epoch":false,"text":"The *Ostrineni* gave up wandering and built huts at *Vaelon*."}
+{"id":43,"year":-2661,"type":7,"civs":[21],"region":331,"major":false,"epoch":false,"text":"*Lysiveth* became *Lyshiveth* in the speech of the *Sylasa*."}
+{"id":44,"year":-2645,"type":1,"civs":[32],"region":303,"major":false,"epoch":false,"text":"The first fields were sown at *Tveron* by the *Lubor*."}
+{"id":45,"year":-2641,"type":1,"civs":[25],"region":1348,"major":false,"epoch":false,"text":"The first fields were sown at *Rakomea* by the *Lorau*."}
+{"id":46,"year":-2636,"type":1,"civs":[45],"region":586,"major":false,"epoch":false,"text":"The first fields were sown at *Dorngrad* by the *Luban*."}
+{"id":47,"year":-2620,"type":7,"civs":[40],"region":712,"major":false,"epoch":false,"text":"Crowded herds led part of the *Dornan* from Vaelon to Borava."}
+{"id":48,"year":-2615,"type":1,"civs":[13],"region":572,"major":false,"epoch":false,"text":"The first fields were sown at *Solora* by the *Seferene*."}
+{"id":49,"year":-2603,"type":1,"civs":[23],"region":1084,"major":true,"epoch":false,"text":"The clans around *Darimabad* swore loyalty to the chief of *Jalabaru*."}
+{"id":50,"year":-2601,"type":1,"civs":[44],"region":984,"major":false,"epoch":false,"text":"The first fields were sown at *Qarubad* by the *Osene*."}
+{"id":51,"year":-2596,"type":1,"civs":[47,20],"region":338,"major":false,"epoch":false,"text":"The *Dravenan* parted from the *Dornani* and set out for Borinin."}
+{"id":52,"year":-2593,"type":1,"civs":[3],"region":1127,"major":false,"epoch":false,"text":"The first fields were sown at *Ashabad* by the *Basad*."}
+{"id":53,"year":-2574,"type":7,"civs":[4],"region":651,"major":false,"epoch":false,"text":"*Tikilatal* was renamed *Pelamea*."}
+{"id":54,"year":-2549,"type":2,"civs":[23,3],"region":1127,"major":false,"epoch":false,"text":"A marriage brought the *Basad* of Ashabad under *Jalabaru*."}
+{"id":55,"year":-2535,"type":7,"civs":[39],"region":1213,"major":false,"epoch":false,"text":"Crowded herds led part of the *Orui* from Tanlamea to Waimea."}
+{"id":56,"year":-2531,"type":1,"civs":[47],"region":338,"major":false,"epoch":false,"text":"*Dravenan* clans settled the Borinin plain."}
+{"id":57,"year":-2512,"type":1,"civs":[48,44],"region":1184,"major":false,"epoch":false,"text":"A quarrel split the *Osene*. The *Kharush* left for Qarabtal."}
+{"year":-2499,"stateHash":"c6e649e8eceda81d"}

@@ -1,21 +1,28 @@
-import { Application, BufferImageSource, Container, Sprite, Text, Texture, type TextStyleOptions } from "pixi.js";
+import { Application, BufferImageSource, Container, RenderTexture, Sprite, Text, Texture, type TextStyleOptions, type WebGLRenderer } from "pixi.js";
 import type { Civ, HistoryEvent, MapLabel, RegionInfo, Settlement, WorldInfo } from "../contract";
-import { MARKERS, SETTLEMENTS, withFlag } from "../sprites/grids";
+import { MARKERS, ageGroup, settlementGrid, variantOf, withFlag } from "../sprites/grids";
 import { paintSprite } from "../sprites/paint";
-import type { Store } from "../store";
+import type { Moment } from "../store";
 import { Camera, type Point } from "./camera";
+import { DeepLand, type Prop, type Way } from "./deep/land";
+import { SHADE } from "./deep/palette-pairs";
 import { fitBoxes, overlap, turnedBox, type Box } from "./labels";
-import { CIV_COLORS, COAST_FOAM, EVENT_COLORS, LABEL_INK, OCEAN_DEEP } from "./palette";
+import { CIV_COLORS, COAST_FOAM, EVENT_COLORS, LABEL_INK, OCEAN_DEEP, PAPER } from "./palette";
 import { PoliticalLayer } from "./political";
 import { paintTerrain, type TerrainLayers } from "./terrain";
 
-export type MapMode = "political" | "terrain";
+/** "political", "terrain", or one that a feature added. */
+export type MapMode = string;
+
+/** Where a feature can draw, from bottom to top. All are measured in cells.
+ * land: right over the terrain. ground: under the towns. air: over the towns. sky: over everything but text. */
+export type LayerName = "land" | "ground" | "air" | "sky";
 
 export interface MapEvents {
   /** The pointer rests on a settlement, or on nothing. Position in page pixels. */
   hover(settlement: Settlement | null, at: Point): void;
   /** A click on the land or a settlement of a civ, or 0 for none. */
-  pick(civ: number): void;
+  pick(civ: number, settlement: Settlement | null): void;
 }
 
 interface RealmLabel {
@@ -35,12 +42,16 @@ interface Town {
   capital: boolean;
 }
 
+/** Pause between two pictures of a quiet 3D view, for waves and smoke. */
+const WAVE_MS = 90;
 const MARKER_MS = 4_000;
 const MOST_MARKERS = 5;
 /** Page pixels the pointer may move during a click. More than that is a drag. */
 const CLICK_SLOP = 5;
 /** How far a realm name may move from the middle of the realm to avoid towns, in cells. */
 const LABEL_REACH = 60;
+/** How far each settlement size spreads in 3D, in cells. */
+const TOWN_REACH = [1.6, 2.6, 4, 4.8, 5, 6, 6.6, 7] as const;
 /** A realm name stays put unless another place is better by this many cells. */
 const LABEL_SLACK = 12;
 
@@ -57,17 +68,38 @@ export class MapView {
   readonly #world = new Container();
   readonly #townLayer = new Container({ sortableChildren: true });
   readonly #markerLayer = new Container();
+  readonly #layers: Record<LayerName, Container> = {
+    land: new Container(),
+    ground: new Container(),
+    air: new Container(),
+    sky: new Container(),
+  };
+  readonly #modeListeners: ((mode: MapMode) => void)[] = [];
+  readonly #animations = new Set<(now: number) => boolean>();
   /** Text, measured in screen pixels so it stays the same size at every zoom. */
   readonly #text = new Container();
   readonly #places: { text: Text; at: Point; sea: boolean }[] = [];
   readonly #realms = new Map<number, RealmLabel>();
   readonly #towns = new Map<number, Town>();
   readonly #looks = new Map<string, Texture>();
-  readonly #markers: Sprite[] = [];
+  readonly #haloed = new WeakSet<Text>();
+  readonly #markers: { sprite: Sprite; shape: keyof typeof MARKERS; type: number; at: Point }[] = [];
   #mode: MapMode = "political";
   #scale = 1;
   #redraw = 0;
   #labelsMoved = true;
+  /** The 3D view, made when it is first needed. Null when the graphics card cannot do it. */
+  #deep: DeepLand | null;
+  readonly #flatLand: Sprite;
+  readonly #plainLand: Sprite;
+  readonly #drape: RenderTexture;
+  readonly #over: RenderTexture;
+  #newWays: readonly Way[] | null = null;
+  readonly #props: { flat: readonly Container[]; list: () => readonly Prop[] }[] = [];
+  readonly #still = matchMedia("(prefers-reduced-motion: reduce)");
+  #moment: Moment | null = null;
+  #lastDraw = 0;
+  #waves = 0;
 
   static async create(
     parent: HTMLElement,
@@ -96,12 +128,25 @@ export class MapView {
     this.#cellRegion = layers.cellRegion;
     this.camera = new Camera(world.width, world.height);
     this.#political = new PoliticalLayer(world.width, layers.biome, layers.cellRegion, world.regionCount);
-    const terrain = new Uint8Array(paintTerrain(layers).buffer);
+    const picture = (plain: boolean) => new Sprite(pixelTexture(new Uint8Array(paintTerrain(layers, plain).buffer), world.width, world.height));
+    this.#flatLand = picture(false);
+    this.#plainLand = picture(true);
+    this.#plainLand.renderable = false;
+    this.#drape = RenderTexture.create({ width: world.width, height: world.height, scaleMode: "nearest" });
+    this.#over = RenderTexture.create({ width: world.width, height: world.height, scaleMode: "nearest" });
+    const gl = (app.renderer as WebGLRenderer).gl as WebGL2RenderingContext | undefined;
+    this.#deep = gl instanceof WebGL2RenderingContext ? new DeepLand(gl, layers) : null;
+    app.renderer.resetState();
     this.#tint = new Sprite(pixelTexture(this.#political.pixels, world.width, world.height, true));
     this.#world.addChild(
-      new Sprite(pixelTexture(terrain, world.width, world.height)),
+      this.#flatLand,
+      this.#plainLand,
+      this.#layers.land,
       this.#tint,
+      this.#layers.ground,
       this.#townLayer,
+      this.#layers.air,
+      this.#layers.sky,
       this.#markerLayer,
     );
     app.stage.addChild(this.#world, this.#text);
@@ -113,7 +158,8 @@ export class MapView {
 
   // ---- What the simulation changed ----
 
-  update(store: Store, owner: Uint16Array): void {
+  /** `store` may also be a moment in the past. */
+  update(store: Moment, owner: Uint16Array): void {
     const touched = this.#political.update(owner, store.civs);
     if (touched.size > 0) {
       this.#tint.texture.source.update();
@@ -123,6 +169,7 @@ export class MapView {
       if (!store.standing.has(id)) this.#removeTown(id, town);
     }
     for (const settlement of store.standing.values()) this.#syncTown(settlement, store);
+    this.#moment = store;
     if (this.#labelsMoved || touched.size > 0) this.changed();
   }
 
@@ -132,8 +179,74 @@ export class MapView {
     this.changed();
   }
 
+  // ---- For features ----
+
+  get mode(): MapMode {
+    return this.#mode;
+  }
+
+  /** Screen pixels per CSS pixel. */
+  get scale(): number {
+    return this.#scale;
+  }
+
+  /** False where the graphics card cannot draw the land in 3D. */
+  get canGoDeep(): boolean {
+    return this.#deep !== null;
+  }
+
+  /** Whether zooming in shows the land in 3D. */
+  setDeep(on: boolean): void {
+    this.camera.ground = on && this.#deep ? this.#deep.heights : null;
+    this.#labelsMoved = true;
+    this.changed();
+  }
+
+  /** Things that stand on the land in 3D, and the flat containers they take the place of. */
+  addProps(flat: readonly Container[], list: () => readonly Prop[]): void {
+    this.#props.push({ flat, list });
+  }
+
+  /** Roads, railways and sea lanes for the 3D view. Call it only when they changed. */
+  setWays(ways: readonly Way[]): void {
+    // They wait for the next 3D frame. Touching the graphics card between frames confuses Pixi about
+    // its clear color, and then the sea floods the land.
+    this.#newWays = ways;
+    this.changed();
+  }
+
+  layer(name: LayerName): Container {
+    return this.#layers[name];
+  }
+
+  onMode(listener: (mode: MapMode) => void): void {
+    this.#modeListeners.push(listener);
+    listener(this.#mode);
+  }
+
+  /** Calls `step` before every frame until it returns false. Return false whenever nothing moves,
+   * so a quiet map costs nothing. Starting one that already runs does nothing. */
+  animate(step: (now: number) => boolean): void {
+    this.#animations.add(step);
+    this.changed();
+  }
+
+  /** Turns a spot on the map into page pixels. */
+  toPage(x: number, y: number): Point {
+    const at = this.camera.toScreen({ x, y });
+    return { x: at.x / this.#scale, y: at.y / this.#scale };
+  }
+
+  /** Moves the map so this spot is in the middle. Keeps the zoom. */
+  centerOn(x: number, y: number): void {
+    this.camera.lookAt({ x, y });
+    this.#labelsMoved = true;
+    this.changed();
+  }
+
   setMode(mode: MapMode): void {
     this.#mode = mode;
+    for (const listener of this.#modeListeners) listener(mode);
     this.#tint.visible = mode === "political";
     this.#labelsMoved = true;
     this.changed();
@@ -151,16 +264,17 @@ export class MapView {
     });
     marker.position.set(spot.x, spot.y - 18);
     this.#markerLayer.addChild(marker);
-    this.#markers.push(marker);
+    const entry = { sprite: marker, shape, type: event.type, at: { x: spot.x, y: spot.y } } as const;
+    this.#markers.push(entry);
     const remove = () => {
-      const index = this.#markers.indexOf(marker);
+      const index = this.#markers.indexOf(entry);
       if (index < 0) return;
       this.#markers.splice(index, 1);
       marker.destroy();
       this.changed();
     };
     setTimeout(remove, MARKER_MS);
-    if (this.#markers.length > MOST_MARKERS) this.#markers.shift()?.destroy();
+    if (this.#markers.length > MOST_MARKERS) this.#markers.shift()?.sprite.destroy();
     this.changed();
   }
 
@@ -209,13 +323,90 @@ export class MapView {
   }
 
   #draw(): void {
+    const now = performance.now();
+    const gliding = this.camera.glide(this.#still.matches ? 1e6 : Math.min(60, now - this.#lastDraw));
+    this.#lastDraw = now;
+    if (gliding) this.#labelsMoved = true;
+    for (const step of this.#animations) if (!step(now)) this.#animations.delete(step);
+    const deep = this.camera.deep;
+    if (deep) this.#drawDeep(now);
+    else this.#drawFlat();
+    const { dataset } = this.#app.canvas;
+    dataset.zoom = String(this.camera.zoom);
+    dataset.view = gliding ? "gliding" : deep ? "deep" : "flat";
+    if (this.#animations.size > 0 || gliding) this.changed();
+    else if (deep && !this.#still.matches && !this.#waves) {
+      this.#waves = window.setTimeout(() => {
+        this.#waves = 0;
+        if (!document.hidden) this.changed();
+      }, WAVE_MS);
+    }
+  }
+
+  #drawFlat(): void {
     const { zoom, offset } = this.camera;
+    this.#showLayers("all");
+    this.#tint.alpha = 1;
     this.#world.position.set(offset.x, offset.y);
     this.#world.scale.set(zoom);
     this.#text.position.set(offset.x, offset.y);
     if (this.#labelsMoved) this.#arrangeLabels();
     this.#app.render();
-    this.#app.canvas.dataset.zoom = String(zoom);
+  }
+
+  /** Which parts of the flat map to draw. In 3D it is painted on the land in two pictures: what lies
+   * on the ground, and what hangs over everything. */
+  #showLayers(which: "all" | "ground" | "over" | "none"): void {
+    const all = which === "all";
+    const { land, ground, air, sky } = this.#layers;
+    this.#world.renderable = which !== "none";
+    this.#flatLand.renderable = this.#townLayer.renderable = this.#markerLayer.renderable = all;
+    this.#plainLand.renderable = which === "ground";
+    for (const part of [land, this.#tint, ground]) part.renderable = all || which === "ground";
+    for (const part of [air, sky]) part.renderable = all || which === "over";
+    for (const { flat } of this.#props) for (const part of flat) part.renderable = all;
+  }
+
+  #drawDeep(now: number): void {
+    const renderer = this.#app.renderer as WebGLRenderer;
+    this.#syncLand();
+    this.#world.position.set(0, 0);
+    this.#world.scale.set(1);
+    // Realm colors step back as the land itself gets interesting.
+    this.#tint.alpha = Math.min(1, Math.max(0.4, 1.45 - 0.2 * Math.log2(this.camera.scale)));
+    for (const [which, target] of [["ground", this.#drape], ["over", this.#over]] as const) {
+      this.#showLayers(which);
+      renderer.render({ container: this.#world, target, clear: true, clearColor: [0, 0, 0, 0] });
+    }
+    const time = this.#still.matches ? 0 : now / 1000;
+    const props = this.#props.flatMap(({ list }) => list());
+    for (const { shape, type, at } of this.#markers) {
+      props.push({
+        model: `marker ${shape}`, carve: { grid: MARKERS[shape], unit: 0.34, thick: 2 }, x: at.x, y: at.y,
+        lift: 6 + Math.sin(time * 3) * 0.3, turn: Math.sin(time * 1.6) * 0.6, color: SHADE.event + type,
+      });
+    }
+    if (this.#newWays) this.#deep!.setWays(this.#newWays);
+    this.#newWays = null;
+    const picture = (target: RenderTexture) => renderer.texture.getGlSource(target.source).texture;
+    this.#deep!.draw(this.camera, this.#app.canvas, { drape: picture(this.#drape), over: picture(this.#over), props, time, bare: this.#mode !== "political" && this.#mode !== "terrain", density: this.#scale });
+    renderer.resetState();
+
+    this.#showLayers("none");
+    this.#text.position.set(0, 0);
+    if (this.#labelsMoved) this.#arrangeDeepLabels();
+    renderer.render({ container: this.#app.stage, clear: false });
+  }
+
+  /** Tells the 3D view which settlements stand. */
+  #syncLand(): void {
+    const moment = this.#moment;
+    if (!moment) return;
+    const looks = [...this.#towns.values()].map(({ settlement, capital }) => {
+      const civ = moment.civs.get(settlement.civ);
+      return { id: settlement.id, x: settlement.x + 0.5, y: settlement.y + 0.5, size: settlement.size, group: ageGroup(civ?.age ?? 0), color: civ?.color ?? 0, capital };
+    });
+    this.#deep!.setTowns(looks);
   }
 
   // ---- Names ----
@@ -236,7 +427,7 @@ export class MapView {
     for (const [, label] of realms) {
       const { text } = label;
       text.visible = false;
-      if (this.#mode !== "political") continue;
+      if (this.#mode === "terrain") continue;
       const box = this.#findRoom(label, [...names, ...sprites.map((sprite) => sprite.box)]);
       text.position.set(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2));
       names.push(box);
@@ -268,13 +459,64 @@ export class MapView {
       const [x, y] = [Math.round(at.x * zoom), Math.round(at.y * zoom)];
       text.position.set(x, y);
       text.visible = sea;
-      if (sea) continue;
+      if (sea) {
+        this.#halo(text, false);
+        continue;
+      }
       const box = turnedBox(x, y, text.width / 1.2, text.height / 1.4, 0);
       if (!sprites.some((sprite) => sprite.town.sprite.visible && overlap(sprite.box, box) > 0)) items.push({ text, box });
     }
 
     const fits = fitBoxes(items.map((item) => item.box));
-    items.forEach((item, index) => (item.text.visible = fits[index]!));
+    items.forEach((item, index) => {
+      item.text.visible = fits[index]!;
+      if (fits[index]) this.#halo(item.text, false);
+    });
+  }
+
+  /** The same for the 3D view, where every name stands over its place. */
+  #arrangeDeepLabels(): void {
+    this.#labelsMoved = false;
+    const { width, height } = this.#app.renderer;
+    const items: { text: Text; box: Box }[] = [];
+    const show = (text: Text, at: Point, under = false): void => {
+      text.visible = false;
+      const [w, h] = [text.width, text.height];
+      if (at.x < -w || at.y < -h || at.x > width + w || at.y > height + h) return;
+      const [x, y] = [Math.round(at.x), Math.round(at.y)];
+      text.position.set(x, y);
+      items.push({ text, box: { x: x - w / 2, y: under ? y : y - h / 2, width: w, height: h } });
+    };
+    const realms = [...this.#realms.entries()].sort(([a, one], [b, two]) => two.land.length - one.land.length || a - b);
+    for (const [, label] of realms) {
+      label.text.visible = false;
+      if (this.#mode === "terrain") continue;
+      if (!label.region || !label.land.includes(label.region)) this.#findRoom(label, []);
+      const spot = this.#regions[label.region - 1];
+      if (spot) show(label.text, this.camera.toScreen(spot, 3));
+    }
+    const towns = [...this.#towns.values()].sort(
+      (a, b) => Number(b.capital) - Number(a.capital) || b.settlement.size - a.settlement.size || a.settlement.id - b.settlement.id,
+    );
+    for (const { text, settlement } of towns) {
+      const below = settlement.y + 1 + TOWN_REACH[settlement.size]! * 1.1;
+      show(text, this.camera.toScreen({ x: settlement.x + 0.5, y: below }), true);
+    }
+    for (const { text, at } of this.#places) show(text, this.camera.toScreen(at, 1));
+    const fits = fitBoxes(items.map((item) => item.box));
+    items.forEach((item, index) => {
+      item.text.visible = fits[index]!;
+      if (fits[index]) this.#halo(item.text, true);
+    });
+  }
+
+  /** Hills and roofs are busy, so names on them get a pale edge. */
+  #halo(text: Text, on: boolean): void {
+    if (this.#haloed.has(text) === on) return;
+    if (on) this.#haloed.add(text);
+    else this.#haloed.delete(text);
+    const light = text.style.fill === COAST_FOAM;
+    text.style.stroke = on ? { color: light ? OCEAN_DEEP : PAPER, width: 3, alpha: 0.55, join: "round" } : { width: 0 };
   }
 
   /** Finds the spot near the middle of a realm where its name covers the least. */
@@ -353,10 +595,13 @@ export class MapView {
 
   // ---- Settlements ----
 
-  #syncTown(settlement: Settlement, store: Store): void {
+  #syncTown(settlement: Settlement, store: Moment): void {
     const color = store.civs.get(settlement.civ)?.color ?? 0;
     const capital = store.isCapital(settlement);
-    const look = `${settlement.size}-${color}-${capital}`;
+    const age = ageGroup(store.civs.get(settlement.civ)?.age ?? 0);
+    const variant = variantOf(settlement.id);
+    // Everything the sprite depends on, so it is repainted only when one of these changes.
+    const look = `${settlement.size}-${age}-${variant}-${color}-${capital}`;
     let town = this.#towns.get(settlement.id);
     if (!town) {
       const sprite = new Sprite({ anchor: { x: 0.5, y: 1 } });
@@ -374,7 +619,7 @@ export class MapView {
     }
     const before = town.settlement;
     if (town.look !== look) {
-      const grid = SETTLEMENTS[settlement.size] ?? SETTLEMENTS[0];
+      const grid = settlementGrid(settlement.size, age + 3, variant);
       const [main, dark] = CIV_COLORS[color] ?? CIV_COLORS[0];
       town.sprite.texture = this.#look(`town-${look}`, capital ? withFlag(grid) : grid, main, dark);
       town.look = look;
@@ -418,6 +663,7 @@ export class MapView {
   }
 
   #townAt(point: Point): Settlement | null {
+    if (this.camera.deep) return this.#deepTownAt(point);
     const { x, y } = this.camera.toMap(point);
     let best: { away: number; settlement: Settlement } | null = null;
     for (const { settlement, sprite } of this.#towns.values()) {
@@ -426,6 +672,17 @@ export class MapView {
       if (dx > 9 || Math.abs(dy) > 9) continue;
       const away = Math.hypot(dx, dy);
       if (!best || away < best.away) best = { away, settlement };
+    }
+    return best?.settlement ?? null;
+  }
+
+  #deepTownAt(point: Point): Settlement | null {
+    let best: { away: number; settlement: Settlement } | null = null;
+    for (const { settlement } of this.#towns.values()) {
+      const at = this.camera.toScreen({ x: settlement.x + 0.5, y: settlement.y + 0.5 }, 0.4);
+      const reach = Math.max(12 * this.#scale, TOWN_REACH[settlement.size]! * this.camera.scale);
+      const away = Math.hypot(at.x - point.x, (at.y - point.y) * 1.3);
+      if (away < reach && (!best || away < best.away)) best = { away, settlement };
     }
     return best?.settlement ?? null;
   }
@@ -463,11 +720,14 @@ export class MapView {
       canvas.classList.add("dragging");
       this.#events.hover(null, page);
       this.camera.pan(now.x - held.x, now.y - held.y);
+      if (this.camera.deep) this.#labelsMoved = true;
       held = now;
       this.changed();
     });
     canvas.addEventListener("pointerup", (event) => {
-      if (pressed) this.#events.pick(this.#civAt(this.#at(event)));
+      if (!pressed) return;
+      const at = this.#at(event);
+      this.#events.pick(this.#civAt(at), this.#townAt(at));
     });
     for (const type of ["pointerup", "pointercancel"] as const) {
       canvas.addEventListener(type, () => {
@@ -500,7 +760,7 @@ export class MapView {
 }
 
 /** A texture whose pixels are never smoothed. */
-function pixelTexture(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, premultiplied = false): Texture {
+export function pixelTexture(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, premultiplied = false): Texture {
   const source = new BufferImageSource({
     resource: pixels,
     width,

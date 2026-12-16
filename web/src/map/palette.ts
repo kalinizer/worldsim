@@ -50,4 +50,18 @@ export const PAPER = "#F3ECDD";
 export const WAR = "#D2573F";
 export const NEUTRAL = "#8A857A";
 /** One color per event type code. */
-export const EVENT_COLORS = [WAR, "#D4A85A", "#5FAE7B", "#5EA1D0", NEUTRAL] as const;
+export const EVENT_COLORS = [WAR, "#D4A85A", "#5FAE7B", "#5EA1D0", NEUTRAL, "#7457A8", "#C46A2E", "#C05A8C", "#D4A02F", "#2C8C98", "#3B5FAE"] as const;
+
+/** Colors of the later ages. */
+export const LATER = {
+  brick: "#9A4F3C",
+  steel: "#7E8C99",
+  glass: "#9CC4D6",
+  light: "#FFD98A",
+  smog: "#6B6459",
+  fallout: "#A8B84A",
+  night: "#0E1626",
+  space: "#0B0E18",
+  mars: "#B5583A",
+  moon: "#C9C6BD",
+} as const;

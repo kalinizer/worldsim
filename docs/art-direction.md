@@ -54,6 +54,25 @@ Each biome has three shades. Base is the Figma color.
 - More than 12 civs can exist, so color alone never identifies one. Always show the name or emblem as well.
 - Tribes have no color. Their sprites use Stone `#8E8476` in place of the civ color, and Dark stone `#635C53` in place of the dark one.
 
+## Colors of the later ages
+
+| Name | Color | Use |
+|---|---|---|
+| Brick | `#9A4F3C` | Factories, chimneys, city houses |
+| Steel | `#7E8C99` | Trains, ships, towers, rockets |
+| Glass | `#9CC4D6` | Windows, tall buildings |
+| City light | `#FFD98A` | Lit windows, cities at night |
+| Smog | `#6B6459` | Smoke and dirty air |
+| Fallout | `#A8B84A` | Land after a nuclear strike |
+| Night | `#0E1626` | Nightfall over the map |
+| Space | `#0B0E18` | Behind the sky panel |
+| Mars | `#B5583A` | Mars |
+| Moon | `#C9C6BD` | The Moon |
+
+On the map, frost uses the Snow shades, floods use Ocean shallow, ash uses Dark stone, revolts use War, droughts use the Desert shades, and plague uses Violet. Faiths and peoples use the 12 civ colors. Overlays are painted cell by cell, with flat alpha and no blur.
+
+Event colors: Religion is Violet, Disaster is Rust, Culture is Rose, Economy is Ochre, Politics is Teal, Exploration is Cobalt.
+
 ## Interface
 
 | Token | Color | Use |
@@ -110,11 +129,27 @@ Map labels keep their size at every zoom level and are drawn smoothly. The no-bl
 
 ## Pixels and zoom
 
-- One cell is one map pixel. Zoom is 1x, 2x, 4x or 8x, with nearest-neighbor scaling.
+- One cell is one map pixel. The flat map is shown at 1x and 2x, and at 4x and 8x when 3D is switched off, with nearest-neighbor scaling.
 - The default is 2x, which fills a 1920 x 1080 window exactly. Windows narrower than 1,248 pixels start at 1x.
 - Zoom counts real screen pixels. On a display scaled to 125% or 150%, size the canvas in device pixels, or the pixels come out uneven.
 - Round the camera position to whole screen pixels.
 - Sprites are part of the map and scale with it.
+
+## The land in 3D
+
+Asked for by the user on 2026-12-17: the flat map from far away, and real land up close, like the map in Crusader Kings 3 but in the style of the first PlayStation. The code is in `web/src/map/deep/`.
+
+- **When:** zooming past 2x tips the view over and raises the hills. Levels are 4x, 8x, 16x, 32x and 64x. The view glides between them, and the spot under the pointer stays in place. A switch above the zoom buttons turns 3D off.
+- **Small, then enlarged:** the picture is drawn about 400 lines high and blown up with hard pixels. Never smooth it.
+- **The flat map lies on top:** everything on the `land` and `ground` layers is painted onto the hills, and `air` and `sky` hang over them. So every map mode works in 3D without extra code.
+- **Shapes:** low-poly, flat faces, at most a few hundred corners each, in `models.ts`. Site sprites are carved into solids by `carve` in `mesh.ts`.
+- **Colors:** only the palette above. Light, haze and the dither pattern may change the result, as the civ tint does. Light comes from the left and slightly from the front.
+- **Outlines:** one small pixel, on the edge of things that stand out from what is behind them. Softer on trees.
+- **Shadows** repaint the ground in a darker shade, so two shadows never add up.
+- **Realm tint** fades from full at 8x to 40% at 64x, so the land shows. Woods take on a little of it.
+- **Night:** windows light up one by one in City light, and lit land becomes a scatter of lamps.
+- **Towns** are laid out from their id, size, age and color, so the same town always looks the same. Below 6 pixels per cell they use fewer, larger buildings.
+- **Names** get a pale edge in 3D, because hills and roofs are busy.
 
 ## Sprites
 
@@ -131,6 +166,14 @@ Stored in `web/src/sprites/` as rows of text. Each character is one pixel.
 | `6` | Civ dark |
 | `7` | Leaf, the Forest base `#738D5C` |
 | `8` | Dark stone `#635C53` |
+| `9` | Brick `#9A4F3C` |
+| `a` | Steel `#7E8C99` |
+| `b` | Glass `#9CC4D6` |
+| `c` | City light `#FFD98A` |
+| `d` | War `#D2573F` |
+| `e` | Water, the Ocean shallow base `#4D707D` |
+| `f` | Mars `#B5583A` |
+| `g` | Moon `#C9C6BD` |
 
 Example, a camp:
 
@@ -162,6 +205,9 @@ Example, a camp:
 | Town | Cluster of paper-colored houses with civ roofs | Ancient |
 | Walled town | Town inside a low stone wall with a gate | Ancient |
 | Castle | Stone keep with two towers | Medieval |
+| City | Dense houses around a domed hall | Sail |
+| Factory city | Brick halls with smoking chimneys | Industrial |
+| Metropolis | Steel and glass towers | Modern |
 
 - Outline every sprite in Label ink, so it reads on any biome.
 - Show the civ color in at least 8 pixels.
@@ -202,8 +248,6 @@ When the civ panel opens, the map mode and zoom controls move left to stay visib
 |---|---|---|
 | Smooth coastlines and soft shading | Pixel map with three flat shades | `CLAUDE.md` art rules |
 | 32 px settlement icons, one per age and rank | 16 x 16 sprites in five sizes, plus a capital flag | `CLAUDE.md` art rules |
-| Six ages in the track | Three: Tribal, Ancient, Medieval | Version 1 scope |
-| Religion map mode | Political and Terrain only | Religion is not simulated |
-| "Monarchy" in the civ panel | Age and trend only | Government is not simulated |
+| Six ages in the track | Eight, up to Space | `VISION.md` |
 | Solid relation badges in the civ panel | Tinted badges, as on the style sheet | Contrast |
 | Light text on brass filter chips | Canvas-colored text | Contrast |

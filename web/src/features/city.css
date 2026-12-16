@@ -1,0 +1,56 @@
+#city-panel .name { font: 500 28px/1.1 var(--serif); }
+.city-picture {
+  display: block;
+  width: 392px;
+  max-width: 100%;
+  aspect-ratio: 196 / 120;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  image-rendering: pixelated;
+  background: var(--canvas);
+}
+.city-kicker { margin: 12px 0 2px; font: 600 11px/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--brass); }
+.city-kicker.ended { color: var(--war); }
+.city-former { margin: 4px 0 0; color: var(--text-secondary); font: 400 italic 16px/1.3 var(--serif); }
+.city-former strong { font-weight: 500; color: var(--text-primary); }
+.city-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 14px 0 0; font: 500 13px/1.35 var(--sans); }
+.city-facts dt { color: var(--text-muted); }
+.city-facts dd { margin: 0; color: var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.city-goods span { padding: 1px 8px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-secondary); }
+#city-panel h3 {
+  margin: 18px 0 6px;
+  font: 600 11px/1 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.city-owner, .city-event {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: 500 13px/1.35 var(--sans);
+  text-align: left;
+}
+.city-event { cursor: pointer; }
+.city-event:hover, .city-event:focus-visible { background: var(--surface-raised); outline: 1px solid var(--brass); }
+.city-owner time, .city-event time { margin-left: auto; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.city-list { margin: 0; padding: 0; list-style: none; }
+.city-event .event-icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.city-open {
+  margin-top: 14px;
+  padding: 7px 12px;
+  border: 1px solid var(--brass);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--brass);
+  font: 600 13px/1 var(--sans);
+  cursor: pointer;
+}
+.city-open:hover, .city-open:focus-visible { background: var(--brass); color: var(--canvas); }
+@media (prefers-reduced-motion: reduce) { .city-picture { transition: none; } }

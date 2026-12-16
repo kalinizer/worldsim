@@ -1,7 +1,16 @@
-import type { Changes, Civ, HistoryEvent, Settlement } from "./contract";
+import type { Bloc, Changes, Civ, Climate, Faith, Folk, HistoryEvent, Person, Route, Settlement, Site, Stat } from "./contract";
+
+/** What the map needs to know about one moment, now or in the past. */
+export interface Moment {
+  readonly year: number;
+  readonly civs: ReadonlyMap<number, Civ>;
+  /** Settlements that stand at this moment. */
+  readonly standing: ReadonlyMap<number, Settlement>;
+  isCapital(settlement: Settlement): boolean;
+}
 
 /** Everything the page has been told so far. A read-only copy of what the core owns. */
-export class Store {
+export class Store implements Moment {
   year = 0;
   /** Every civ and settlement ever, including dead ones. */
   readonly civs = new Map<number, Civ>();
@@ -10,6 +19,16 @@ export class Store {
   readonly events: HistoryEvent[] = [];
   /** Living settlements only. */
   readonly standing = new Map<number, Settlement>();
+  /** These hold every record ever, including ended ones. */
+  readonly faiths = new Map<number, Faith>();
+  readonly folks = new Map<number, Folk>();
+  readonly persons = new Map<number, Person>();
+  readonly routes = new Map<number, Route>();
+  readonly sites = new Map<number, Site>();
+  readonly blocs = new Map<number, Bloc>();
+  /** One per decade, oldest first. */
+  readonly stats: Stat[] = [];
+  climate: Climate = { temperature: 0, era: 0, warming: 0 };
   readonly #realms = new Map<number, Civ>();
   /** The furthest age any realm has reached. */
   furthestAge = 0;
@@ -31,6 +50,14 @@ export class Store {
       else this.standing.delete(settlement.id);
     }
     this.events.push(...changes.events);
+    keep(this.faiths, changes.faiths);
+    keep(this.folks, changes.folks);
+    keep(this.persons, changes.persons);
+    keep(this.routes, changes.routes);
+    keep(this.sites, changes.sites);
+    keep(this.blocs, changes.blocs);
+    this.stats.push(...changes.stats);
+    this.climate = changes.climate;
   }
 
   event(id: number): HistoryEvent | undefined {
@@ -46,4 +73,8 @@ export class Store {
     const civ = this.civs.get(settlement.civ);
     return civ !== undefined && civ.stage > 0 && civ.capital === settlement.id;
   }
+}
+
+function keep<T extends { id: number }>(map: Map<number, T>, records: readonly T[]): void {
+  for (const record of records) map.set(record.id, record);
 }

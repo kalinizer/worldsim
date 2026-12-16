@@ -52,3 +52,43 @@ test("the same seed names the same world", async ({ page }) => {
   await page.reload();
   await expect(page.locator("#world-name")).toHaveText(name);
 });
+
+/** Nine buttons like the features add, to see how the bar copes. */
+async function addFakeTools(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const tools = document.getElementById("tools")!;
+    for (let index = 0; index < 9; index++) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-label", `Fake ${index}`);
+      button.innerHTML = '<svg viewBox="0 0 18 18"><path d="M3 9h12M9 3v12" /></svg>';
+      tools.append(button);
+    }
+    tools.hidden = false;
+  });
+}
+
+for (const width of [1920, 1440, 1280, 1000, 700, 650, 760, 800]) {
+  test(`the top bar does not overlap at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await addFakeTools(page);
+    await page.getByRole("button", { name: "25 years per second" }).click();
+    await page.waitForTimeout(2_500);
+    const boxes = await page.evaluate(() =>
+      [".world-box", "#tools", ".time", ".speed"].map((selector) => {
+        const rect = document.querySelector(selector)!.getBoundingClientRect();
+        return { selector, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+      }),
+    );
+    for (const [index, one] of boxes.entries()) {
+      expect(one.right, `${one.selector} stays inside the page`).toBeLessThanOrEqual(width + 0.5);
+      for (const other of boxes.slice(index + 1)) {
+        const apart = one.right <= other.left || other.right <= one.left || one.bottom <= other.top || other.bottom <= one.top;
+        expect(apart, `${one.selector} and ${other.selector}`).toBe(true);
+      }
+    }
+    const buttons = await page.locator("#tools button").evaluateAll((all) => new Set(all.map((one) => Math.round(one.getBoundingClientRect().top))).size);
+    expect(buttons, "rows of tool buttons").toBeLessThanOrEqual(width < 800 ? 3 : 1);
+    await page.screenshot({ path: `test-results/top-bar-${width}.png` });
+  });
+}

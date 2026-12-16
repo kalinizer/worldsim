@@ -19,6 +19,22 @@ pub enum Stream {
     War = 7,
     Unrest = 8,
     Learning = 9,
+    Faith = 10,
+    Politics = 11,
+    Economy = 12,
+    Voyages = 13,
+    Works = 14,
+    Disasters = 15,
+    Folk = 16,
+    Blocs = 17,
+    Space = 18,
+    /// Where coal, iron and oil lie. Rolled once, when the world is made.
+    Resources = 19,
+    Paths = 20,
+    Dynasty = 21,
+    Memory = 22,
+    Genius = 23,
+    Warfare = 24,
 }
 
 pub struct Rng(ChaCha8Rng);

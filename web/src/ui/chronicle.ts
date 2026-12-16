@@ -70,6 +70,7 @@ export class Chronicle {
     if (civ !== undefined) {
       this.#filter.civ = civ;
       this.#filter.type = null;
+      this.#filter.turning = false;
       this.#filter.search = this.#search.value = "";
       this.#drawTypes();
     }
@@ -166,7 +167,7 @@ export class Chronicle {
     }
     const row = make(
       "button",
-      { type: "button", class: "log-row", title: "Show on the map", "aria-pressed": String(event.id === this.#picked) },
+      { type: "button", class: event.epoch ? "log-row epoch" : "log-row", title: "Show on the map", "aria-pressed": String(event.id === this.#picked) },
       make("span", { class: "caption when" }, formatYear(event.year)),
       eventIcon(event.type),
       eventText(event.text),
@@ -201,14 +202,21 @@ export class Chronicle {
   #drawTypes(): void {
     const set = (type: number | null) => {
       this.#filter.type = type;
+      this.#filter.turning = false;
       this.#drawTypes();
       this.#rebuild();
     };
     refill(
       element("type-chips"),
-      chip("All", "type-all", this.#filter.type === null, () => set(null)),
+      chip("All", "type-all", this.#filter.type === null && !this.#filter.turning, () => set(null)),
+      chip("Turning points", "type-turning", this.#filter.turning === true, () => {
+        this.#filter.type = null;
+        this.#filter.turning = true;
+        this.#drawTypes();
+        this.#rebuild();
+      }),
       ...EVENT_TYPES.map((name, type) =>
-        chip(name, `type-${type}`, this.#filter.type === type, () => set(type), EVENT_COLORS[type]),
+        chip(name, `type-${type}`, this.#filter.type === type && !this.#filter.turning, () => set(type), EVENT_COLORS[type]),
       ),
     );
   }

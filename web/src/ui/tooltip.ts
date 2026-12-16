@@ -2,7 +2,7 @@ import type { Settlement } from "../contract";
 import type { Store } from "../store";
 import { formatYear } from "../year";
 import { dot, element, make, refill } from "./dom";
-import { civColor, formatPeople } from "./text";
+import { SIZES, civColor, formatPeople } from "./text";
 
 /** A small card next to the pointer that describes a settlement. */
 export class Tooltip {
@@ -12,6 +12,8 @@ export class Tooltip {
     const civ = store.civs.get(settlement.civ);
     const people = `${formatPeople(settlement.population)} people`;
     // A camp already carries the name of its tribe.
+    const former = settlement.formerNames.at(-1);
+    const size = SIZES[settlement.size] ?? "Settlement";
     const owner = settlement.size === 0 ? "Wandering tribe" : (civ?.name ?? "Nobody");
     refill(
       this.#box,
@@ -21,11 +23,12 @@ export class Tooltip {
         make("strong", {}, settlement.name),
         store.isCapital(settlement) && make("span", { class: "tag" }, "Capital"),
       ),
+      former ? make("div", { class: "tooltip-line caption" }, `once ${former}`) : null,
       make(
         "div",
         { class: "tooltip-line caption" },
         dot(civColor(civ)),
-        `${owner} · ${people} · founded ${formatYear(settlement.foundedYear)}`,
+        `${size} · ${owner} · ${people} · founded ${formatYear(settlement.foundedYear)}`,
       ),
     );
     this.#box.hidden = false;

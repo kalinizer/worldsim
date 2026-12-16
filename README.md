@@ -1,8 +1,10 @@
 # World history sim
 
-Press play and watch a generated world go from wandering tribes to kingdoms and empires. Nobody plays. Civilizations rise, trade, fight and fall on their own, and the history log writes itself.
+Press play and watch a generated world go from wandering tribes to the space age. Nobody plays. Civilizations rise, trade, pray, fight and fall on their own, and the history log writes itself.
 
-Version 1 covers 3,000 BCE to about 1,500 CE in three ages: tribal, ancient and medieval. Nothing stops the clock after that, but the balance is only tuned up to there.
+It covers 3,000 BCE to about 2,500 CE in eight ages: tribal, ancient, medieval, sail, industrial, modern, information and space. Nothing stops the clock after that, but the balance is only tuned up to there.
+
+From far away the map is flat pixel art. Zoom in and it becomes low-poly 3D land with hills, woods, towns and traffic.
 
 ## Start it
 
@@ -22,12 +24,20 @@ Then open http://localhost:5173. Run `npm run core` again whenever something in 
 | Do this | To |
 |---|---|
 | Space | Pause or play |
-| Speed buttons | Run 1, 5 or 25 years per second. All 4,500 years take 3 minutes at the fastest speed. |
-| Drag, scroll | Move and zoom the map |
-| Click a realm or town | See its people, history and neighbors |
+| Speed buttons | Run 1, 5 or 25 years per second. All 5,500 years take under 4 minutes at the fastest speed. |
+| Drag, scroll | Move and zoom the map. Past 2x the land turns 3D. |
+| 3D button | Keep the map flat at every zoom, or allow 3D again |
+| Click a realm | See its people, history, rulers and neighbors |
+| Click a town | See it from above, with its own history |
+| Map mode buttons | Color the map by realm, religion, people, wealth or development |
 | Point at a town | See its name, owner and size |
 | H | Open or close the Chronicle, the full history log |
 | / | Search the Chronicle |
+| G, P, T, O | Graphs, people, timeline and space |
+| N | Night: follow the clock, always, or off |
+| U | List of wonders and ruins |
+| M | Music on or off. It changes with the ages. |
+| A | Choose which moments pause the clock |
 | Escape | Close the open panel |
 | Click the world name | Visit another world by its seed |
 
@@ -36,7 +46,7 @@ The same seed always gives the same history, on every computer. Add `?seed=9127`
 ## How it works
 
 - `core/` holds the simulation, written in Rust and compiled to WebAssembly. It owns everything that happens.
-- `web/` holds the page: PixiJS draws the map and plain HTML draws the panels. The core runs in a Web Worker, so the page stays smooth.
+- `web/` holds the page: PixiJS draws the flat map, `web/src/map/deep/` draws the land in 3D, and plain HTML draws the panels. The core runs in a Web Worker, so the page stays smooth.
 - `docs/contracts.md` describes the data that crosses between the two.
 - `docs/art-direction.md` holds the colors, type and sprite rules.
 - `docs/build-plan.md` holds the milestones and targets.

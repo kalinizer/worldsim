@@ -1,0 +1,127 @@
+import type { Route } from "../contract";
+import { COAST_FOAM, rgb } from "../map/palette";
+
+export type Cell = readonly [number, number];
+
+const THATCH = rgb("#DCC793");
+const STONE = rgb("#8E8476");
+const DARK_STONE = rgb("#635C53");
+const FOAM = rgb(COAST_FOAM);
+
+/** Cells per second for caravan, sea, rail, highway and air. */
+export const SPEED = [1.2, 2.4, 7, 5, 9] as const;
+export const KIND_NAMES = ["Caravan trail", "Sea route", "Railway", "Highway", "Air route"] as const;
+
+/** Every whole cell on the straight line between two cells, both ends included. */
+export function bresenham(x0: number, y0: number, x1: number, y1: number): Cell[] {
+  const cells: Cell[] = [];
+  const dx = Math.abs(x1 - x0);
+  const dy = -Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1;
+  const sy = y0 < y1 ? 1 : -1;
+  let error = dx + dy;
+  let [x, y] = [x0, y0];
+  for (;;) {
+    cells.push([x, y]);
+    if (x === x1 && y === y1) return cells;
+    const double = 2 * error;
+    if (double >= dy) {
+      error += dy;
+      x += sx;
+    }
+    if (double <= dx) {
+      error += dx;
+      y += sy;
+    }
+  }
+}
+
+/** The cells a route runs over, from its first point to its last, with no gaps and no repeats. */
+export function trace(points: readonly number[]): Cell[] {
+  const cells: Cell[] = [];
+  const count = Math.floor(points.length / 2);
+  if (count === 1) return [[Math.round(points[0]!), Math.round(points[1]!)]];
+  for (let i = 1; i < count; i++) {
+    const line = bresenham(
+      Math.round(points[2 * i - 2]!),
+      Math.round(points[2 * i - 1]!),
+      Math.round(points[2 * i]!),
+      Math.round(points[2 * i + 1]!),
+    );
+    cells.push(...(i === 1 ? line : line.slice(1)));
+  }
+  return cells;
+}
+
+export function isOpen(route: Route, year: number): boolean {
+  return route.openedYear <= year && (route.closedYear === null || route.closedYear > year);
+}
+
+/** The routes that exist in a year, in id order. */
+export function openRoutes(routes: Iterable<Route>, year: number): Route[] {
+  return [...routes].filter((route) => isOpen(route, year)).sort((a, b) => a.id - b.id);
+}
+
+/** Changes whenever the lines have to be painted again. */
+export function lineKey(routes: readonly Route[]): string {
+  return routes.map((route) => `${route.id}.${route.kind}.${route.points.length}`).join(",");
+}
+
+/** Paints all lines into one RGBA picture. Pixels are opaque and overwrite each other, so shared stretches stay equal. */
+export function paintLines(routes: readonly Route[], paths: ReadonlyMap<number, Cell[]>, width: number, height: number) {
+  const pixels = new Uint8Array(width * height * 4);
+  const put = (x: number, y: number, color: readonly number[]): void => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    pixels.set([...color, 255], (y * width + x) * 4);
+  };
+  for (const kind of [0, 1, 2, 3]) {
+    for (const route of routes) {
+      if (route.kind !== kind) continue;
+      const path = paths.get(route.id) ?? [];
+      path.forEach(([x, y], i) => {
+        if (kind === 0 && i % 2 === 0) put(x, y, THATCH);
+        else if (kind === 1 && i % 3 === 1) put(x, y, FOAM);
+        else if (kind === 2) put(x, y, i % 2 === 0 ? DARK_STONE : STONE);
+        else if (kind === 3) {
+          put(x, y, STONE);
+          const next = path[Math.min(i + 1, path.length - 1)]!;
+          const before = path[Math.max(i - 1, 0)]!;
+          const flat = Math.abs(next[0] - before[0]) >= Math.abs(next[1] - before[1]);
+          put(flat ? x : x + 1, flat ? y + 1 : y, STONE);
+        }
+      });
+    }
+  }
+  return pixels;
+}
+
+export function vehicleCount(traffic: number): number {
+  return traffic >= 5 ? 3 : traffic >= 3 ? 2 : 1;
+}
+
+/** Where a vehicle is at a moment: an index into the path, and whether it heads for the end. Even pace there and back. */
+export function travel(steps: number, kind: number, seconds: number, id: number, index: number, count: number) {
+  if (steps <= 0) return { at: 0, exact: 0, forward: true };
+  const shift = 2 * (((id * 0.6180339887 + index / count) % 1 + 1) % 1);
+  const oneWay = steps / (SPEED[kind] ?? 2);
+  const phase = (((seconds / oneWay + shift) % 2) + 2) % 2;
+  const forward = phase < 1;
+  const exact = (forward ? phase : 2 - phase) * steps;
+  return { at: Math.round(exact), exact, forward };
+}
+
+/** The route nearest to a spot on the map, if one passes within `radius` cells. */
+export function nearest(paths: ReadonlyMap<number, Cell[]>, x: number, y: number, radius: number): number | null {
+  let best: number | null = null;
+  let least = radius * radius;
+  for (const [id, path] of paths) {
+    for (const [px, py] of path) {
+      const distance = (px + 0.5 - x) ** 2 + (py + 0.5 - y) ** 2;
+      if (distance < least || (distance === least && best !== null && id < best)) {
+        least = distance;
+        best = id;
+      }
+    }
+  }
+  return best;
+}

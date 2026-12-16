@@ -5,11 +5,17 @@
 use serde_json::Value;
 use world_sim_core::Sim;
 
+/// The event types, in the order of the contract.
+const KINDS: [&str; 11] = [
+    "war", "found", "diplo", "disc", "fall", "faith", "disaster", "culture", "economy", "politics",
+    "explore",
+];
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut numbers = args.iter().filter_map(|arg| arg.parse::<u32>().ok());
     let seed = numbers.next().unwrap_or(42);
-    let years = numbers.next().unwrap_or(4_500);
+    let years = numbers.next().unwrap_or(5_500);
     let major_only = args.iter().any(|arg| arg == "--major");
     let mut sim = Sim::new(seed);
     for _ in 0..years {
@@ -19,10 +25,9 @@ fn main() {
             if major_only && event["major"] != true {
                 continue;
             }
-            let kind =
-                ["war", "found", "diplo", "disc", "fall"][event["type"].as_u64().unwrap() as usize];
+            let kind = KINDS[event["type"].as_u64().unwrap() as usize];
             println!(
-                "{:6} {kind:5} {}",
+                "{:6} {kind:8} {}",
                 sim.year(),
                 event["text"].as_str().unwrap()
             );
