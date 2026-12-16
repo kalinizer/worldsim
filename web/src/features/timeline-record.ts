@@ -58,7 +58,7 @@ function lastAtOrBefore(rows: number[], data: ArrayLike<number>, width: number, 
 }
 
 const CIV_W = 20;
-const SET_W = 13;
+const SET_W = 12;
 
 export interface Recorded {
   decade: number;
@@ -171,7 +171,7 @@ export class Recorder {
   #addSettlement(decade: number, s: Settlement): void {
     const row = [
       decade, s.id, this.#text(s.name), s.civ, s.region, s.x, s.y, s.size, s.population, s.foundedYear,
-      s.endedYear ?? NO_END, this.#text(s.formerNames.join("\u0001")), 0,
+      s.endedYear ?? NO_END, this.#text(s.formerNames.join("\u0001")),
     ];
     let track = this.#setTracks.get(s.id);
     if (!track) this.#setTracks.set(s.id, (track = []));

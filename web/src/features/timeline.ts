@@ -1,6 +1,6 @@
 import type { Civ, Settlement } from "../contract";
 import type { Feature, View, World } from "../feature";
-import { EVENT_COLORS, LATER, NEUTRAL } from "../map/palette";
+import { LATER, NEUTRAL } from "../map/palette";
 import type { Moment } from "../store";
 import { make } from "../ui/dom";
 import { formatYear } from "../year";
@@ -304,6 +304,11 @@ export function setUp(world: World): Feature {
       }
       if (open) sync();
     },
-    key: () => false,
+    key(key) {
+      if (key !== "t") return false;
+      if (open) close();
+      else show();
+      return true;
+    },
   };
 }
