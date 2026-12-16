@@ -1,0 +1,254 @@
+import type { HistoryEvent } from "../contract";
+import { EVENT_COLORS } from "../map/palette";
+import type { Store } from "../store";
+import { centuryOf, formatCentury, formatYear } from "../year";
+import { matches, type Filter } from "./chronicle-filter";
+import { dot, element, make, refill } from "./dom";
+import { eventIcon, pinIcon } from "./icons";
+import { EVENT_TYPES, civColor, eventText, plural } from "./text";
+
+/** Rows added at a time while scrolling. */
+const PAGE = 100;
+const CIV_CHIPS = 5;
+
+interface Century {
+  section: HTMLElement;
+  list: HTMLElement;
+  count: HTMLElement;
+}
+
+/** The full log: search, filters, centuries and a jump to where each event happened. */
+export class Chronicle {
+  readonly #drawer = element("chronicle");
+  readonly #scroll = element("chronicle-scroll");
+  readonly #search = element<HTMLInputElement>("search");
+  readonly #sort = element<HTMLButtonElement>("sort");
+  readonly #store: Store;
+  readonly #places: readonly string[];
+  readonly #jump: (event: HistoryEvent) => void;
+  readonly #filter: Filter = { type: null, civ: null, search: "" };
+  readonly #centuries = new Map<number, Century>();
+  readonly #counts = new Map<number, number>();
+  /** Matching events, oldest first. */
+  #found: HistoryEvent[] = [];
+  /** How many stored events have been checked against the filter. */
+  #read = 0;
+  #newestFirst = true;
+  /** The part of #found that has rows, from `#from` up to but not including `#to`. */
+  #from = 0;
+  #to = 0;
+  #allCivs = false;
+  #chips = "";
+  #picked = 0;
+
+  constructor(store: Store, places: readonly string[], jump: (event: HistoryEvent) => void, close: () => void) {
+    this.#store = store;
+    this.#places = places;
+    this.#jump = jump;
+    element("chronicle-close").addEventListener("click", close);
+    this.#search.addEventListener("input", () => {
+      this.#filter.search = this.#search.value;
+      this.#rebuild();
+    });
+    this.#sort.addEventListener("click", () => {
+      this.#newestFirst = !this.#newestFirst;
+      this.#sort.textContent = this.#newestFirst ? "Newest first" : "Oldest first";
+      this.#rebuild();
+    });
+    this.#scroll.addEventListener("scroll", () => {
+      const { scrollTop, clientHeight, scrollHeight } = this.#scroll;
+      if (scrollTop + clientHeight > scrollHeight - 600) this.#addPage();
+    });
+    this.#drawTypes();
+  }
+
+  get isOpen(): boolean {
+    return !this.#drawer.hidden;
+  }
+
+  open(civ?: number): void {
+    if (civ !== undefined) {
+      this.#filter.civ = civ;
+      this.#filter.type = null;
+      this.#filter.search = this.#search.value = "";
+      this.#drawTypes();
+    }
+    this.#drawer.hidden = false;
+    this.#chips = "";
+    this.#rebuild();
+  }
+
+  close(): void {
+    this.#drawer.hidden = true;
+  }
+
+  focusSearch(): void {
+    this.#search.focus();
+    this.#search.select();
+  }
+
+  /** Call after new events arrived. Does nothing while closed. */
+  update(): void {
+    if (!this.isOpen) return;
+    const before = this.#found.length;
+    this.#readNew();
+    if (this.#newestFirst) {
+      for (const event of this.#found.slice(before)) this.#addRow(event, "top");
+      this.#to = this.#found.length;
+      this.#trim();
+    } else if (this.#to === before) {
+      this.#addPage();
+    }
+    this.#drawCounts();
+    this.#drawCivs();
+  }
+
+  /** While watching the top of a live log, drops old rows at the bottom. Scrolling brings them back. */
+  #trim(): void {
+    if (this.#scroll.scrollTop > 50) return;
+    while (this.#to - this.#from > 3 * PAGE) {
+      const number = centuryOf(this.#found[this.#from++]!.year);
+      const century = this.#centuries.get(number)!;
+      century.list.lastElementChild?.remove();
+      if (century.list.childElementCount > 0) continue;
+      century.section.remove();
+      this.#centuries.delete(number);
+    }
+  }
+
+  #readNew(): void {
+    const { events } = this.#store;
+    for (; this.#read < events.length; this.#read++) {
+      const event = events[this.#read]!;
+      if (!matches(event, this.#filter, this.#store, this.#places)) continue;
+      this.#found.push(event);
+      const century = centuryOf(event.year);
+      this.#counts.set(century, (this.#counts.get(century) ?? 0) + 1);
+    }
+  }
+
+  #rebuild(): void {
+    this.#found = [];
+    this.#read = 0;
+    this.#counts.clear();
+    this.#centuries.clear();
+    this.#scroll.replaceChildren();
+    this.#scroll.scrollTop = 0;
+    this.#readNew();
+    this.#from = this.#to = this.#newestFirst ? this.#found.length : 0;
+    this.#addPage();
+    this.#drawCounts();
+    this.#drawCivs();
+  }
+
+  /** Adds older rows below, or newer ones when the oldest come first. */
+  #addPage(): void {
+    if (this.#newestFirst) {
+      const end = Math.max(0, this.#from - PAGE);
+      while (this.#from > end) this.#addRow(this.#found[--this.#from]!, "bottom");
+    } else {
+      const end = Math.min(this.#found.length, this.#to + PAGE);
+      while (this.#to < end) this.#addRow(this.#found[this.#to++]!, "bottom");
+    }
+  }
+
+  #addRow(event: HistoryEvent, side: "top" | "bottom"): void {
+    const number = centuryOf(event.year);
+    let century = this.#centuries.get(number);
+    if (!century) {
+      const count = make("span", { class: "caption" });
+      const list = make("ul");
+      const section = make("section", {}, make("h3", {}, formatCentury(number), " ", count), list);
+      century = { section, list, count };
+      this.#centuries.set(number, century);
+      if (side === "top") this.#scroll.prepend(section);
+      else this.#scroll.append(section);
+    }
+    const row = make(
+      "button",
+      { type: "button", class: "log-row", title: "Show on the map", "aria-pressed": String(event.id === this.#picked) },
+      make("span", { class: "caption when" }, formatYear(event.year)),
+      eventIcon(event.type),
+      eventText(event.text),
+      pinIcon() as unknown as HTMLElement,
+    );
+    row.addEventListener("click", () => {
+      this.#picked = event.id;
+      for (const other of this.#scroll.querySelectorAll('[aria-pressed="true"]')) other.setAttribute("aria-pressed", "false");
+      row.setAttribute("aria-pressed", "true");
+      this.#jump(event);
+    });
+    const item = make("li", {}, row);
+    if (side === "top") century.list.prepend(item);
+    else century.list.append(item);
+  }
+
+  #drawCounts(): void {
+    for (const [number, { count }] of this.#centuries) {
+      count.textContent = plural(this.#counts.get(number) ?? 0, "entry", "entries");
+    }
+    const { events, year } = this.#store;
+    const total = events.length.toLocaleString("en-US");
+    element("chronicle-span").textContent = events.length
+      ? `${plural(events.length, "entry", "entries")} from ${formatYear(events[0]!.year)} to ${formatYear(year)}`
+      : "Nothing has happened yet. Press play.";
+    element("found").textContent =
+      this.#found.length === events.length
+        ? `Showing all ${total}`
+        : `Showing ${this.#found.length.toLocaleString("en-US")} of ${total}`;
+  }
+
+  #drawTypes(): void {
+    const set = (type: number | null) => {
+      this.#filter.type = type;
+      this.#drawTypes();
+      this.#rebuild();
+    };
+    refill(
+      element("type-chips"),
+      chip("All", "type-all", this.#filter.type === null, () => set(null)),
+      ...EVENT_TYPES.map((name, type) =>
+        chip(name, `type-${type}`, this.#filter.type === type, () => set(type), EVENT_COLORS[type]),
+      ),
+    );
+  }
+
+  /** The most populous realms, plus the picked one even if it is long gone. */
+  #drawCivs(): void {
+    const realms = this.#store.realms();
+    const shown = this.#allCivs ? realms : realms.slice(0, CIV_CHIPS);
+    const picked = this.#filter.civ === null ? undefined : this.#store.civs.get(this.#filter.civ);
+    if (picked && !shown.includes(picked)) shown.unshift(picked);
+    const more = realms.filter((civ) => !shown.includes(civ)).length;
+    const key = `${this.#filter.civ}|${more}|${shown.map((civ) => civ.id).join()}`;
+    if (key === this.#chips) return;
+    this.#chips = key;
+    const set = (civ: number | null) => {
+      this.#filter.civ = civ;
+      this.#rebuild();
+    };
+    const toggle = (all: boolean) => {
+      this.#allCivs = all;
+      this.#drawCivs();
+    };
+    refill(
+      element("civ-chips"),
+      chip("All civs", "civ-all", this.#filter.civ === null, () => set(null)),
+      ...shown.map((civ) => chip(civ.name, `civ-${civ.id}`, this.#filter.civ === civ.id, () => set(civ.id), civColor(civ))),
+      more > 0 && chip(`+ ${more} more`, "civ-more", null, () => toggle(true)),
+      this.#allCivs && realms.length > CIV_CHIPS && chip("Show fewer", "civ-fewer", null, () => toggle(false)),
+    );
+  }
+}
+
+/** A filter button. `pressed` is null for buttons that do not stay pressed. */
+function chip(text: string, key: string, pressed: boolean | null, act: () => void, color?: string): HTMLElement {
+  const made = make(
+    "button",
+    { type: "button", class: "chip", "data-key": key, ...(pressed === null ? {} : { "aria-pressed": String(pressed) }) },
+    color ? dot(color) : null,
+    text,
+  );
+  made.addEventListener("click", act);
+  return made;
+}

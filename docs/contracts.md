@@ -181,6 +181,10 @@ interface Relation {
 
 Event text is plain text of at most 120 characters. Names to show in bold are wrapped in asterisks: `*Sunmere* and *Ashkaru* signed a trade pact.` Names never contain an asterisk. The page must insert the text as text, never as HTML.
 
+A tribe that still wanders has a camp, and the camp keeps its settlement id when it moves. Its `region`, `x` and `y` then change. When the tribe settles, the same record becomes a village with a new name. All other settlements stay where they are.
+
+A tribe owns no land, so its settlement can stand in a region whose owner is 0.
+
 Small population changes would mark every civ and settlement as changed each year. The core therefore reports a population change only when it moves more than 1% from the last reported value.
 
 ## Worker messages

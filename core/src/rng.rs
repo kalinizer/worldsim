@@ -12,6 +12,13 @@ use rand_core::{Rng as _, SeedableRng};
 pub enum Stream {
     Names = 1,
     Terrain = 2,
+    Climate = 3,
+    Tribes = 4,
+    Realms = 5,
+    Diplomacy = 6,
+    War = 7,
+    Unrest = 8,
+    Learning = 9,
 }
 
 pub struct Rng(ChaCha8Rng);
@@ -50,6 +57,16 @@ impl Rng {
     pub fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
         let len = u32::try_from(items.len()).expect("list too long to pick from");
         &items[self.below(len) as usize]
+    }
+
+    /// True with the given probability.
+    pub fn chance(&mut self, probability: f64) -> bool {
+        self.fraction() < probability
+    }
+
+    /// A number from `low` up to but not including `high`.
+    pub fn range(&mut self, low: f64, high: f64) -> f64 {
+        low + (high - low) * self.fraction()
     }
 
     /// How far this stream has been read. Part of the simulation state.

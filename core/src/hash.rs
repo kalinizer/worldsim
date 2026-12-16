@@ -13,6 +13,14 @@ impl StateHasher {
         }
     }
 
+    pub fn u16(&mut self, value: u16) {
+        self.bytes(&value.to_le_bytes());
+    }
+
+    pub fn f64(&mut self, value: f64) {
+        self.bytes(&value.to_bits().to_le_bytes());
+    }
+
     pub fn u32(&mut self, value: u32) {
         self.bytes(&value.to_le_bytes());
     }

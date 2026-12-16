@@ -28,3 +28,26 @@ export const COAST_FOAM = "#8FAAB0";
 export const RIVER = "#4D707D";
 export const LABEL_INK = "#2A2620";
 export const OCEAN_DEEP = "#2F4B5A";
+
+/** Color and dark color for civ numbers 1 to 12. Slot 0 is for tribes, which have no color of their own. */
+export const CIV_COLORS = [
+  ["#8E8476", "#635C53"], // tribes: stone
+  ["#B8453A", "#813029"], // crimson
+  ["#C46A2E", "#894A20"], // rust
+  ["#D4A02F", "#947021"], // ochre
+  ["#8A8F2E", "#616420"], // olive
+  ["#3E9A6E", "#2B6C4D"], // jade
+  ["#2C8C98", "#1F626A"], // teal
+  ["#5EA1D0", "#427192"], // sky
+  ["#3B5FAE", "#29427A"], // cobalt
+  ["#7457A8", "#513D76"], // violet
+  ["#C05A8C", "#863F62"], // rose
+  ["#7A2C3C", "#551F2A"], // burgundy
+  ["#56637A", "#3C4555"], // slate
+] as const;
+
+export const PAPER = "#F3ECDD";
+export const WAR = "#D2573F";
+export const NEUTRAL = "#8A857A";
+/** One color per event type code. */
+export const EVENT_COLORS = [WAR, "#D4A85A", "#5FAE7B", "#5EA1D0", NEUTRAL] as const;

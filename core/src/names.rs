@@ -115,7 +115,10 @@ impl Namer {
     pub fn new(rng: Rng) -> Self {
         Self {
             rng,
-            used: BTreeSet::new(),
+            // Ordinary words that the word parts happen to spell.
+            used: ["Area", "Arena", "Maria", "Solar", "Corona"]
+                .map(str::to_owned)
+                .into(),
         }
     }
 

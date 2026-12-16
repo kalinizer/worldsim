@@ -1,14 +1,23 @@
 //! World history simulation. Owns all state and knows nothing about browsers.
 
+mod climate;
 pub mod contract;
+mod diplomacy;
 mod hash;
+mod history;
+mod learning;
 mod names;
 mod noise;
+mod people;
+mod realms;
 mod rng;
+mod unrest;
+mod war;
 mod worldgen;
 
-use contract::{CONTRACT_VERSION, Changes, HEIGHT, RegionInfo, START_YEAR, WIDTH, WorldInfo};
+use contract::{CONTRACT_VERSION, HEIGHT, RegionInfo, START_YEAR, WIDTH, WorldInfo};
 use hash::StateHasher;
+use history::History;
 use names::Namer;
 use rng::{Rng, Stream};
 use wasm_bindgen::prelude::*;
@@ -17,17 +26,8 @@ use worldgen::World;
 #[wasm_bindgen]
 pub struct Sim {
     seed: u32,
-    year: i32,
     name: String,
-    namer: Namer,
-    world: World,
-
-    // Indexed by region id, so slot 0 ("no region") always exists.
-    region_owner: Vec<u16>,
-    region_population: Vec<u32>,
-
-    /// Not part of `state_hash`: how often the page reads it must not matter.
-    pending: Changes,
+    history: History,
 }
 
 #[wasm_bindgen]
@@ -37,16 +37,10 @@ impl Sim {
         let mut namer = Namer::new(Rng::new(seed, Stream::Names));
         let name = namer.world();
         let world = World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer);
-        let slots = world.regions.len();
         Sim {
             seed,
-            year: START_YEAR,
             name,
-            namer,
-            world,
-            region_owner: vec![0; slots],
-            region_population: vec![0; slots],
-            pending: Changes::default(),
+            history: History::new(seed, world, namer),
         }
     }
 
@@ -55,46 +49,33 @@ impl Sim {
     }
 
     pub fn year(&self) -> i32 {
-        self.year
+        self.history.year
     }
 
     /// Advances exactly one year.
     pub fn tick(&mut self) {
-        self.year += 1;
+        self.history.tick();
     }
 
     /// 16 hex digits covering the full simulation state.
     pub fn state_hash(&self) -> String {
         let mut hasher = StateHasher::new();
         hasher.u32(self.seed);
-        hasher.i32(self.year);
         hasher.str(&self.name);
-        hasher.u128(self.namer.position());
-        hasher.bytes(&self.world.biome);
-        hasher.bytes(&self.world.elevation);
-        hasher.bytes(&self.world.flags);
-        for &region in &self.world.cell_region {
-            hasher.bytes(&region.to_le_bytes());
-        }
-        for &owner in &self.region_owner {
-            hasher.bytes(&owner.to_le_bytes());
-        }
-        for &population in &self.region_population {
-            hasher.u32(population);
-        }
+        self.history.hash(&mut hasher);
         hasher.finish_hex()
     }
 
     pub fn world_json(&self) -> String {
+        let world = &self.history.world;
         to_json(&WorldInfo {
             seed: self.seed,
             name: self.name.clone(),
             width: WIDTH,
             height: HEIGHT,
             start_year: START_YEAR,
-            region_count: (self.region_owner.len() - 1) as u16,
-            regions: self
-                .world
+            region_count: (world.regions.len() - 1) as u16,
+            regions: world
                 .regions
                 .iter()
                 .enumerate()
@@ -106,44 +87,61 @@ impl Sim {
                     y: region.y,
                 })
                 .collect(),
-            labels: self.world.labels.clone(),
+            labels: world.labels.clone(),
         })
     }
 
     /// Everything that changed since the last call. Clears the list.
     pub fn take_changes_json(&mut self) -> String {
-        let mut changes = std::mem::take(&mut self.pending);
-        changes.year = self.year;
-        to_json(&changes)
+        to_json(&self.history.take_changes())
     }
 
-    /// Details for one civ, or "null". There are no civs before M3.
-    pub fn civ_detail_json(&self, _id: u16) -> String {
-        "null".to_owned()
+    /// Details for one civ, or "null" if the id was never used.
+    pub fn civ_detail_json(&self, id: u16) -> String {
+        to_json(&self.history.detail(id))
     }
 
     pub fn biome_ptr(&self) -> *const u8 {
-        self.world.biome.as_ptr()
+        self.history.world.biome.as_ptr()
     }
 
     pub fn elevation_ptr(&self) -> *const u8 {
-        self.world.elevation.as_ptr()
+        self.history.world.elevation.as_ptr()
     }
 
     pub fn flags_ptr(&self) -> *const u8 {
-        self.world.flags.as_ptr()
+        self.history.world.flags.as_ptr()
     }
 
     pub fn cell_region_ptr(&self) -> *const u16 {
-        self.world.cell_region.as_ptr()
+        self.history.world.cell_region.as_ptr()
     }
 
     pub fn region_owner_ptr(&self) -> *const u16 {
-        self.region_owner.as_ptr()
+        self.history.owner.as_ptr()
     }
 
     pub fn region_population_ptr(&self) -> *const u32 {
-        self.region_population.as_ptr()
+        self.history.people_rounded.as_ptr()
+    }
+}
+
+/// For native tools and tests. The page uses the array views instead.
+impl Sim {
+    pub fn owners(&self) -> &[u16] {
+        &self.history.owner
+    }
+
+    pub fn populations(&self) -> &[u32] {
+        &self.history.people_rounded
+    }
+
+    pub fn fertility(&self, region: usize) -> f64 {
+        self.history.world.regions[region].fertility
+    }
+
+    pub fn area(&self, region: usize) -> u32 {
+        self.history.world.regions[region].area
     }
 }
 
@@ -203,9 +201,10 @@ mod tests {
         let count = world["regionCount"].as_u64().unwrap();
         assert_eq!(world["regions"].as_array().unwrap().len() as u64, count);
         assert_eq!(world["regions"][0]["id"], 1);
-        assert_eq!(
-            sim.take_changes_json(),
-            r#"{"year":-2999,"civs":[],"settlements":[],"events":[]}"#
-        );
+        let changes: serde_json::Value = serde_json::from_str(&sim.take_changes_json()).unwrap();
+        assert_eq!(changes["year"], -2999);
+        assert!(changes["civs"][0]["endedYear"].is_null());
+        assert!(changes["settlements"][0]["foundedYear"].is_i64());
+        assert!(changes["events"].is_array());
     }
 }

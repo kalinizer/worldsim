@@ -1,0 +1,31 @@
+//! Prints the history of one world as plain text.
+//!
+//! cargo run --release --manifest-path core/Cargo.toml --example chronicle -- [seed] [years] [--major]
+
+use serde_json::Value;
+use world_sim_core::Sim;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut numbers = args.iter().filter_map(|arg| arg.parse::<u32>().ok());
+    let seed = numbers.next().unwrap_or(42);
+    let years = numbers.next().unwrap_or(4_500);
+    let major_only = args.iter().any(|arg| arg == "--major");
+    let mut sim = Sim::new(seed);
+    for _ in 0..years {
+        sim.tick();
+        let changes: Value = serde_json::from_str(&sim.take_changes_json()).unwrap();
+        for event in changes["events"].as_array().unwrap() {
+            if major_only && event["major"] != true {
+                continue;
+            }
+            let kind =
+                ["war", "found", "diplo", "disc", "fall"][event["type"].as_u64().unwrap() as usize];
+            println!(
+                "{:6} {kind:5} {}",
+                sim.year(),
+                event["text"].as_str().unwrap()
+            );
+        }
+    }
+}
