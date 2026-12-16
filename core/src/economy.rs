@@ -359,9 +359,9 @@ impl History {
             }
             let mut roll = self.dice.resources.fraction() * total;
             let mut seed = 0;
-            for r in 1..weights.len() {
+            for (r, weight) in weights.iter().enumerate().skip(1) {
                 if open(goods, r) {
-                    roll -= weights[r];
+                    roll -= weight;
                     if roll <= 0.0 {
                         seed = r;
                         break;
@@ -584,7 +584,8 @@ impl History {
                 self.economy.books[id as usize].money |= bit;
                 let first = self.economy.firsts & bit == 0;
                 self.economy.firsts |= bit;
-                if !first && !self.dice.economy.chance(0.05) {
+                // Old news is no news: a late realm takes it over quietly.
+                if !first && (k > level + 0.8 || !self.dice.economy.chance(0.08)) {
                     continue;
                 }
                 let text = Self::money_text(bit, &name, first, self.dice.economy.below(2));
@@ -600,7 +601,7 @@ impl History {
     fn money_text(bit: u8, name: &str, first: bool, variant: u32) -> String {
         let (one, two) = match bit {
             COINS => (
-                format!("Merchants of *{name}* stamped the first coins and stopped bartering."),
+                format!("*{name}* stamped the first coins, and its merchants stopped bartering."),
                 format!("*{name}* struck the first coins, and trade grew easier."),
             ),
             BANK => (
@@ -620,7 +621,9 @@ impl History {
         if first {
             text
         } else {
-            text.replace("the first", "a").replace("The first", "A")
+            text.replace("the first coins", "its own coins")
+                .replace("the first", "a")
+                .replace("The first", "A")
         }
     }
 
@@ -648,21 +651,23 @@ impl History {
             self.economy.next_crash = self.year + self.dice.economy.between(30, 80);
         }
         let burst = self.economy.next_crash;
-        if self.economy.bubble == 0 && self.year >= burst - 14 && self.year < burst {
-            if let Some(id) = self.pick_rich() {
-                self.economy.bubble = id;
-                let (name, home) = (
-                    self.civs[id as usize].name.clone(),
-                    self.civs[id as usize].home,
-                );
-                let text = match self.dice.economy.below(3) {
-                    0 => format!("Speculation gripped *{name}*, and prices climbed every year."),
-                    1 => format!("A boom swept *{name}*. Everyone bought, and nobody asked why."),
-                    _ => format!("Fortunes were made overnight in *{name}*."),
-                };
-                if self.dice.economy.chance(0.5) {
-                    self.log(event::ECONOMY, &[id], home, false, text);
-                }
+        if self.economy.bubble == 0
+            && self.year >= burst - 14
+            && self.year < burst
+            && let Some(id) = self.pick_rich()
+        {
+            self.economy.bubble = id;
+            let (name, home) = (
+                self.civs[id as usize].name.clone(),
+                self.civs[id as usize].home,
+            );
+            let text = match self.dice.economy.below(3) {
+                0 => format!("Speculation gripped *{name}*, and prices climbed every year."),
+                1 => format!("A boom swept *{name}*. Everyone bought, and nobody asked why."),
+                _ => format!("Fortunes were made overnight in *{name}*."),
+            };
+            if self.dice.economy.chance(0.5) {
+                self.log(event::ECONOMY, &[id], home, false, text);
             }
         }
         let bubble = self.economy.bubble;
@@ -775,7 +780,7 @@ impl History {
             let deeds = self.economy.books[id as usize].deeds;
             let chance = |s: &mut Self, p: f64| s.dice.economy.chance(p);
             let mut done = 0;
-            if deeds & GUILD == 0 && k >= 2.2 && chance(self, 0.008) {
+            if deeds & GUILD == 0 && (2.2..3.8).contains(&k) && chance(self, 0.008) {
                 done = GUILD;
                 let text = match self.dice.economy.below(3) {
                     0 => format!(
