@@ -25,6 +25,8 @@ impl History {
                 self.consider_war(key);
             }
         }
+        // Realms that fell this year leave their blocs at once.
+        self.prune_blocs();
     }
 
     /// Fighting strength of a whole realm.
