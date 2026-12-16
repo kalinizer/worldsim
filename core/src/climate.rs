@@ -163,9 +163,6 @@ impl History {
         if self.dice.climate.chance(0.028 + 0.012 * extreme) {
             self.start_drought();
         }
-        if self.dice.climate.chance(0.003) {
-            self.spread_plague();
-        }
         for region in 1..self.owner.len() as u16 {
             let dry = self.drought[region as usize] > 0;
             self.set_state(region, land_state::DROUGHT, dry);
@@ -501,51 +498,5 @@ impl History {
             };
             self.log(event::COLLAPSE, &[owner], center, false, text);
         }
-    }
-
-    /// Starts in a crowded realm and travels along trade and borders.
-    fn spread_plague(&mut self) {
-        let realms: Vec<u16> = self
-            .realms()
-            .into_iter()
-            .filter(|&id| self.civ(id).population > 60_000.0)
-            .collect();
-        if realms.is_empty() {
-            return;
-        }
-        let first = *self.dice.climate.pick(&realms);
-        let mut sick = vec![first];
-        for other in self.contacts_of(first) {
-            if self.civ(other).stage > stage::TRIBE
-                && sick.len() < 4
-                && self.dice.climate.chance(0.55)
-            {
-                sick.push(other);
-            }
-        }
-        let deaths = self.dice.climate.range(0.14, 0.36);
-        for region in 1..self.owner.len() {
-            if sick.contains(&self.owner[region]) {
-                self.people[region] *= 1.0 - deaths;
-            }
-        }
-        for &id in &sick {
-            let civ = self.civ_mut(id);
-            civ.stability = (civ.stability - 0.12).max(0.0);
-        }
-        let name = self.civ(first).name.clone();
-        let home = self.civ(first).home;
-        let text = match sick.as_slice() {
-            [_, second] => {
-                let second = self.civ(*second).name.clone();
-                format!("A plague carried by traders struck *{name}* and *{second}*.")
-            }
-            [_, _, _, ..] => {
-                let others = sick.len() - 1;
-                format!("A great plague spread from *{name}* to {others} neighboring realms.")
-            }
-            _ => format!("A plague emptied the streets of *{name}*."),
-        };
-        self.log(event::COLLAPSE, &sick, home, true, text);
     }
 }
