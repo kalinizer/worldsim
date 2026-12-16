@@ -639,7 +639,9 @@ impl History {
         if next == before {
             return base;
         }
-        let tail = format!(" It became a {}.", government_name(next));
+        let name = government_name(next);
+        let article = if name.starts_with('e') { "an" } else { "a" };
+        let tail = format!(" It became {article} {name}.");
         if base.chars().count() + tail.chars().count() <= 120 {
             base + &tail
         } else {

@@ -769,7 +769,11 @@ impl History {
             1 => format!("The line of {house} ended in *{civ}* after {years} years."),
             _ => format!("*{civ}* lost the last of the House of {house} after {years} years."),
         };
-        let odds = if years >= 90 { 0.25 } else { 0.02 };
+        let odds = match years {
+            90.. => 0.25,
+            30.. => 0.03,
+            _ => 0.0,
+        };
         self.speak(&[id], region, years >= 200, odds, text);
 
         court.ties.retain(|&(_, since)| year - since <= 80);

@@ -338,13 +338,14 @@ impl History {
         self.build_works();
         self.reach_for_space();
         // Power.
-        self.follow_dynasties();
-        self.govern();
         self.deal_with_neighbors();
         self.bind_blocs();
         self.arm_realms();
         self.fight_wars();
         self.face_unrest();
+        // After wars and collapses, so a realm born this year has a government and a ruler.
+        self.govern();
+        self.follow_dynasties();
         // Looking back.
         self.remember();
         self.grow_old();

@@ -98,8 +98,9 @@ impl History {
     /// Where the leading realm is expected to stand. A world that lags the schedule
     /// quickens a little (trade, schools and copying find a way), one ahead of it eases.
     fn world_pace(&self, best: f64) -> f64 {
-        const SCHEDULE: [(f64, f64); 7] = [
-            (-1500.0, 1.0),
+        const SCHEDULE: [(f64, f64); 8] = [
+            (-2300.0, 0.5),
+            (-1600.0, 1.0),
             (500.0, 2.0),
             (1480.0, 3.0),
             (1800.0, 4.0),
@@ -121,7 +122,7 @@ impl History {
         if gap > 0.0 {
             1.0 + 2.2 * gap.min(1.3)
         } else {
-            1.0 / (1.0 + 1.8 * (-gap - 0.12).max(0.0))
+            1.0 / (1.0 + 6.0 * (-gap - 0.04).max(0.0))
         }
     }
 
