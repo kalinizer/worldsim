@@ -1,6 +1,6 @@
 import { COAST_FOAM, LABEL_INK, LATER, PAPER, rgb, TERRAIN, type Rgb } from "../map/palette";
 import { paintSprite } from "../sprites/paint";
-import { kindGrid } from "./city-buildings";
+import { kindGrid, type Built } from "./city-buildings";
 import { BUILDINGS, CX, CY, H, hash, planTown, reach, road, unit, W, type Plan, type PlanInput, type Thing } from "./city-plan";
 
 export interface TownColors {
@@ -8,6 +8,8 @@ export interface TownColors {
   civDark: string;
   faith: string;
   faithDark: string;
+  /** How the town is built. Without it, every town looks the same. */
+  built?: Built & { key: string };
 }
 
 export interface TownLook {
@@ -36,10 +38,10 @@ const sprites = new Map<string, { w: number; h: number; px: Uint8Array }>();
 
 function sprite(thing: Thing, biome: number, colors: TownColors): { w: number; h: number; px: Uint8Array } {
   const temple = thing.kind === "temple" || thing.kind === "shrine";
-  const key = `${thing.kind}/${thing.variant}/${thing.tier}/${biome}/${temple ? colors.faith : colors.civ}`;
+  const key = `${thing.kind}/${thing.variant}/${thing.tier}/${biome}/${temple ? colors.faith : colors.civ}/${colors.built?.key ?? ""}`;
   let made = sprites.get(key);
   if (!made) {
-    const grid = kindGrid(thing.kind, thing.variant, thing.tier, biome);
+    const grid = kindGrid(thing.kind, thing.variant, thing.tier, biome, colors.built);
     made = {
       w: grid[0]!.length,
       h: grid.length,

@@ -1,4 +1,4 @@
-import { COAST_FOAM, LATER, TERRAIN, rgb, type Rgb } from "../palette";
+import { CIV_COLORS, COAST_FOAM, LATER, PAPER, TERRAIN, rgb, type Rgb } from "../palette";
 
 const paint = (color: Rgb) => `vec3(${color.map((part) => (part / 255).toFixed(4)).join(",")})`;
 
@@ -17,6 +17,8 @@ uniform float uSnap;
 uniform sampler2D uHeight;
 uniform sampler2D uDrape; // the flat map
 uniform sampler2D uOver;  // night and smog
+uniform vec3 uSeason;     // angle of the year (0 is the start of spring in the north), climate, 1 when on
+const vec3 SNOWY = ${paint(TERRAIN[8]![1])};
 const vec3 SUN = vec3(-0.58, 0.30, 0.757);
 const vec3 FOG = ${paint(rgb(COAST_FOAM))};
 const vec3 NIGHT = ${paint(rgb(LATER.night))};
@@ -38,6 +40,18 @@ float ground(vec2 p) {
   ivec2 i = ivec2(floor(p));
   vec2 f = fract(p);
   return mix(mix(corner(i), corner(i + ivec2(1, 0)), f.x), mix(corner(i + ivec2(0, 1)), corner(i + ivec2(1, 1)), f.x), f.y) * uRise;
+}
+/** Snow, autumn and spring at a spot, each from 0 to 1. The south has its seasons half a year later.
+ * The same numbers are in season.ts for the flat map. */
+vec3 seasonAt(vec2 p, float height) {
+  if (uSeason.z < 0.5) return vec3(0.0);
+  float side = 1.0 - 2.0 * p.y / uMap.y;
+  float far = abs(side);
+  float sun = sin(uSeason.x) * sign(side);
+  float trend = cos(uSeason.x) * sign(side);
+  float heat = 0.9 - 1.5 * pow(far, 1.2) + 0.75 * far * sun + uSeason.y - 0.045 * height;
+  float felt = smoothstep(0.12, 0.34, far);
+  return vec3(1.0 - smoothstep(-0.22, 0.1, heat), smoothstep(0.25, 0.8, -trend) * felt, smoothstep(0.25, 0.8, trend) * felt);
 }
 float bayer(vec2 p) {
   ivec2 i = ivec2(p) & 3;
@@ -90,6 +104,9 @@ uniform float uTexels;   // small squares per cell
 in vec3 vAt;
 in float vDepth;
 out vec4 outColor;
+const vec3 AUTUMN = ${paint(rgb(CIV_COLORS[2][0]))};
+const vec3 SPRING = ${paint(TERRAIN[4]![2])};
+const vec3 FLOWERS[3] = vec3[3](${[CIV_COLORS[10][0], CIV_COLORS[3][0], PAPER].map((hex) => paint(rgb(hex))).join(",")});
 const vec3 FOAM = ${paint(rgb(COAST_FOAM))};
 const vec3 DEEP[3] = vec3[3](${TERRAIN[0]!.map(paint).join(",")});
 const vec3 SHALLOW[3] = vec3[3](${TERRAIN[1]!.map(paint).join(",")});
@@ -146,6 +163,9 @@ void main() {
     // Keep what the map shows on water, such as sea routes.
     vec3 other = abs(flatMap - base);
     if (!stream && max(other.r, max(other.g, other.b)) > 0.02) color = mix(color, flatMap, 0.75);
+    // Rivers and bays freeze over in hard winters.
+    float ice = biome == 0u ? 0.0 : seasonAt(q, 0.0).x;
+    if (ice > 0.55 + noise(q * 0.5 + 3.0) * (stream ? 0.4 : 0.9)) color = mix(color, SNOWY, stream ? 0.6 : 0.42);
     if (!dry) {
       float beach = 0.36 + 0.1 * sin(drift * 1.6 + noise(q * 0.4) * 9.0);
       if (land > beach) color = FOAM;
@@ -171,6 +191,17 @@ void main() {
       shine = min(shine, 1.03);
     }
     color *= mix(1.0, biome == 8u ? min(shine, 1.04) : shine, uRise);
+    vec3 year = seasonAt(q, height);
+    float cover = noise(q * 0.06 + 7.0) * 0.45 + noise(q * 0.42 + 7.0) * 0.3 + speck * 0.25;
+    if (biome == 2u || biome == 4u) {
+      color = mix(color, AUTUMN, 0.3 * year.y * (0.5 + 0.5 * smoothstep(0.25, 0.65, patch_)));
+      color = mix(color, SPRING, 0.22 * year.z);
+      // Flowers, seen from close by.
+      if (biome == 2u && uTexels > 3.0 && year.z > 0.3 && speck > 0.965 && patch_ > 0.4) color = FLOWERS[int(fract(speck * 977.0) * 3.0)] * shine;
+    }
+    if (biome != 5u && biome != 6u && biome != 8u && year.x > cover * 0.94 + 0.04) {
+      color = mix(color, SNOWY * min(shine, 1.04), normal.z < 0.6 ? 0.45 : 0.76);
+    }
     // Wet sand at the water's edge.
     if (land < 0.72 && biome != 8u) color = mix(color, ${paint(TERRAIN[6]![1])}, 0.45 * uRise);
   }
@@ -193,11 +224,18 @@ uniform sampler2D uPairs;
 uniform sampler2D uClear;
 uniform int uUse;
 uniform float uGrow;
+uniform float uLeafy;
+uniform usampler2D uKind;
+const vec3 LEAVES[4] = vec3[4](${[2, 3, 1, 3].map((civ) => paint(rgb(CIV_COLORS[civ]![0]))).join(",")});
+const vec3 BLOSSOM = mix(${paint(rgb(CIV_COLORS[10][0]))}, ${paint(rgb(PAPER))}, 0.45);
+const vec3 BARE = ${paint(rgb("#635C53"))};
+const vec3 SPROUT = ${paint(TERRAIN[4]![1])};
 flat out vec3 vColor;
 flat out vec3 vNormal;
 flat out vec4 vOver;
 flat out float vId;
 flat out float vSolid;
+flat out float vSnow;
 out float vDepth;
 out vec2 vAt;
 void main() {
@@ -220,7 +258,8 @@ void main() {
   } else if (uUse == 1) {
     p.z = ground(p.xy) + 0.06 + aSpot.z;
   } else {
-    p.z = ground(aPlace.xy) + (tall + aPlace.z) * uRise;
+    // Color pair 100 hangs in the sky and does not follow the hills.
+    p.z = (aForm.z > 99.5 ? 0.0 : ground(aPlace.xy)) + (tall + aPlace.z) * uRise;
   }
   gl_Position = project(p);
   if (!shade && uUse != 1) gl_Position.z -= 0.0004 * gl_Position.w;
@@ -236,6 +275,26 @@ void main() {
   if (kind == 2) color = texelFetch(uPairs, ivec2(1, int(aForm.z)), 0).rgb;
   // Woods take on a little of the color of the land, so borders show through them.
   if (plant) color = mix(color, texelFetch(uDrape, home, 0).rgb * 0.85, 0.3);
+  float base = ground(aPlace.xy) / max(uRise, 0.01);
+  vec3 year = seasonAt(aPlace.xy, base);
+  uint biome = texelFetch(uKind, home, 0).r & 15u;
+  bool mild = biome == 5u || biome == 6u;
+  vSnow = mild || aForm.z > 98.0 ? 0.0 : year.x;
+  if (plant && !mild && (biome == 2u || biome == 4u)) {
+    // Leaves turn one tree after the other. Firs stay green.
+    float turn = fract(aForm.w * 13.7);
+    if (uLeafy > 0.5) {
+      if (year.y > turn * 0.85 + 0.08) color = mix(color, LEAVES[int(fract(aForm.w * 31.3) * 4.0)], 0.78) * (kind == 2 ? 0.8 : 1.0);
+      else if (year.z > 0.25 && turn > 0.84) color = mix(color, BLOSSOM, 0.8);
+      if (year.x > 0.5) color = mix(color, BARE, 0.55);
+    }
+  }
+  // Fields: green in spring, gold before the harvest, bare in winter.
+  if (uUse == 1 && abs(aForm.w - 0.5) > 0.0001 && !mild) {
+    color = mix(color, LEAVES[1], 0.45 * year.y);
+    color = mix(color, SPROUT, 0.4 * year.z);
+  }
+  if (uUse == 1) color = mix(color, SNOWY, vSnow * (aForm.w == 0.5 ? 0.35 : 0.7));
   bool dark = vOver.a > 0.3;
   vId = plant ? 0.08 + 0.14 * aForm.w : 0.3 + 0.7 * fract(aForm.w * 7.13 + aPlace.x * 0.37 + aPlace.y * 0.61);
   if (kind == 3 && dark && hash(ivec2(aPlace.xy * 8.0) + ivec2(gl_VertexID / 6)) > 0.35) {
@@ -251,11 +310,13 @@ void main() {
 
 export const THING_FRAGMENT = `${SHARED}${FINISH}
 uniform int uUse;
+uniform usampler2D uKind;
 flat in vec3 vColor;
 flat in vec3 vNormal;
 flat in vec4 vOver;
 flat in float vId;
 flat in float vSolid;
+flat in float vSnow;
 in float vDepth;
 in vec2 vAt;
 out vec4 outColor;
@@ -267,11 +328,17 @@ void main() {
   if (uUse == 2 || uUse == 4) {
     // A shadow repaints the ground, so two shadows are never darker than one.
     ivec2 cell = clamp(ivec2(floor(vAt)), ivec2(0), ivec2(uMap) - 1);
-    color = texelFetch(uDrape, cell, 0).rgb * 0.66;
+    color = texelFetch(uDrape, cell, 0).rgb;
+    uint biome = texelFetch(uKind, cell, 0).r & 15u;
+    if (biome >= 2u && biome != 5u && biome != 6u) color = mix(color, SNOWY, 0.7 * step(0.5, vSnow));
+    color *= 0.66;
     over = texelFetch(uOver, cell, 0);
     id = 0.0;
   } else {
-    color = vColor * (uUse == 1 ? 1.0 : light(vNormal, 0.62, 1.08));
+    color = vColor;
+    // Snow lies on roofs and on branches.
+    if (uUse != 1 && vNormal.z > 0.33 && vSnow > 0.2 + 0.5 * fract(vId * 9.0)) color = mix(color, SNOWY, uUse == 3 ? 0.62 : 0.8);
+    color *= uUse == 1 ? 1.0 : light(vNormal, 0.62, 1.08);
     if (uUse == 1) id = 0.0;
   }
   // City glow on the ground counts as night here, or walls would shine.

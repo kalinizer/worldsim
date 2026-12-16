@@ -1,4 +1,5 @@
-import { INK, Mesh, type Ink } from "./mesh";
+import { DARKER, type Letters } from "../../sprites/draw";
+import { INK, Mesh, letterOf, type Ink } from "./mesh";
 import { faithStyleOf, styleOf, type FaithStyle, type Style } from "./styles";
 
 /** Walls go this far into the ground, so nothing floats on a slope. */
@@ -49,6 +50,12 @@ function coverInk({ style, biome, era }: Look): Ink {
   const grown = GROWN[biome - 2]!;
   if (era === 0 && style.cover % 2) return grown[0];
   return COVERS[style.cover] ?? grown[style.cover - 6]!;
+}
+
+/** The colors of walls and roofs, as letters for the sprites of the flat map and the city view. */
+export function lettersOf(look: Look): Letters {
+  const [wall, roof] = [letterOf(wallInk(look)), letterOf(coverInk(look))];
+  return { roof, shade: DARKER[roof] ?? "8", wall, wallShade: DARKER[wall] ?? "8" };
 }
 
 const owned = (ink: Ink): boolean => ink === INK.main || ink === INK.dark;

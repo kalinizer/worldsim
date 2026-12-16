@@ -1,4 +1,5 @@
 import { COAST_FOAM, rgb } from "../palette";
+import { scatter } from "./heights";
 import { INK, Mesh, PAINT, type Ink } from "./mesh";
 
 /** Walls go this far into the ground, so nothing floats on a slope. */
@@ -86,6 +87,33 @@ function aircraft(body: Ink, wing: Ink, long: number, span: number, swept: numbe
 }
 
 const tree = (trunk: number, build: (mesh: Mesh) => Mesh): Mesh => build(new Mesh().drum(INK.darkStone, 3, [0.07, 0.06], [-0.3, trunk]));
+
+/** A body on four legs, pointing east. */
+function beast(coat: Ink, head: Ink, long: number, tall: number, horns = 0): Mesh {
+  const mesh = new Mesh().block(coat, long, long * 0.46, [tall * 0.42, tall * 0.86]);
+  for (const x of [-0.36, 0.36]) for (const y of [-0.14, 0.14]) mesh.block(head, 0.045, 0.045, [0, tall * 0.44], [x * long, y * long]);
+  mesh.block(head, long * 0.34, long * 0.26, [tall * 0.7, tall * 1.08], [long * 0.6, 0]);
+  if (horns) for (const y of [-0.05, 0.05]) mesh.block(INK.thatch, 0.025, 0.025, [tall, tall + horns], [long * 0.58, y]);
+  return mesh;
+}
+
+/** Wings up or down, pointing east. */
+function bird(up: number): Mesh {
+  const mesh = new Mesh().block(INK.ink, 0.34, 0.08, [0, 0.07]);
+  for (const side of [1, -1]) mesh.face(INK.ink, [0.1, 0, 0.05], [-0.1, 0, 0.05], [-0.14, side * 0.42, up], [0.02, side * 0.42, up]);
+  return mesh;
+}
+
+/** Drops or flakes in the air. The pattern repeats every FALL cells, so it can slide down without a jump. */
+export const FALL = 2.5;
+function falling(ink: Ink, wide: number, tall: number, many: number): Mesh {
+  const mesh = new Mesh();
+  for (let i = 0; i < many; i++) {
+    const [x, y, z] = [(scatter(i, 81) - 0.5) * 7, (scatter(i, 82) - 0.5) * 5, scatter(i, 83) * FALL];
+    for (let up = z; up < 14; up += FALL) mesh.face(ink, [x, y, up], [x, y, up + tall], [x + wide, y, up + tall], [x + wide, y, up]);
+  }
+  return mesh;
+}
 
 /** Every shape that can stand on the map. */
 export const MODELS: Readonly<Record<string, () => Mesh>> = {
@@ -193,6 +221,35 @@ export const MODELS: Readonly<Record<string, () => Mesh>> = {
   plane: () => aircraft(INK.paper, INK.main, 1.3, 1.7, 0.02),
   jet: () => aircraft(INK.paper, INK.main, 1.9, 1.9, 0.5),
   satellite: () => new Mesh().block(INK.main, 0.36, 0.36, [0, 0.36]).block(INK.glass, 0.5, 0.3, [0.16, 0.2], [0.5, 0]).block(INK.glass, 0.5, 0.3, [0.16, 0.2], [-0.5, 0]),
+
+  // ---- What lives and what the sky brings ----
+  person: () => new Mesh().block(INK.ink, 0.1, 0.12, [0, 0.12]).block(INK.main, 0.12, 0.17, [0.12, 0.3]).block(INK.thatch, 0.1, 0.1, [0.3, 0.4]),
+  sheep: () => beast(INK.paper, INK.ink, 0.3, 0.3),
+  goat: () => beast(INK.darkStone, INK.darkStone, 0.28, 0.3, 0.1),
+  cow: () => beast(INK.timber, INK.paper, 0.42, 0.38, 0.07),
+  horse: () => beast(INK.timber, INK.timber, 0.46, 0.5),
+  deer: () => beast(INK.mars, INK.thatch, 0.38, 0.46, 0.2),
+  ox: () => beast(INK.ink, INK.ink, 0.54, 0.46, 0.08),
+  birdUp: () => bird(0.26),
+  birdDown: () => bird(-0.1),
+  whale: () => hull(INK.slate, 2.2, 0.8, 0.34, INK.slate).block(INK.slate, 0.12, 0.8, [0.1, 0.18], [-1.2, 0]),
+  spout: () => new Mesh().drum(INK.paper, 4, [0.05, 0.22], [0, 0.8]),
+  cloud: () => {
+    const mesh = new Mesh();
+    for (const [x, y, r] of [[0, 0, 2.2], [2.2, 0.5, 1.6], [-2.3, -0.2, 1.7], [0.9, -1.1, 1.5], [-0.9, 1.1, 1.4], [3.6, 0, 0.9]] as const) {
+      mesh.drum(INK.paper, 7, [r * 0.72, r], [0, r * 0.3], [x, y]).drum(INK.paper, 7, [r, r * 0.5], [r * 0.3, r * 0.72], [x, y]);
+    }
+    return mesh;
+  },
+  stormCloud: () => {
+    const mesh = new Mesh();
+    for (const [x, y, r] of [[0, 0, 2.5], [2.4, 0.6, 1.9], [-2.4, -0.4, 2], [1, -1.3, 1.7], [-1, 1.4, 1.7]] as const) {
+      mesh.drum(INK.steel, 7, [r * 0.72, r], [0, r * 0.3], [x, y]).drum(INK.moon, 7, [r, r * 0.5], [r * 0.3, r * 0.8], [x, y]);
+    }
+    return mesh;
+  },
+  rain: () => falling(INK.foam, 0.035, 0.55, 46),
+  snowfall: () => falling(INK.paper, 0.09, 0.09, 60),
   puff: () => new Mesh().drum(INK.smog, 5, [0.16, 0.3], [0, 0.22]).drum(INK.smog, 5, [0.3, 0.1], [0.22, 0.46]),
 
   // ---- Places that a carved sprite does not do justice ----

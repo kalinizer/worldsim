@@ -17,7 +17,7 @@ export function scatter(a: number, b: number): number {
 }
 
 /** Smooth ups and downs between 0 and 1. */
-function swirl(x: number, y: number): number {
+export function swirl(x: number, y: number): number {
   const [x0, y0] = [Math.floor(x), Math.floor(y)];
   const ease = (t: number) => t * t * (3 - 2 * t);
   const [fx, fy] = [ease(x - x0), ease(y - y0)];

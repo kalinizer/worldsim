@@ -1,6 +1,7 @@
 import { Application, BufferImageSource, Container, RenderTexture, Sprite, Text, Texture, type TextStyleOptions, type WebGLRenderer } from "pixi.js";
 import type { Civ, HistoryEvent, Lands, MapLabel, RegionInfo, Settlement, WorldInfo } from "../contract";
 import { MARKERS, ageGroup, settlementGrid, variantOf, withFlag } from "../sprites/grids";
+import { townSprite } from "../sprites/draw";
 import { paintSprite } from "../sprites/paint";
 import type { Moment } from "../store";
 import { BuilderBook, type Kin } from "./builders";
@@ -9,6 +10,7 @@ import { DeepLand, type Prop, type Way } from "./deep/land";
 import { SHADE } from "./deep/palette-pairs";
 import { fitBoxes, overlap, turnedBox, type Box } from "./labels";
 import { CIV_COLORS, COAST_FOAM, EVENT_COLORS, LABEL_INK, OCEAN_DEEP, PAPER } from "./palette";
+import { SUMMER, type Season } from "./season";
 import { PoliticalLayer } from "./political";
 import { paintTerrain, type TerrainLayers } from "./terrain";
 
@@ -64,7 +66,8 @@ export class MapView {
   readonly #regions: RegionInfo[];
   readonly #cellRegion: Uint16Array;
   readonly #political: PoliticalLayer;
-  readonly #builders: BuilderBook;
+  /** Who builds how. */
+  readonly builders: BuilderBook;
   #lands: Lands | null = null;
   readonly #tint: Sprite;
   /** Everything measured in cells. Scaled by the zoom level. */
@@ -97,6 +100,7 @@ export class MapView {
   readonly #plainLand: Sprite;
   readonly #drape: RenderTexture;
   readonly #over: RenderTexture;
+  #season: Season = { angle: SUMMER, climate: 0, on: false };
   #newWays: readonly Way[] | null = null;
   readonly #props: { flat: readonly Container[]; list: () => readonly Prop[] }[] = [];
   readonly #still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -131,7 +135,7 @@ export class MapView {
     this.#events = events;
     this.#regions = world.regions;
     this.#cellRegion = layers.cellRegion;
-    this.#builders = new BuilderBook(world.seed, kin, (x, y) => layers.biome[y * world.width + x] ?? 0);
+    this.builders = new BuilderBook(world.seed, kin, (x, y) => layers.biome[y * world.width + x] ?? 0);
     this.camera = new Camera(world.width, world.height);
     this.#political = new PoliticalLayer(world.width, layers.biome, layers.cellRegion, world.regionCount);
     const picture = (plain: boolean) => new Sprite(pixelTexture(new Uint8Array(paintTerrain(layers, plain).buffer), world.width, world.height));
@@ -220,6 +224,11 @@ export class MapView {
     // its clear color, and then the sea floods the land.
     this.#newWays = ways;
     this.changed();
+  }
+
+  /** The time of the year in the 3D view. */
+  setSeason(season: Season): void {
+    this.#season = season;
   }
 
   layer(name: LayerName): Container {
@@ -396,7 +405,7 @@ export class MapView {
     if (this.#newWays) this.#deep!.setWays(this.#newWays);
     this.#newWays = null;
     const picture = (target: RenderTexture) => renderer.texture.getGlSource(target.source).texture;
-    this.#deep!.draw(this.camera, this.#app.canvas, { drape: picture(this.#drape), over: picture(this.#over), props, time, bare: this.#mode !== "political" && this.#mode !== "terrain", density: this.#scale });
+    this.#deep!.draw(this.camera, this.#app.canvas, { drape: picture(this.#drape), over: picture(this.#over), props, time, season: this.#season, bare: this.#mode !== "political" && this.#mode !== "terrain", density: this.#scale });
     renderer.resetState();
 
     this.#showLayers("none");
@@ -414,7 +423,7 @@ export class MapView {
       const age = civ?.age ?? 0;
       return {
         id: settlement.id, x: settlement.x + 0.5, y: settlement.y + 0.5, size: settlement.size, age, group: ageGroup(age),
-        color: civ?.color ?? 0, capital, ...this.#builders.of(settlement, civ, this.#lands),
+        color: civ?.color ?? 0, capital, ...this.builders.of(settlement, civ, this.#lands),
       };
     });
     this.#deep!.setTowns(looks);
@@ -609,10 +618,17 @@ export class MapView {
   #syncTown(settlement: Settlement, store: Moment): void {
     const color = store.civs.get(settlement.civ)?.color ?? 0;
     const capital = store.isCapital(settlement);
-    const age = ageGroup(store.civs.get(settlement.civ)?.age ?? 0);
+    const civ = store.civs.get(settlement.civ);
+    const age = ageGroup(civ?.age ?? 0);
     const variant = variantOf(settlement.id);
+    // Until industry, towns on the flat map follow the style of their people too.
+    let built: ReturnType<BuilderBook["look"]> | null = null;
+    if (age === 0 && settlement.size <= 4) {
+      const { folk, biome } = this.builders.home(settlement, civ, this.#lands);
+      built = this.builders.look(folk, biome, settlement.id % 3, civ?.age ?? 0);
+    }
     // Everything the sprite depends on, so it is repainted only when one of these changes.
-    const look = `${settlement.size}-${age}-${variant}-${color}-${capital}`;
+    const look = `${settlement.size}-${age}-${built?.code ?? variant}-${color}-${capital}`;
     let town = this.#towns.get(settlement.id);
     if (!town) {
       const sprite = new Sprite({ anchor: { x: 0.5, y: 1 } });
@@ -630,7 +646,7 @@ export class MapView {
     }
     const before = town.settlement;
     if (town.look !== look) {
-      const grid = settlementGrid(settlement.size, age + 3, variant);
+      const grid = built ? townSprite(settlement.size, built.style, built.letters) : settlementGrid(settlement.size, age + 3, variant);
       const [main, dark] = CIV_COLORS[color] ?? CIV_COLORS[0];
       town.sprite.texture = this.#look(`town-${look}`, capital ? withFlag(grid) : grid, main, dark);
       town.look = look;

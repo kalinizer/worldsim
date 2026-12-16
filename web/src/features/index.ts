@@ -11,10 +11,12 @@ import { setUp as routes } from "./routes";
 import { setUp as sites } from "./sites";
 import { setUp as space } from "./space";
 import { setUp as timeline } from "./timeline";
+import { setUp as weather } from "./weather";
 
 /** Every feature, in the order they start. Drawing order within a map layer follows it too. */
 export const FEATURES: readonly SetUp[] = [
   mapModes,
+  weather,
   landState,
   nightLights,
   routes,

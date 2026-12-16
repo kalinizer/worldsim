@@ -92,3 +92,9 @@ export function adapt(style: Style, biome: number, school = 0): Style {
   if (school === 2) here.trim = (here.trim + 3) % GENES.trim;
   return here;
 }
+
+/** How poor families build: a simple house under whatever grows nearby. */
+export const humble = (style: Style): Style => ({ ...style, cover: 6 + (style.cover % 2), trim: 0, height: 0, plan: [0, 1, 0, 0, 0, 5, 0, 0][style.plan]!, wall: (style.wall + 1) % GENES.wall });
+
+/** How rich families build: higher, with a tower or a wing, and more ornament. */
+export const grand = (style: Style): Style => ({ ...style, height: 2, plan: [7, 1, 6, 3, 2, 7, 6, 7][style.plan]!, trim: style.trim === 0 ? 7 : style.trim, cover: style.cover < 4 ? 3 - style.cover : style.cover });

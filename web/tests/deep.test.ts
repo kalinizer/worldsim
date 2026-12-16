@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { Camera } from "../src/map/camera";
 import { Heights, TOP, scatter } from "../src/map/deep/heights";
 import { buildShape, shapeName, templeName } from "../src/map/deep/kit";
-import { FAITH_GENES, GENES, adapt, codeOf, faithCode, faithStyle, folkStyle, styleOf, type Gene } from "../src/map/deep/styles";
+import { FAITH_GENES, GENES, adapt, codeOf, faithCode, faithStyle, folkStyle, grand, humble, styleOf, type Gene, type Style } from "../src/map/deep/styles";
 import { carve } from "../src/map/deep/mesh";
 import { MODELS } from "../src/map/deep/models";
 import { PAIRS, SHADE } from "../src/map/deep/palette-pairs";
@@ -16,7 +16,8 @@ import { EVENT_COLORS } from "../src/map/palette";
 function builders(id: number): Builders {
   const folk = adapt(folkStyle(42, id, new Map()), 2 + (id % 8), id % 3);
   const ruler = adapt(folkStyle(42, id + 500, new Map()), 2 + (id % 8), id % 3);
-  return { folk: codeOf(folk), layout: folk.layout, ruler: codeOf(ruler), faith: faithCode(faithStyle(42, id, new Map())), faithColor: 4, biome: 2 + (id % 8) };
+  const all = (style: Style) => [style, humble(style), grand(style)].map(codeOf);
+  return { folk: all(folk), layout: folk.layout, ruler: all(ruler), faith: faithCode(faithStyle(42, id, new Map())), faithColor: 4, biome: 2 + (id % 8) };
 }
 
 /** An island with a mountain in the middle and a river going south. */

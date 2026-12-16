@@ -1,6 +1,8 @@
 import type { Camera } from "../camera";
+import type { Season } from "../season";
 import { Heights, scatter } from "./heights";
 import { buildShape } from "./kit";
+import { addLife } from "./life";
 import { CORNER_BYTES, carve, type Mesh } from "./mesh";
 import { MODELS } from "./models";
 import { PAIRS, SHADE } from "./palette-pairs";
@@ -36,6 +38,7 @@ interface Picture {
   bare: boolean;
   /** Seconds, for waves and smoke. */
   time: number;
+  season: Season;
   /** Screen pixels per CSS pixel. */
   density: number;
 }
@@ -46,9 +49,11 @@ const LYING = new Set(["dirt", "road", "field", "rail", "highway", "wake"]);
 const GROUND_ORDER = ["wake", "road", "highway", "rail", "dirt", "field"];
 /** Below this many pixels per cell, towns are drawn with fewer, larger buildings. */
 const FAR = 5.8;
+/** Plants that lose their leaves. */
+const LEAFY = new Set(["oak", "bush"]);
 /** About 30 MB on the graphics card. */
 const MOST_CORNERS = 1_500_000;
-const NO_SHADOW = new Set(["puff", "satellite", "crater"]);
+const NO_SHADOW = new Set(["puff", "satellite", "crater", "rain", "snowfall", "whale", "spout"]);
 const USE = { stand: 0, lie: 1, shadow: 2, plant: 3, plantShadow: 4 } as const;
 /** Small pictures are about this high, whatever the window. */
 const LINES = 400;
@@ -261,6 +266,7 @@ export class DeepLand {
         });
       }
     }
+    if (!picture.bare) addLife(moving, seen, { cells: this.#cells, dry: this.#dry, bounds, scale: eye.scale, time: picture.time });
     this.#upload(this.#propBatch, moving, gl.STREAM_DRAW);
     const plants = this.#squaresIn(bounds, (square, left, top) => {
       let batch = this.#plants.get(square);
@@ -298,6 +304,7 @@ export class DeepLand {
       program.set("uMap", this.#cells.width, this.#cells.height);
       program.set("uRise", eye.rise);
       program.set("uTime", picture.time % 3600);
+      program.set("uSeason", picture.season.angle, picture.season.climate, picture.season.on && !picture.bare ? 1 : 0);
       program.set("uSnap", eye.scale >= 14 ? 1 : 0);
       program.texture("uHeight", 0, this.#textures.height);
       program.texture("uDrape", 1, picture.drape);
@@ -339,6 +346,7 @@ export class DeepLand {
     if (near) {
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(-1, -2);
+      set.set("uLeafy", 0);
       this.#drawBatch(this.#townBatch, USE.shadow, dark);
       this.#drawBatch(this.#propBatch, USE.shadow, dark);
       set.set("uGrow", grow);
@@ -346,7 +354,10 @@ export class DeepLand {
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
     set.set("uGrow", grow);
-    for (const batch of plants) this.#drawBatch(batch, USE.plant, () => true, [], share);
+    for (const [leafy, wanted] of [[1, (model: string) => LEAFY.has(model)], [0, (model: string) => !LEAFY.has(model)]] as const) {
+      set.set("uLeafy", leafy);
+      for (const batch of plants) this.#drawBatch(batch, USE.plant, wanted, [], share);
+    }
     set.set("uGrow", far ? 1 : Math.min(1.5, Math.max(1, 12 / eye.scale)));
     this.#drawBatch(this.#townBatch, USE.stand, standing);
     set.set("uGrow", Math.min(2.2, Math.max(1, 13 / eye.scale)));

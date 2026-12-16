@@ -1,47 +1,16 @@
 import type { Kind } from "./city-plan";
 import { SIZE_OF } from "./city-plan";
+import type { FaithStyle, Style } from "../map/deep/styles";
+import { DARKER, drawHouse, Grid, templeSprite, type Letters } from "../sprites/draw";
 
-/**
- * Buildings as color-index grids, light from the top left. Characters follow sprites/paint.ts:
- * 1 ink, 2 paper, 3 stone, 4 sand, 5 owner, 6 owner dark, 7 forest, 8 dark stone, 9 brick, a steel, b glass, c light, d war, e water.
- */
-class Grid {
-  readonly rows: string[][];
-  constructor(readonly w: number, readonly h: number) {
-    this.rows = Array.from({ length: h }, () => Array<string>(w).fill("."));
-  }
-  px(x: number, y: number, c: string): void {
-    if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.rows[y]![x] = c;
-  }
-  rect(x: number, y: number, w: number, h: number, c: string): void {
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.px(x + i, y + j, c);
-  }
-  /** A lit left half and a shaded right half. */
-  split(x: number, y: number, w: number, h: number, left: string, right: string): void {
-    const half = Math.ceil(w / 2);
-    this.rect(x, y, half, h, left);
-    this.rect(x + half, y, w - half, h, right);
-  }
-  /** A roof that widens downward. */
-  roof(x: number, y: number, w: number, rows: number, left: string, right: string, ridge?: string): void {
-    for (let j = 0; j < rows; j++) {
-      const inset = Math.min(Math.floor(w / 2) - 1, rows - 1 - j);
-      this.split(x + inset, y + j, w - inset * 2, 1, left, right);
-    }
-    if (ridge) this.rect(x + Math.floor(w / 2) - 1, y, 2, 1, ridge);
-  }
-  done(): string[] {
-    const mark = this.rows.map((row, y) =>
-      row.map((c, x) => {
-        if (c === ".") return false;
-        const near = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]];
-        return near.some(([i, j]) => i! < 0 || j! < 0 || i! >= this.w || j! >= this.h || this.rows[j!]![i!] === ".");
-      }),
-    );
-    return this.rows.map((row, y) => row.map((c, x) => (mark[y]![x] ? "1" : c)).join(""));
-  }
+/** Who built the town: how the people and the faith build, and with what. */
+export interface Built {
+  style: Style;
+  letters: Letters;
+  faith: FaithStyle | null;
 }
 
+/** Buildings as color-index grids. The characters are explained in sprites/paint.ts. */
 function tent(): string[] {
   const g = new Grid(9, 8);
   g.roof(0, 0, 9, 5, "2", "3");
@@ -272,7 +241,38 @@ function civic(): string[] {
   return g.done();
 }
 
-export function kindGrid(kind: Kind, variant: number, tier: number, biome: number): string[] {
+/** Houses, halls and castles in the style of a people. Null for what looks the same everywhere. */
+function styledGrid(kind: Kind, variant: number, { style, letters, faith }: Built): string[] | null {
+  // Every fourth house is a poor one, under whatever grows nearby.
+  const own = variant === 3 ? { ...letters, roof: "4", shade: "3" } : letters;
+  switch (kind) {
+    case "hut": {
+      const g = new Grid(9, 8);
+      drawHouse(g, { ...style, trim: 0 }, { ...own, roof: own.roof === "5" ? "4" : own.roof, shade: own.roof === "5" ? "3" : own.shade }, 2, 7, 5, 3, 3);
+      return g.done();
+    }
+    case "house":
+    case "stone": {
+      const g = new Grid(11, 8);
+      const wall = kind === "stone" && (letters.wall === "2" || letters.wall === "h") ? "3" : letters.wall;
+      drawHouse(g, style, { ...own, wall, wallShade: DARKER[wall]! }, variant % 2 ? 2 : 1, 7, variant % 2 ? 7 : 9, 3, 4);
+      return g.done();
+    }
+    case "hall": {
+      const g = new Grid(20, 14);
+      drawHouse(g, { ...style, trim: style.trim || 3 }, letters, 2, 13, 16, 6, 6);
+      return g.done();
+    }
+    case "temple":
+      return faith ? templeSprite(faith) : null;
+    default:
+      return null;
+  }
+}
+
+export function kindGrid(kind: Kind, variant: number, tier: number, biome: number, built: Built | null = null): string[] {
+  const styled = built && styledGrid(kind, variant, built);
+  if (styled) return styled;
   switch (kind) {
     case "tent": return tent();
     case "hut": return hut(variant);

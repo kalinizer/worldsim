@@ -28,14 +28,16 @@ export function put(things: Things, model: string, { x, y, lift = 0, turn = 0, s
 
 /** A color pair that stands for smoke. Its number from 0 to 1 says how thick it is. */
 export const SMOKE = 99;
+/** The same for things that hang in the sky: their lift is measured from the sea, not from the hills. */
+export const SKY = 100;
 
-/** Who builds a town, as codes from styles.ts. */
+/** Who builds a town, as codes from styles.ts: the usual style, the poor one and the rich one. */
 export interface Builders {
   /** The people who live there, and how their towns lie. */
-  folk: string;
+  folk: readonly string[];
   layout: number;
   /** The people of the ruler, who build the castle, the walls and some of the houses. */
-  ruler: string;
+  ruler: readonly string[];
   /** The faith of the land, or "" for none, and its color. */
   faith: string;
   faithColor: number;
@@ -61,6 +63,9 @@ export interface TownPlan {
   things: Things;
   /** Where smoke rises: x, y and height. */
   chimneys: [number, number, number][];
+  /** Roads out of town: the way they go, in radians, and how long they are. */
+  roads: [number, number][];
+  fields: [number, number][];
   radius: number;
 }
 
@@ -166,6 +171,8 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
   const era = town.group > 0 ? 2 : town.age < 2 ? 0 : 1;
   const things: Things = new Map();
   const chimneys: [number, number, number][] = [];
+  const ways: [number, number][] = [];
+  const fields: [number, number][] = [];
   let draws = 0;
   const roll = () => scatter(id * 131 + 7, draws++);
   const pick = (mix: Mix) => mix[Math.floor(roll() * mix.length)]!;
@@ -179,6 +186,7 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
     for (let i = 0; i < roads; i++) {
       const turn = start + (i / roads) * 2 * Math.PI + (roll() - 0.5) * 0.5;
       const long = radius + 1.6 + roll() * 1.8;
+      ways.push([turn, long]);
       put(things, "road", { x: x + Math.cos(turn) * long * 0.5, y: y + Math.sin(turn) * long * 0.5, size: long, tall: size >= 5 ? 0.42 : 0.3, turn, color: ground });
     }
   }
@@ -195,7 +203,7 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
     const turn = n === 0 ? 0 : (Math.round(seed * 4) * Math.PI) / 2;
     const grow = (small ? 0.62 : size === 4 && n === 0 ? 1.45 : size === 7 ? 0.95 + seed * 0.35 : mark === "keep" ? 0.9 : 1.05) * (far ? 1.4 : 1);
     const holy = mark === "temple";
-    const model = holy ? templeName(town.faith) : PLANTS.includes(mark) ? mark : shapeName(mark as Shape, town.ruler, biome, era);
+    const model = holy ? templeName(town.faith) : PLANTS.includes(mark) ? mark : shapeName(mark as Shape, town.ruler[0]!, biome, era);
     put(things, model, { x: hx, y: hy, turn, size: size === 7 ? 1.02 * (far ? 1.4 : 1) : grow, tall: grow, color: holy ? town.faithColor : color, seed });
     taken.push([hx, hy, (mark === "keep" && size === 4 ? 1.7 : small ? 0.9 : 1.18) * bulk]);
     if (mark === "factory") chimneys.push([hx, hy, 2.2]);
@@ -213,7 +221,10 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
     const shape = size === 0 ? "camp" : old ? pick(HOMES[0]![0]) : size === 1 && group === 0 && town.age === 0 ? pick(["camp", "h0", "h0"]) : pick(HOMES[group]![part < 0.55 ? 0 : 1]!);
     const tall = 0.92 + seed * 0.26;
     // One house in five is built by the people of the ruler, when they are not from here.
-    const code = other < 0.2 ? town.ruler : town.folk;
+    const people = other < 0.2 ? town.ruler : town.folk;
+    // The rich live near the middle, the poor at the edge.
+    const wealth = scatter(id * 17 + 3, draws) + 0.35 - part * 0.5;
+    const code = people[shape === "camp" ? 0 : wealth < 0.32 ? 1 : wealth > 0.93 ? 2 : 0]!;
     put(things, shapeName(shape, code, biome, old ? 1 : era), { x: hx, y: hy, turn: facing, size: 0.97 * bulk, tall: tall * bulk, color, seed });
     if (group > 0 && shape[0] === "h" && seed > 0.8) chimneys.push([hx, hy, 1.2]);
     else if (group === 0 && size > 0 && seed > 0.9) chimneys.push([hx, hy, 0.9]);
@@ -228,8 +239,8 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
       const [wx, wy] = [x + Math.cos(angle) * ring, y + Math.sin(angle) * ring];
       if (!dry(wx, wy)) continue;
       const tall = far ? 1.5 : 1;
-      put(things, shapeName(i === 0 ? "gate" : "wall", town.ruler, biome, era), { x: wx, y: wy, turn: angle + Math.PI / 2, tall, color });
-      if (i % 4 === 2) put(things, shapeName("wallTower", town.ruler, biome, era), { x: wx, y: wy, turn: angle, size: far ? 1.5 : 1, color });
+      put(things, shapeName(i === 0 ? "gate" : "wall", town.ruler[0]!, biome, era), { x: wx, y: wy, turn: angle + Math.PI / 2, tall, color });
+      if (i % 4 === 2) put(things, shapeName("wallTower", town.ruler[0]!, biome, era), { x: wx, y: wy, turn: angle, size: far ? 1.5 : 1, color });
     }
   }
 
@@ -242,6 +253,7 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
     const seed = roll();
     const edges = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
     if (!edges.every(([dx, dy]) => dry(fx + dx * 0.8, fy + dy * 0.8))) continue;
+    fields.push([fx, fy]);
     put(things, "field", { x: fx, y: fy, turn: Math.round(angle * 3) / 3, size: wide, tall: 1.1 + seed * 0.8, color: crops[Math.floor(seed * crops.length)]!, seed });
   }
   if (size >= 1 && size <= 5) {
@@ -269,5 +281,5 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
     }
   }
   if (town.capital) put(things, "banner", { x: x + (size >= 5 ? 1.6 : 1.1), y: y + 0.9, color, size: size >= 6 ? 1.6 : 1.1 });
-  return { things, chimneys, radius };
+  return { things, chimneys, roads: ways, fields, radius };
 }
