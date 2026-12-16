@@ -51,7 +51,7 @@ impl History {
         let remote = self
             .realms()
             .iter()
-            .all(|&other| self.distance(home, self.civ(other).home) > 125.0);
+            .all(|&other| self.distance(home, self.civ(other).home) > 105.0);
         if realms >= MOST_CIVS - if remote { 1 } else { 5 } {
             return;
         }
@@ -66,7 +66,7 @@ impl History {
         // Each new realm makes the next one less likely, so they arrive over centuries.
         let crowding = 1.0 - realms as f64 / (MOST_CIVS - 4) as f64;
         let odds = if remote {
-            0.0016
+            0.0026
         } else {
             0.0060 * crowding * crowding
         };
@@ -254,7 +254,7 @@ impl History {
         } else {
             people
         };
-        if civ.age >= age::MEDIEVAL && people > 9_000.0 {
+        if civ.age >= age::MEDIEVAL && people > 21_000.0 {
             size::CASTLE
         } else if civ.knowledge >= 1.15 && people > 5_200.0 {
             size::WALLED_TOWN
@@ -290,7 +290,7 @@ impl History {
 
     fn found_town(&mut self, id: u16) {
         let towns = self.settlements_of(id).len();
-        if towns > 1 + self.civ(id).regions as usize / 7 {
+        if towns > 1 + self.civ(id).regions as usize / 10 {
             return;
         }
         let mut sites: Vec<(u32, u16)> = self

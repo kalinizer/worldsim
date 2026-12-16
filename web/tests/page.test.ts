@@ -1,0 +1,74 @@
+import { expect, test } from "vitest";
+import type { Changes, Civ, HistoryEvent, Settlement } from "../src/contract";
+import { fitBoxes, overlap, turnedBox } from "../src/map/labels";
+import { MARKERS, SETTLEMENTS, withFlag } from "../src/sprites/grids";
+import { Store } from "../src/store";
+import { matches, type Filter } from "../src/ui/chronicle-filter";
+import { formatPeople, plural } from "../src/ui/text";
+import { centuryOf, formatCentury, formatYear } from "../src/year";
+
+const civ = (id: number, more: Partial<Civ> = {}): Civ => ({
+  id, name: `Civ${id}`, stage: 1, age: 0, color: 1, emblem: 0, capital: 0, population: 1, foundedYear: 0, endedYear: null, ...more,
+});
+const town = (id: number, more: Partial<Settlement> = {}): Settlement => ({
+  id, name: `Town${id}`, civ: 1, region: 1, x: 0, y: 0, size: 1, population: 1, foundedYear: 0, endedYear: null, ...more,
+});
+const event = (id: number, more: Partial<HistoryEvent> = {}): HistoryEvent => ({
+  id, year: 0, type: 0, civs: [1], region: 1, major: false, text: "*Civ1* did it.", ...more,
+});
+const changes = (more: Partial<Changes>): Changes => ({ year: 0, civs: [], settlements: [], events: [], ...more });
+
+test("the store keeps the dead but lists only the living", () => {
+  const store = new Store();
+  store.apply(changes({ civs: [civ(1, { capital: 1, population: 5 }), civ(2, { age: 1, population: 9 }), civ(3, { stage: 0 })], settlements: [town(1), town(2)], events: [event(1)] }));
+  expect(store.realms().map((one) => one.id)).toEqual([2, 1]);
+  expect(store.isCapital(store.settlements.get(1)!)).toBe(true);
+  store.apply(changes({ year: 1, civs: [civ(2, { age: 1, endedYear: 1 })], settlements: [town(2, { endedYear: 1 })], events: [event(2)] }));
+  expect(store.realms().map((one) => one.id)).toEqual([1]);
+  expect(store.civs.get(2)?.endedYear).toBe(1);
+  expect([...store.standing.keys()]).toEqual([1]);
+  expect(store.settlements.size).toBe(2);
+  expect(store.furthestAge).toBe(1);
+  expect(store.event(2)?.id).toBe(2);
+});
+
+test("the log can be filtered by type, civ and words", () => {
+  const store = new Store();
+  store.apply(changes({ civs: [civ(1, { name: "Vaelor" }), civ(2, { name: "Nym" })] }));
+  const places = ["", "Ostra Vale"];
+  const one = event(1, { civs: [1, 2], text: "*Vaelor* declared war on *Nym*." });
+  const passes = (filter: Partial<Filter>) => matches(one, { type: null, civ: null, search: "", ...filter }, store, places);
+  expect(passes({})).toBe(true);
+  expect([passes({ type: 0 }), passes({ type: 1 })]).toEqual([true, false]);
+  expect([passes({ civ: 2 }), passes({ civ: 3 })]).toEqual([true, false]);
+  expect([passes({ search: "nym WAR" }), passes({ search: "ostra" }), passes({ search: "nym peace" }), passes({ search: "  " })]).toEqual([true, true, false, true]);
+});
+
+test("years group into the right centuries", () => {
+  expect([-2999, -1203, -1200, -1199, -99, 0, 1, 100, 101, 1501].map(centuryOf)).toEqual([-30, -13, -13, -12, -1, -1, 1, 1, 2, 16]);
+  expect([-13, -2, 1, 3, 11, 12, 21].map(formatCentury)).toEqual([
+    "13th century BCE", "2nd century BCE", "1st century CE", "3rd century CE", "11th century CE", "12th century CE", "21st century CE",
+  ]);
+  expect([formatYear(-1203), formatYear(0), formatYear(1)]).toEqual(["1,204 BCE", "1 BCE", "1 CE"]);
+});
+
+test("numbers read well", () => {
+  expect([834, 38_412, 1_240_000].map(formatPeople)).toEqual(["834", "38,400", "1.24M"]);
+  expect([plural(1, "year"), plural(1_200, "entry", "entries")]).toEqual(["1 year", "1,200 entries"]);
+});
+
+test("less important names give way", () => {
+  const box = (x: number) => ({ x, y: 0, width: 10, height: 10 });
+  expect(fitBoxes([box(0), box(5), box(14)])).toEqual([true, false, true]);
+  expect([overlap(box(0), box(5)), overlap(box(0), box(10))]).toEqual([50, 0]);
+  expect(turnedBox(0, 0, 10, 4, 90).height).toBeCloseTo(10);
+});
+
+test("capitals fly a flag above the roof", () => {
+  for (const grid of SETTLEMENTS) {
+    const flagged = withFlag(grid);
+    expect(flagged.every((row) => row.length === 16)).toBe(true);
+    expect(flagged.slice(0, 7).map((row) => row.slice(5, 13))).toEqual(MARKERS.flag.slice(0, 7));
+    expect(flagged.at(-1)).toBe(grid.at(-1));
+  }
+});

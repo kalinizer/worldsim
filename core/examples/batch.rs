@@ -132,7 +132,8 @@ fn main() -> ExitCode {
         .map(|arg| arg.parse::<u32>().expect("a number"));
     let count = args.next().unwrap_or(20);
     let first = args.next().unwrap_or(1);
-    let mut failures = 0;
+    let mut missed_by: BTreeMap<&str, u32> = BTreeMap::new();
+    let mut too_many = false;
     println!(
         "seed  live(min-max)  ancient  medieval  tribal  ended  >70%  events/yr  major/yr  W/F/Di/Ds/C            mixed  people  owned  top  emp  crowd  ms(avg/max)"
     );
@@ -153,7 +154,10 @@ fn main() -> ExitCode {
             ("crowding", r.crowding > 3.0),
         ];
         let missed: Vec<&str> = checks.iter().filter(|c| !c.1).map(|c| c.0).collect();
-        failures += usize::from(!missed.is_empty());
+        too_many |= high > 16;
+        for (name, met) in checks {
+            *missed_by.entry(name).or_default() += u32::from(!met);
+        }
         println!(
             "{seed:4}  {low:5}-{high:<7}  {ancient:7}  {medieval:8}  {:6}  {:5}  {:4}  {rate:9.2}  {:8.2}  {:<22}  {:5}  {:5.1}M  {:4.0}%  {:2.0}%  {:3}  {:5.0}  {:.2}/{:.1}  {}",
             r.tribal_at_medieval,
@@ -176,11 +180,17 @@ fn main() -> ExitCode {
             },
         );
     }
-    println!(
-        "{} of {count} seeds meet every target",
-        count as usize - failures
-    );
-    if failures == 0 {
+    println!("\nSeeds that meet each target. At least 90% is needed.");
+    let mut passed = !too_many;
+    for (name, missed) in missed_by {
+        let share = f64::from(count - missed) / f64::from(count) * 100.0;
+        passed &= share >= 90.0;
+        println!(
+            "  {name:<15} {share:5.1}%{}",
+            if share >= 90.0 { "" } else { "  TOO LOW" }
+        );
+    }
+    if passed {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

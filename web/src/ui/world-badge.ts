@@ -18,6 +18,7 @@ export function setUpWorldBadge(seed: number): void {
   button.addEventListener("click", () => open(form.hidden === true));
   form.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      event.preventDefault();
       open(false);
       button.focus();
     }

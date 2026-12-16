@@ -69,7 +69,7 @@ impl History {
             let pace = if civ.knowledge < 1.0 {
                 0.00080
             } else {
-                0.00034 + 0.00058 * quicker
+                0.00016 + 0.00100 * quicker
             };
             // Being far ahead of everyone means finding everything out alone.
             let alone = 1.0 + 1.5 * (civ.knowledge - usual - 0.15).max(0.0);

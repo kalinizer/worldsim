@@ -6,7 +6,7 @@ use crate::{
     worldgen::Region,
 };
 
-const MOST_TRIBES: usize = 70;
+const MOST_TRIBES: usize = 46;
 
 /// How much more food a people's knowledge lets the same land give.
 pub fn food_factor(knowledge: f64) -> f64 {

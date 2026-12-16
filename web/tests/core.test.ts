@@ -61,7 +61,7 @@ test("step moves one year, and speed moves the clock", () => {
 
 test("asking for an unknown civ answers null", () => {
   const { host, sent } = startHost(42);
-  host.handle({ kind: "getCiv", requestId: 7, id: 1 });
+  host.handle({ kind: "getCiv", requestId: 7, id: 60_000 });
   expect(sent.at(-1)).toEqual({ kind: "civ", requestId: 7, detail: null });
 });
 

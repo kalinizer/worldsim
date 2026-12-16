@@ -14,7 +14,7 @@
             <circle cx="14" cy="14" r="11" /><ellipse cx="14" cy="14" rx="5" ry="11" /><path d="M3 14h22M5 8h18M5 20h18" />
           </svg>
           <span><span class="label">World</span><span id="world-name" class="name">…</span></span>
-          <span class="world-meta caption"><span id="seed"></span></span>
+          <span class="world-meta caption"><span id="civ-count"></span><span id="seed"></span></span>
         </button>
         <form id="seed-form" class="panel" hidden>
           <label for="seed-input" class="caption">Visit another seed</label>
@@ -23,9 +23,12 @@
         </form>
       </div>
 
-      <section class="panel" aria-label="Year">
-        <span class="label">Year</span>
-        <div class="year"><span id="year">…</span> <small id="era"></small></div>
+      <section class="panel time" aria-label="Year and age">
+        <div>
+          <span class="label">Year</span>
+          <div class="year"><span id="year">…</span> <small id="era"></small></div>
+        </div>
+        <ol id="ages" aria-label="Ages"></ol>
       </section>
 
       <section class="panel speed" aria-label="Speed">
@@ -47,11 +50,60 @@
         </div>
       </section>
     </main>
-    <div class="panel zoom" role="group" aria-label="Zoom">
-      <button type="button" id="zoom-in" aria-label="Zoom in"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3v12M3 9h12" /></svg></button>
-      <button type="button" id="zoom-out" aria-label="Zoom out"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h12" /></svg></button>
-      <button type="button" id="recenter" aria-label="Recenter"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="5" /><circle cx="9" cy="9" r="1" /></svg></button>
+    <section id="ticker" class="panel" aria-label="Newest events">
+      <div class="ticker-head">
+        <h2 class="label">Chronicle</h2>
+        <button type="button" id="open-log" class="caption">Open history log <kbd>H</kbd></button>
+      </div>
+      <ol id="ticker-list"></ol>
+    </section>
+
+    <section id="chronicle" class="panel" aria-label="Chronicle" hidden>
+      <header>
+        <div>
+          <h2 class="name">Chronicle</h2>
+          <p id="chronicle-span" class="caption"></p>
+        </div>
+        <button type="button" id="chronicle-close" class="close" aria-label="Close the log"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg></button>
+      </header>
+      <div class="search-box">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2a5 5 0 1 0 0 10A5 5 0 0 0 7 2zM10.7 10.7L14 14" /></svg>
+        <input id="search" type="search" placeholder="Search events, civilizations, places" aria-label="Search the log" autocomplete="off" />
+        <kbd>/</kbd>
+      </div>
+      <h3 class="label">Event type</h3>
+      <div id="type-chips" class="chips" role="group" aria-label="Event type"></div>
+      <h3 class="label">Civilizations</h3>
+      <div id="civ-chips" class="chips" role="group" aria-label="Civilizations"></div>
+      <div class="found-bar caption"><span id="found"></span><button type="button" id="sort" title="Change the order">Newest first</button></div>
+      <div id="chronicle-scroll" tabindex="-1"></div>
+    </section>
+
+    <section id="civ-panel" class="panel" aria-labelledby="civ-name" hidden>
+      <header>
+        <div id="civ-banner"></div>
+        <div>
+          <span id="civ-rank" class="label"></span>
+          <h2 id="civ-name"></h2>
+          <p id="civ-state"></p>
+        </div>
+        <button type="button" id="civ-close" class="close" aria-label="Close this civilization"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg></button>
+      </header>
+      <div id="civ-body" tabindex="-1"></div>
+    </section>
+
+    <div class="map-tools">
+      <div class="panel modes" role="group" aria-label="Map mode">
+        <button type="button" data-mode="political" aria-pressed="true">Political</button>
+        <button type="button" data-mode="terrain" aria-pressed="false">Terrain</button>
+      </div>
+      <div class="panel zoom" role="group" aria-label="Zoom">
+        <button type="button" id="zoom-in" aria-label="Zoom in"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3v12M3 9h12" /></svg></button>
+        <button type="button" id="zoom-out" aria-label="Zoom out"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h12" /></svg></button>
+        <button type="button" id="recenter" aria-label="Recenter"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="5" /><circle cx="9" cy="9" r="1" /></svg></button>
+      </div>
     </div>
+    <div id="tooltip" class="panel" role="tooltip" hidden></div>
     <p id="error" role="alert" class="panel error" hidden></p>
     <script type="module" src="/src/main.ts"></script>
   </body>

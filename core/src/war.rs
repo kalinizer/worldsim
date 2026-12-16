@@ -55,7 +55,7 @@ impl History {
         if edge < 0.9 || civ.stability < 0.4 || civ.weariness > 0.5 {
             return;
         }
-        let odds = 0.0032 * civ.temper * edge.min(2.5) * if rival { 2.6 } else { 0.5 };
+        let odds = 0.0042 * civ.temper * edge.min(2.5) * if rival { 2.6 } else { 0.5 };
         if self.dice.war.chance(odds) {
             self.declare_war(attacker, defender);
         }
@@ -178,18 +178,49 @@ impl History {
         }
     }
 
+    /// Picks a region to fight over. Ones already half surrounded are likelier, so fronts stay tidy.
     fn pick_target(&mut self, winner: u16, loser: u16) -> Option<u16> {
-        let mut targets: Vec<u16> = Vec::new();
-        for region in self.regions_of(winner) {
+        let mut targets: Vec<(u16, u32)> = Vec::new();
+        for region in self.regions_of(loser) {
             let land = &self.world.regions[region as usize];
-            for &n in land.neighbors.iter().chain(&land.sea_links) {
-                if self.owner[n as usize] == loser && !targets.contains(&n) {
-                    targets.push(n);
+            let touching = |list: &[u16]| {
+                let held = list.iter().filter(|&&n| self.owner[n as usize] == winner);
+                held.count() as u32
+            };
+            let pull = 3 * touching(&land.neighbors) + touching(&land.sea_links).min(1);
+            if pull > 0 {
+                targets.push((region, pull * pull));
+            }
+        }
+        let total: u32 = targets.iter().map(|target| target.1).sum();
+        if total == 0 {
+            return None;
+        }
+        let mut roll = self.dice.war.below(total);
+        for (region, weight) in targets {
+            if roll < weight {
+                return Some(region);
+            }
+            roll -= weight;
+        }
+        None
+    }
+
+    /// Single regions cut off inside the other side's land change hands when the war ends.
+    fn tidy_border(&mut self, key: (u16, u16)) {
+        for (from, to) in [key, (key.1, key.0)] {
+            for region in self.regions_of(from) {
+                let land = &self.world.regions[region as usize];
+                let alone = land
+                    .neighbors
+                    .iter()
+                    .all(|&n| self.owner[n as usize] != from);
+                let inside = land.neighbors.iter().any(|&n| self.owner[n as usize] == to);
+                if alone && inside && self.settled[region as usize] == 0 {
+                    self.give(region, to);
                 }
             }
         }
-        targets.sort_unstable();
-        (!targets.is_empty()).then(|| *self.dice.war.pick(&targets))
     }
 
     fn ease_of_attack(&self, region: u16) -> f64 {
@@ -313,6 +344,7 @@ impl History {
         pact.truce = year + rest;
         pact.warmth = pact.warmth.max(-0.3);
         let focus = pact.focus;
+        self.tidy_border(key);
         let [a, b] = war.taken;
         let (winner, loser, gained) = if a >= b {
             (key.0, key.1, a - b)

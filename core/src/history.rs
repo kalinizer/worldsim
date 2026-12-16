@@ -15,7 +15,7 @@ use crate::{
 pub const MOST_CIVS: usize = 16;
 pub const CIV_COLORS: u8 = 12;
 /// Settlements keep at least this many cells between them.
-const SETTLEMENT_GAP: i32 = 22;
+const SETTLEMENT_GAP: i32 = 27;
 
 pub struct Civ {
     pub name: String,
@@ -285,10 +285,10 @@ impl History {
     pub fn has_room(&self, region: u16) -> bool {
         let here = &self.world.regions[region as usize];
         let (x, y) = (i32::from(here.x), i32::from(here.y));
-        // Anything close enough to matter is within three steps over land.
+        // Anything close enough to matter is within four steps over land.
         let mut near = vec![region];
         let mut start = 0;
-        for _ in 0..3 {
+        for _ in 0..4 {
             let end = near.len();
             for index in start..end {
                 for &n in &self.world.regions[near[index] as usize].neighbors {

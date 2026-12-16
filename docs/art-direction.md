@@ -111,7 +111,7 @@ Map labels keep their size at every zoom level and are drawn smoothly. The no-bl
 ## Pixels and zoom
 
 - One cell is one map pixel. Zoom is 1x, 2x, 4x or 8x, with nearest-neighbor scaling.
-- The default is 2x, which fills a 1920 x 1080 window exactly.
+- The default is 2x, which fills a 1920 x 1080 window exactly. Windows narrower than 1,248 pixels start at 1x.
 - Zoom counts real screen pixels. On a display scaled to 125% or 150%, size the canvas in device pixels, or the pixels come out uneven.
 - Round the camera position to whole screen pixels.
 - Sprites are part of the map and scale with it.
@@ -168,12 +168,17 @@ Example, a camp:
 - Leave the outer row and column empty where possible, so neighbors do not merge.
 - The sprite's bottom center sits on the settlement's cell.
 - The core decides the size. The page only draws it.
+- At most one settlement in about 27 cells, set by the core, so sprites do not pile up.
 
 ### Markers, 8 x 8
 
 Capital flag, battle, ruin, and the new event callout. A capital also gets its flag above the sprite.
 
-Where sprites would overlap, draw in this order: capitals first, then larger sizes, then older ones. Age never changes the order back and forth, so sprites do not flicker. Hide the ones that do not fit at that zoom.
+Where sprites would overlap, draw in this order: capitals first, then larger sizes, then older ones. Age never changes the order back and forth, so sprites do not flicker. A town under a realm name is left out at that zoom, unless it is a capital.
+
+Names follow the same order and are hidden when they would overlap: realms first, then capitals, larger and older settlements, and last mountains and deserts. At 1x only realms and capitals are named. Each realm name looks for the spot near the middle of its land that covers the fewest towns.
+
+Markers show for 4 seconds where a major event happened: crossed swords for war, a ruin for a collapse, and the callout for everything else.
 
 ## Screen layout
 
