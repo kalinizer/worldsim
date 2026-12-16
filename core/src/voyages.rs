@@ -322,8 +322,8 @@ impl History {
             }
         }
         let gap = self.civ(id).knowledge - best;
-        victims.retain(|&v| self.civ(v).knowledge + 0.8 < self.civ(id).knowledge);
-        if gap <= 0.8 || victims.is_empty() {
+        victims.retain(|&v| self.civ(v).knowledge + 0.45 < self.civ(id).knowledge);
+        if gap <= 0.45 || victims.is_empty() {
             return;
         }
         let years = self.dice.voyages.between(5, 9);
@@ -384,7 +384,7 @@ impl History {
     // ---- Colonies ----
 
     fn plant_colony(&mut self, id: u16) {
-        let lucky = self.dice.voyages.chance(0.07);
+        let lucky = self.dice.voyages.chance(0.14);
         let civ = self.civ(id);
         let mine = self
             .voyages
@@ -392,7 +392,7 @@ impl History {
             .iter()
             .filter(|c| c.mother == id)
             .count();
-        if civ.age < age::SAIL || civ.stability < 0.4 || civ.regions < 15 || mine >= 4 {
+        if civ.age < age::SAIL || civ.stability < 0.35 || civ.regions < 10 || mine >= 4 {
             return;
         }
         if civ.overlord != 0 || !lucky {
@@ -429,7 +429,7 @@ impl History {
             }
             let free = owner == 0;
             let weak = owner != 0
-                && self.civ(owner).knowledge + 0.4 < knowledge
+                && self.civ(owner).knowledge + 0.15 < knowledge
                 && self.civ(owner).regions >= 6;
             if !free && !weak {
                 continue;
@@ -489,7 +489,7 @@ impl History {
             text,
         );
         self.mark_key(id, event);
-        let need = self.dice.voyages.between(8, 12) as u32;
+        let need = self.dice.voyages.between(6, 10) as u32;
         let year = self.year;
         self.voyages.colonies.push(Colony {
             mother: id,
@@ -532,7 +532,7 @@ impl History {
                 continue;
             }
             index += 1;
-            if self.civ(mother).stability < 0.3 || !self.dice.voyages.chance(0.22) {
+            if self.civ(mother).stability < 0.3 || !self.dice.voyages.chance(0.4) {
                 continue;
             }
             self.expand_colony(mother, land, seat);
@@ -561,7 +561,7 @@ impl History {
                     }
                 } else if owner != 0
                     && self.settled[n as usize] == 0
-                    && self.civ(owner).knowledge + 0.5 < self.civ(mother).knowledge
+                    && self.civ(owner).knowledge + 0.15 < self.civ(mother).knowledge
                     && self.civ(owner).regions > 4
                     && grabbed.is_none_or(|(most, id)| value > most || (value == most && n < id))
                 {

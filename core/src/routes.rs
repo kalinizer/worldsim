@@ -9,6 +9,7 @@ use std::{
 };
 
 use crate::{
+    START_YEAR,
     contract::{HEIGHT, Route, WIDTH, age, biome, event, route_kind, size, stage, status},
     diplomacy::pair,
     effects::Effect,
@@ -1048,7 +1049,7 @@ impl History {
             format!("*{}*", self.civ(cb).name),
         );
         let civs = if ca == cb { vec![ca] } else { vec![ca, cb] };
-        let pick = id as usize + self.year as usize;
+        let pick = id as usize + (self.year - START_YEAR) as usize;
         let straight = {
             let (p, q) = (self.spot(route.from), self.spot(route.to));
             length_of(p, q)
