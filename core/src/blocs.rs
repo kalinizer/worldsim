@@ -666,7 +666,7 @@ impl History {
                 0 => format!("*{first}* and its partners founded {}.", plain(&name)),
                 1 => format!(
                     "Merchants of {} realms formed {}.",
-                    members.len(),
+                    count.to_lowercase(),
                     plain(&name)
                 ),
                 _ => format!("{name} opened its markets, led by *{first}*."),
