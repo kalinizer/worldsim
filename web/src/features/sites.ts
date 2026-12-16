@@ -187,14 +187,15 @@ export function setUp(world: World): Feature {
   // ---- The list ----
 
   const { panel, body } = world.panels.make("sites-panel", "Wonders and ruins");
-  const tool = world.addTool("Wonders and ruins", "u", ICON, () => (open ? world.panels.close() : show()));
+  const toggle = () => (open ? world.panels.close() : show());
+  const tool = world.addTool("Wonders and ruins", "u", ICON, toggle);
   let open = false;
-  let listKey = "";
+  let listKey = "-";
 
   function show(): void {
     open = true;
     tool.setAttribute("aria-pressed", "true");
-    listKey = "";
+    listKey = "-";
     renderList();
     world.panels.open(panel, () => {
       open = false;
@@ -230,6 +231,11 @@ export function setUp(world: World): Feature {
     },
     draw(now) {
       refresh(now);
+    },
+    key(pressed) {
+      if (pressed !== "u") return false;
+      toggle();
+      return true;
     },
   };
 }

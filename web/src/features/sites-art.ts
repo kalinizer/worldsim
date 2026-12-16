@@ -22,14 +22,13 @@ function pyramid(): string[] {
   return fit(rows);
 }
 
-/** A tier of a stepped tower: outline, sand, and a stair in the middle. */
-function tier(w: number): string {
-  const side = Math.max(0, (w - 4) / 2);
-  return `1${"4".repeat(side)}22${"4".repeat(side)}1`;
-}
-
 function ziggurat(): string[] {
-  return fit([center("55"), center("1221"), center(tier(6)), center(tier(8)), center(tier(10)), center(tier(12)), center(tier(14)), "1".repeat(16)]);
+  const rows = [center("55")];
+  for (const w of [4, 8, 12, 16]) {
+    const side = (w - 4) / 2;
+    rows.push(center(`1${"4".repeat(w - 2)}1`), center(`1${"3".repeat(side)}22${"3".repeat(side)}1`));
+  }
+  return fit(rows);
 }
 
 function library(): string[] {
@@ -106,18 +105,14 @@ const TOWER = [
 ];
 
 const GARDENS = [
-  ".....7777.......",
-  "...777777.7.....",
-  "..1111111111....",
-  "..1333333331.77.",
-  ".777777777777...",
-  ".1111111111111..",
-  ".1333333333331..",
-  "77777777777777..",
-  "111111111111111.",
-  "133333333333331.",
-  "1111111111111111",
-].map((row, i) => (i === 3 ? "..1333333331.77." : row));
+  center("77.77.77"),
+  center("13333333331"),
+  center("7".repeat(12)),
+  center("133333333333331"),
+  center("7".repeat(14)),
+  `1${"3".repeat(14)}1`,
+  "1".repeat(16),
+];
 
 const SPIRE = [
   "...c...",
@@ -259,10 +254,10 @@ const DIG = [
 const DAM = [
   "1111111111111111",
   "1333333333333331",
-  "1222222222222221",
-  "e1222222222222e1".slice(0, 16),
-  "eee12222222221ee",
-  "eeee111111111eee",
+  "1228222822282221",
+  "1228222822282221",
+  "1228222822282221",
+  "eee1111111111eee",
 ];
 
 const LAUNCH_PAD = [
