@@ -176,6 +176,7 @@ pub struct History {
     pub living: Vec<u32>,
     pub sites: Vec<Site>,
     pub climate: contract::Climate,
+    pub weather: crate::climate::Weather,
 
     // One per system, in its own file.
     pub faith: crate::faith::FaithState,
@@ -272,6 +273,7 @@ impl History {
             living: Vec::new(),
             sites: vec![nowhere()],
             climate: contract::Climate::default(),
+            weather: Default::default(),
             faith: Default::default(),
             politics: Default::default(),
             dynasty: Default::default(),
@@ -299,6 +301,7 @@ impl History {
         };
         history.first_people();
         history.begin_folk();
+        history.begin_climate();
         history.begin_faith();
         history.begin_economy();
         history.begin_politics();
@@ -940,6 +943,7 @@ impl History {
         hash_records(&self.sites, hasher);
         hasher.f64(self.climate.temperature);
         hasher.f64(self.climate.warming);
+        self.weather.hash(hasher);
         self.faith.hash(hasher);
         self.politics.hash(hasher);
         self.dynasty.hash(hasher);

@@ -1,17 +1,17 @@
 //! Climate over the centuries, droughts and plagues.
 //!
 //! Temperature is a slow natural wave plus a small random walk, plus the warming
-//! industry causes. Everything that must be remembered between years lives in
-//! `climate` and in slot 0 of `drought`, which no region uses (see `NOTES`).
+//! industry causes.
 
 use crate::{
     contract::{HEIGHT, START_YEAR, age, biome, climate_era, event, land_state, stage},
     effects::Effect,
+    hash::StateHasher,
     history::History,
     worldgen::FLAG_COAST,
 };
 
-/// Bits kept in `drought[0]`: which pollution events have been told.
+/// Which pollution events have been told, as bits.
 mod told {
     pub const WARNED: u8 = 1;
     pub const HARVEST: u8 = 2;
@@ -28,22 +28,26 @@ const DIRT: [f64; 8] = [0.0, 0.0, 0.0, 0.0, 0.6, 1.0, 0.9, 0.12];
 const WARMING_RATE: f64 = 0.000_000_000_32;
 const AIR_CLEANS: f64 = 0.002_5;
 
-/// The natural wave of this world, read from its shape so no extra state is needed.
+/// What the climate remembers between years, next to `History::climate`.
+#[derive(Default)]
+pub struct Weather {
+    told: u8,
+    wave: Wave,
+}
+
+impl Weather {
+    pub fn hash(&self, hasher: &mut StateHasher) {
+        hasher.bytes(&[self.told]);
+    }
+}
+
+/// The natural wave of this world: lengths in years and where each wave starts.
+#[derive(Default)]
 struct Wave {
     long: (f64, f64),
     longer: (f64, f64),
     /// Start and length of the ice age, if this world has one.
     ice: Option<(i32, i32)>,
-}
-
-fn mix(mut x: u64) -> u64 {
-    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    x ^ (x >> 31)
-}
-
-fn unit(x: u64) -> f64 {
-    (x >> 11) as f64 / (1u64 << 53) as f64
 }
 
 impl Wave {
@@ -55,35 +59,27 @@ impl Wave {
         let Some((start, length)) = self.ice else {
             return waves;
         };
-        // Slides into the ice over 30 years, holds, and slides out again.
-        let into = f64::from(year - start) / 30.0;
-        let out = f64::from(start + length - year) / 30.0;
+        // Slides into the ice over a century, holds, and slides out again.
+        let into = f64::from(year - start) / 100.0;
+        let out = f64::from(start + length - year) / 100.0;
         let depth = into.min(out).clamp(0.0, 1.0);
         waves + (-2.3 - waves) * depth
     }
 }
 
 impl History {
-    fn wave(&self) -> Wave {
-        let mut h = mix(self.world.regions.len() as u64);
-        for region in self.world.regions.iter().skip(1).take(48) {
-            h = mix(h ^ (u64::from(region.x) << 16 | u64::from(region.y)) ^ u64::from(region.area));
-        }
-        let (a, b, c, d, e) = (mix(h ^ 1), mix(h ^ 2), mix(h ^ 3), mix(h ^ 4), mix(h ^ 5));
-        let ice = (unit(a) < 0.6).then(|| {
-            (
-                -2_200 + (unit(d) * 3_000.0) as i32,
-                100 + (unit(e) * 300.0) as i32,
-            )
-        });
-        Wave {
-            long: (300.0 + 400.0 * unit(b), std::f64::consts::TAU * unit(c)),
-            longer: (
-                700.0 + 500.0 * unit(d ^ e),
-                std::f64::consts::TAU * unit(a ^ c),
-            ),
+    /// Runs once, when the world is made.
+    pub fn begin_climate(&mut self) {
+        let dice = &mut self.dice.climate;
+        let tau = std::f64::consts::TAU;
+        let ice = dice
+            .chance(0.6)
+            .then(|| (dice.between(-2_200, 1_300), dice.between(320, 600)));
+        self.weather.wave = Wave {
+            long: (dice.range(300.0, 700.0), dice.range(0.0, tau)),
+            longer: (dice.range(700.0, 1_200.0), dice.range(0.0, tau)),
             ice,
-        }
+        };
     }
 
     /// 0 for warm lowlands to 1 for the poles: how much cold hurts a region.
@@ -159,7 +155,7 @@ impl History {
     }
 
     pub fn change_climate(&mut self) {
-        for years in self.drought.iter_mut().skip(1) {
+        for years in self.drought.iter_mut() {
             *years = years.saturating_sub(1);
         }
         self.shift_temperature();
@@ -180,7 +176,7 @@ impl History {
     /// Moves the natural temperature towards the wave, adds the warming, names the era.
     fn shift_temperature(&mut self) {
         let natural = self.climate.temperature - self.climate.warming;
-        let target = self.wave().natural(self.year);
+        let target = self.weather.wave.natural(self.year);
         let noise = self.dice.climate.range(-0.015, 0.015);
         let step = ((target - natural) * 0.1 + noise).clamp(-0.02, 0.02);
         let natural = (natural + step).clamp(-2.5, 1.5);
@@ -201,7 +197,7 @@ impl History {
                 dirt += civ.population * weight * (civ.wealth / (civ.wealth + 300.0)).sqrt();
             }
         }
-        let treaty = if self.drought[0] & told::TREATY != 0 {
+        let treaty = if self.weather.told & told::TREATY != 0 {
             0.6
         } else {
             1.0
@@ -338,10 +334,10 @@ impl History {
         };
         let name = self.civ(first).name.clone();
         let home = self.civ(first).home;
-        let flags = self.drought[0];
+        let flags = self.weather.told;
         let pick = self.dice.climate.below(3);
         if flags & told::WARNED == 0 && warming > 0.35 {
-            self.drought[0] |= told::WARNED;
+            self.weather.told |= told::WARNED;
             let text = match pick {
                 0 => format!("Scientists in *{name}* warned that the smoke was warming the world."),
                 1 => {
@@ -353,7 +349,7 @@ impl History {
             };
             self.log(event::DISASTER, &[first], home, true, text);
         } else if flags & told::HARVEST == 0 && warming > 1.0 {
-            self.drought[0] |= told::HARVEST;
+            self.weather.told |= told::HARVEST;
             let text = match pick {
                 0 => format!("Harvests failed in *{name}* after a summer of record heat."),
                 1 => format!("Wheat withered in the fields of *{name}* in the heat."),
@@ -363,7 +359,7 @@ impl History {
             };
             self.log(event::DISASTER, &[first], home, false, text);
         } else if flags & told::TREATY == 0 && warming > 1.3 {
-            self.drought[0] |= told::TREATY;
+            self.weather.told |= told::TREATY;
             let text = match civs.get(1) {
                 Some(&other) => {
                     let other = self.civ(other).name.clone();
@@ -377,7 +373,7 @@ impl History {
             && warming < before
             && warming > 0.8
         {
-            self.drought[0] |= told::TURN;
+            self.weather.told |= told::TURN;
             let text = match pick {
                 0 => format!("The world stopped warming as *{name}* cleaned its air."),
                 1 => format!("Cleaner power in *{name}* turned the warming back at last."),
