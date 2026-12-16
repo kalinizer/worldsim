@@ -214,13 +214,19 @@ impl History {
                 false,
                 format!("The alliance of *{a}* and *{b}* came undone."),
             ),
-            (_, status::RIVAL) if roll == 0 => (
-                false,
-                format!(
-                    "*{a}* and *{b}* quarreled over {}.",
-                    self.region_name(region)
-                ),
-            ),
+            (_, status::RIVAL) if roll == 0 => (false, {
+                let place = self.region_name(region).to_owned();
+                match self.dice.diplomacy.below(16) {
+                    0 | 1 => format!("*{a}* and *{b}* quarreled over {place}."),
+                    2 => format!("Riders of *{a}* and *{b}* clashed near {place}."),
+                    3 => format!("*{a}* sent back the envoys of *{b}* without an answer."),
+                    4 => format!("*{b}* closed its roads to the merchants of *{a}*."),
+                    5 => format!("Both *{a}* and *{b}* claimed {place}, and neither gave way."),
+                    6 => format!("An insult at a feast turned *{a}* and *{b}* into rivals."),
+                    7 => format!("*{a}* accused *{b}* of raiding farms around {place}."),
+                    _ => return,
+                }
+            }),
             _ => return,
         };
         self.log(event::DIPLOMACY, &[key.0, key.1], region, major, text);

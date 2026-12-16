@@ -342,6 +342,13 @@ impl History {
         let goods = self.goods_of(focus);
         let place = self.region_name(focus).to_owned();
         let revenge = grudge.filter(|g| g.0 == defender && self.year - g.1 < 90);
+        // Gods are called on less often once states grow modern.
+        let odds = if self.civ(attacker).age <= 3 {
+            0.3
+        } else {
+            0.06
+        };
+        let holy = fa != 0 && fd != 0 && fa != fd && self.dice.warfare.chance(odds);
         let options: [&str; 3];
         let town;
         let good;
@@ -353,7 +360,7 @@ impl History {
                 "*{a}* never forgave the loss of *{t}*, and the {w} began.",
             ];
             good = String::new();
-        } else if fa != 0 && fd != 0 && fa != fd {
+        } else if holy {
             town = String::new();
             good = String::new();
             options = [
