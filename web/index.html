@@ -8,13 +8,14 @@
   </head>
   <body>
     <main>
+      <div class="left">
       <div class="world-box">
         <button type="button" id="world" class="panel world" aria-expanded="false" aria-controls="seed-form" title="Visit another world">
           <svg class="globe" viewBox="0 0 28 28" aria-hidden="true">
             <circle cx="14" cy="14" r="11" /><ellipse cx="14" cy="14" rx="5" ry="11" /><path d="M3 14h22M5 8h18M5 20h18" />
           </svg>
           <span><span class="label">World</span><span id="world-name" class="name">…</span></span>
-          <span class="world-meta caption"><span id="civ-count"></span><span id="seed"></span></span>
+          <span class="world-meta caption"><span id="civ-count"></span><span id="seed"></span><span id="climate-note"></span></span>
         </button>
         <form id="seed-form" class="panel" hidden>
           <label for="seed-input" class="caption">Visit another seed</label>
@@ -24,10 +25,11 @@
       </div>
 
       <div id="tools" class="panel" role="toolbar" aria-label="More views" hidden></div>
+      </div>
 
       <section class="panel time" aria-label="Year and age">
         <div>
-          <span class="label">Year</span>
+          <span class="label">Year <span id="looking" class="looking" title="The map shows the past, the year here is the present" hidden>· Looking back</span></span>
           <div class="year"><span id="year">…</span> <small id="era"></small></div>
         </div>
         <ol id="ages" aria-label="Ages"></ol>

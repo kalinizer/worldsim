@@ -56,6 +56,11 @@ test("the log fills up, filters, searches and jumps to places", async ({ page })
   await expect(page.locator("#found")).toHaveText(new RegExp(`^Showing \\d+ of ${total}$`));
   await page.locator("[data-key=type-all]").click();
   await expect(rows).toHaveCount(total);
+  await expect(page.locator("#type-chips .chip")).toHaveCount(13);
+  await page.locator("[data-key=type-turning]").click();
+  expect(await rows.count()).toBe(await page.locator(".log-row.epoch").count());
+  await page.locator("[data-key=type-all]").click();
+  await expect(rows).toHaveCount(total);
 
   const years = async () => (await page.locator(".log-row .when").allInnerTexts()).map((text) => parseInt(text.replace(",", "")));
   expect(await years()).toEqual([...(await years())].sort((a, b) => a - b));
@@ -102,6 +107,9 @@ test("clicking a realm opens its panel, and the map does not stall at full speed
   const name = await page.locator("#civ-name").innerText();
   await expect(page.locator(".stats")).toContainText(/population.*capital.*founded.*settlements/is);
   await expect(page.locator(".key-event").first()).toBeVisible();
+  await expect(page.locator(".facts")).toContainText("Government");
+  await expect(page.locator("#civ-body")).not.toContainText("None");
+  await page.screenshot({ path: "test-results/civ-panel.png" });
 
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();

@@ -1,5 +1,7 @@
 import { parseSeed } from "../seed";
+import type { Store } from "../store";
 import { element } from "./dom";
+import { CLIMATE_ERAS } from "./text";
 
 /** World name and seed. Clicking it opens a small form to visit another seed. */
 export function setUpWorldBadge(seed: number): void {
@@ -31,4 +33,13 @@ export function setUpWorldBadge(seed: number): void {
     else location.search = `?seed=${next}`;
   });
   input.addEventListener("input", () => input.setCustomValidity(""));
+}
+
+/** Names the climate era next to the seed when it is not the mild one. The temperature is in the title. */
+export function showClimate(store: Store): void {
+  const { era, temperature } = store.climate;
+  const note = element("climate-note");
+  note.textContent = era === 0 ? "" : (CLIMATE_ERAS[era] ?? "");
+  note.title = era === 0 ? "" : `Temperature ${temperature >= 0 ? "+" : "−"}${Math.abs(temperature).toFixed(1)}`;
+  note.hidden = era === 0;
 }
