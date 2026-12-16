@@ -15,6 +15,8 @@ const H: usize = HEIGHT as usize;
 const REGION_SPACING: usize = 11;
 /// Land smaller than this many cells sinks back into the sea.
 const SMALLEST_ISLAND: usize = 12;
+/// Sets how many people the world holds without changing where they live.
+const PEOPLE_SCALE: f64 = 5.0;
 pub const FLAG_RIVER: u8 = 1;
 pub const FLAG_COAST: u8 = 2;
 
@@ -34,6 +36,8 @@ pub struct Region {
     pub landmass: u16,
     /// Land neighbors in id order.
     pub neighbors: Vec<u16>,
+    /// Coasts within reach of simple boats, in id order.
+    pub sea_links: Vec<u16>,
 }
 
 pub struct World {
@@ -215,6 +219,7 @@ impl Shape {
 
         let cell_region = grow_regions(rng, &height, &landmass, &river);
         let mut regions = describe_regions(&cell_region, &biomes, &flags, &landmass);
+        link_coasts(&mut regions, &landmass);
         assign_cultures(rng, &mut regions);
         for region in regions.iter_mut().skip(1) {
             region.name = namer.place(region.culture);
@@ -574,12 +579,13 @@ fn describe_regions(
                 y: (tally.center.1 / W) as u16,
                 area: tally.area,
                 biome: main as u8,
-                fertility: food / area * bonus,
+                fertility: food / area * bonus * PEOPLE_SCALE,
                 river,
                 coast,
                 culture: 0,
                 landmass: tally.landmass,
                 neighbors: tally.neighbors,
+                sea_links: Vec::new(),
             }
         })
         .collect()
@@ -597,6 +603,54 @@ fn feeds(kind: u8) -> f64 {
         biome::TUNDRA => 0.35,
         biome::SNOW => 0.06,
         _ => 0.0,
+    }
+}
+
+/// Joins coasts that face each other across open water.
+fn link_coasts(regions: &mut [Region], landmass: &[u16]) {
+    const REACH: f64 = 85.0;
+    const MOST: usize = 4;
+    let coasts: Vec<u16> = (1..regions.len() as u16)
+        .filter(|&id| regions[id as usize].coast)
+        .collect();
+    let mut pairs = Vec::new();
+    for (index, &a) in coasts.iter().enumerate() {
+        let from = &regions[a as usize];
+        let (ax, ay) = (f64::from(from.x), f64::from(from.y));
+        let mut options = Vec::new();
+        for (other, &b) in coasts.iter().enumerate() {
+            let to = &regions[b as usize];
+            let (dx, dy) = (f64::from(to.x) - ax, f64::from(to.y) - ay);
+            let distance = (dx * dx + dy * dy).sqrt();
+            if index == other || distance > REACH || from.neighbors.contains(&b) {
+                continue;
+            }
+            // Walk the straight line between them. Nearly all of the middle must be water.
+            let steps = distance as u32;
+            let land = (0..=steps)
+                .filter(|&step| {
+                    let t = f64::from(step) / f64::from(steps.max(1));
+                    let (x, y) = ((ax + dx * t) as usize, (ay + dy * t) as usize);
+                    landmass[y * W + x] != 0
+                })
+                .count();
+            if land <= 14 && land * 2 < steps as usize {
+                options.push((distance as u32, b));
+            }
+        }
+        options.sort_unstable();
+        pairs.extend(options.into_iter().take(MOST).map(|(_, b)| (a, b)));
+    }
+    for (a, b) in pairs {
+        for (from, to) in [(a, b), (b, a)] {
+            let links = &mut regions[from as usize].sea_links;
+            if !links.contains(&to) {
+                links.push(to);
+            }
+        }
+    }
+    for region in regions {
+        region.sea_links.sort_unstable();
     }
 }
 

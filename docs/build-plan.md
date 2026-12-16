@@ -139,7 +139,9 @@ Speeds: paused, 1, 5 and 25 years per second. A 4,500-year run takes 75, 15 and 
 
 ### History
 
-Checked by a batch test over 20 seeds of 4,500 years each (100 seeds in M6).
+Checked by a batch test over 20 seeds of 4,500 years each (100 seeds in M6). Histories are chaotic, so each target must hold on at least 90% of seeds. The limit of 16 civs must always hold.
+
+Run it with `cargo run --release --manifest-path core/Cargo.toml --example batch -- 20`. To read a history as text, use `--example chronicle -- 42`.
 
 | What | Target |
 |---|---|

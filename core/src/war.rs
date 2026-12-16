@@ -1,0 +1,355 @@
+//! Wars start, move borders and end.
+
+use crate::{
+    contract::{biome, event, size, stage, status},
+    diplomacy::{War, pair},
+    history::History,
+};
+
+impl History {
+    pub fn fight_wars(&mut self) {
+        for id in self.realms() {
+            let civ = self.civ_mut(id);
+            civ.weariness = (civ.weariness - 0.025).max(0.0);
+        }
+        let pairs: Vec<(u16, u16)> = self.pacts.keys().copied().collect();
+        for key in pairs {
+            // Either side may have fallen to someone else earlier this year.
+            let Some(pact) = self.pacts.get(&key) else {
+                continue;
+            };
+            if pact.status == status::WAR {
+                self.campaign(key);
+            } else {
+                self.consider_war(key);
+            }
+        }
+    }
+
+    /// Fighting strength of a whole realm.
+    fn strength(&self, id: u16) -> f64 {
+        let civ = self.civ(id);
+        let arms = 1.0 + 0.75 * civ.knowledge;
+        // Bigger realms field more men, but cannot bring them all to one border.
+        libm::pow(civ.population.max(1.0), 0.75) * arms * (0.45 + 0.75 * civ.stability) * civ.vigor
+            / (1.0 + civ.weariness)
+    }
+
+    fn consider_war(&mut self, key: (u16, u16)) {
+        let pact = &self.pacts[&key];
+        if pact.border == 0
+            || self.year < pact.truce
+            || matches!(pact.status, status::ALLIED | status::TRADE)
+        {
+            return;
+        }
+        let rival = pact.status == status::RIVAL;
+        let (a, b) = (self.strength(key.0), self.strength(key.1));
+        let (attacker, defender, edge) = if a * self.civ(key.0).temper > b * self.civ(key.1).temper
+        {
+            (key.0, key.1, a / b)
+        } else {
+            (key.1, key.0, b / a)
+        };
+        let civ = self.civ(attacker);
+        if edge < 0.9 || civ.stability < 0.4 || civ.weariness > 0.5 {
+            return;
+        }
+        let odds = 0.0032 * civ.temper * edge.min(2.5) * if rival { 2.6 } else { 0.5 };
+        if self.dice.war.chance(odds) {
+            self.declare_war(attacker, defender);
+        }
+    }
+
+    fn declare_war(&mut self, attacker: u16, defender: u16) {
+        let key = pair(attacker, defender);
+        let focus = self.pacts[&key].focus;
+        let name = self.name_war(attacker, defender, focus);
+        self.begin_war(attacker, defender, name.clone());
+        let (a, d) = (
+            self.civ(attacker).name.clone(),
+            self.civ(defender).name.clone(),
+        );
+        let place = self.region_name(focus).to_owned();
+        let text = match self.dice.war.below(4) {
+            0 => format!("*{a}* declared war on *{d}*."),
+            1 => format!("*{a}* marched on *{d}*, and the {name} began."),
+            2 => format!("*{a}* raided {place}, and *{d}* answered with war."),
+            _ => format!("*{a}* laid claim to {place}. *{d}* chose to fight."),
+        };
+        let major = self.civ(attacker).stage.min(self.civ(defender).stage) >= stage::KINGDOM;
+        self.log(event::WAR, &[attacker, defender], focus, major, text);
+
+        // Friends of the defender may step in.
+        for ally in self.contacts_of(defender) {
+            let bound = self.status_between(defender, ally) == status::ALLIED;
+            let free = self.pacts.get(&pair(ally, attacker)).is_some_and(|pact| {
+                pact.border > 0 && !matches!(pact.status, status::WAR | status::ALLIED)
+            });
+            if ally != attacker && bound && free && self.dice.war.chance(0.5) {
+                self.begin_war(ally, attacker, name.clone());
+                let helper = self.civ(ally).name.clone();
+                let text = format!("*{helper}* honored its oath and joined *{d}* against *{a}*.");
+                self.log(event::WAR, &[ally, defender, attacker], focus, false, text);
+            }
+        }
+    }
+
+    fn begin_war(&mut self, attacker: u16, defender: u16, name: String) {
+        let key = pair(attacker, defender);
+        let year = self.year;
+        self.set_status(key, status::WAR);
+        if let Some(pact) = self.pacts.get_mut(&key) {
+            pact.war = Some(War {
+                name,
+                attacker,
+                started: year,
+                taken: [0, 0],
+            });
+        }
+    }
+
+    fn name_war(&mut self, attacker: u16, defender: u16, focus: u16) -> String {
+        let place = self.region_name(focus).to_owned();
+        let side = if self.dice.war.chance(0.5) {
+            attacker
+        } else {
+            defender
+        };
+        match self.dice.war.below(3) {
+            0 => format!("War of {place}"),
+            1 => format!("{} War", self.civ(side).name),
+            _ => {
+                let count = self
+                    .dice
+                    .war
+                    .pick(&["Two", "Three", "Four", "Five", "Seven", "Nine"]);
+                let thing = self
+                    .dice
+                    .war
+                    .pick(&["Banners", "Crowns", "Rivers", "Winters", "Oaths"]);
+                format!("War of {count} {thing}")
+            }
+        }
+    }
+
+    /// One year of fighting: a few border regions are contested.
+    fn campaign(&mut self, key: (u16, u16)) {
+        let pact = &self.pacts[&key];
+        let border = pact.border;
+        let started = pact.war.as_ref().map_or(self.year, |war| war.started);
+        let (a, b) = (self.strength(key.0), self.strength(key.1));
+        // One side can have a good year.
+        let tide = self.dice.war.range(0.65, 1.5);
+        let odds = a * tide / (a * tide + b);
+        let battles = 1 + (border / 9).min(8);
+        for _ in 0..battles {
+            if !self.is_alive(key.0) || !self.is_alive(key.1) {
+                return;
+            }
+            let (winner, loser, side) = if self.dice.war.chance(odds) {
+                (key.0, key.1, 0)
+            } else {
+                (key.1, key.0, 1)
+            };
+            let Some(region) = self.pick_target(winner, loser) else {
+                continue;
+            };
+            let chance = 0.82 * self.ease_of_attack(region) * self.reach_to(winner, region);
+            if self.dice.war.chance(chance) {
+                if let Some(war) = self.pacts.get_mut(&key).and_then(|pact| pact.war.as_mut()) {
+                    war.taken[side] += 1;
+                }
+                self.civ_mut(loser).weariness += 0.05;
+                self.capture(region, winner, loser);
+            }
+        }
+        if !self.is_alive(key.0) || !self.is_alive(key.1) {
+            return;
+        }
+        for id in [key.0, key.1] {
+            self.civ_mut(id).weariness += 0.065;
+        }
+        let tired = self.civ(key.0).weariness.max(self.civ(key.1).weariness);
+        let years = self.year - started;
+        let out_of_reach = self.pacts[&key].border == 0;
+        if out_of_reach || (years >= 2 && self.dice.war.chance((tired - 0.25) * 0.55)) {
+            self.make_peace(key);
+        }
+    }
+
+    fn pick_target(&mut self, winner: u16, loser: u16) -> Option<u16> {
+        let mut targets: Vec<u16> = Vec::new();
+        for region in self.regions_of(winner) {
+            let land = &self.world.regions[region as usize];
+            for &n in land.neighbors.iter().chain(&land.sea_links) {
+                if self.owner[n as usize] == loser && !targets.contains(&n) {
+                    targets.push(n);
+                }
+            }
+        }
+        targets.sort_unstable();
+        (!targets.is_empty()).then(|| *self.dice.war.pick(&targets))
+    }
+
+    fn ease_of_attack(&self, region: u16) -> f64 {
+        let mut ease = 1.0;
+        if self.world.regions[region as usize].biome == biome::MOUNTAIN {
+            ease *= 0.6;
+        }
+        let settlement = self.settled[region as usize];
+        if settlement != 0 {
+            ease *= match self.settlements[settlement as usize].size {
+                size::WALLED_TOWN => 0.5,
+                size::CASTLE => 0.36,
+                _ => 0.8,
+            };
+            if self.civ(self.settlements[settlement as usize].civ).capital == settlement {
+                ease *= 0.6;
+            }
+        }
+        ease
+    }
+
+    /// Armies weaken far from home.
+    fn reach_to(&self, id: u16, region: u16) -> f64 {
+        let civ = self.civ(id);
+        let comfort = 60.0 + 70.0 * civ.knowledge;
+        comfort / (comfort + self.distance(civ.home, region))
+            * if civ.regions as f64 > 260.0 { 0.6 } else { 1.0 }
+            * 1.35
+    }
+
+    fn capture(&mut self, region: u16, winner: u16, loser: u16) {
+        let slot = region as usize;
+        self.people[slot] *= 0.88;
+        self.ruin[slot] = (self.ruin[slot] + 0.35).min(0.8);
+        self.give(region, winner);
+        let settlement = self.settled[slot];
+        if settlement != 0 {
+            let was_capital = self.civ(loser).capital == settlement;
+            let town = &mut self.settlements[settlement as usize];
+            let (place, walled) = (town.name.clone(), town.size >= size::WALLED_TOWN);
+            if walled {
+                town.size -= 1;
+            }
+            let (w, l) = (self.civ(winner).name.clone(), self.civ(loser).name.clone());
+            if was_capital {
+                let civ = self.civ_mut(loser);
+                civ.stability = (civ.stability - 0.3).max(0.0);
+                let moved = self.move_capital(loser);
+                if moved {
+                    let text = match self.dice.war.below(2) {
+                        0 => format!("*{place}*, capital of *{l}*, fell to *{w}*."),
+                        _ => format!("*{w}* sacked *{place}*, and the court of *{l}* fled."),
+                    };
+                    let event = self.log(event::WAR, &[winner, loser], region, true, text);
+                    self.mark_key(loser, event);
+                }
+            } else if walled || self.dice.war.chance(0.4) {
+                let text = match self.dice.war.below(3) {
+                    0 => format!("*{w}* took *{place}* from *{l}*."),
+                    1 => format!("*{place}* opened its gates to *{w}* after a long siege."),
+                    _ => format!("*{l}* lost *{place}* to *{w}*."),
+                };
+                self.log(event::WAR, &[winner, loser], region, false, text);
+            }
+        }
+        // With no town left, or only scraps of land, the realm is finished.
+        let left = self.regions_of(loser).len();
+        if self.settlements_of(loser).is_empty() || left <= 2 {
+            self.conquer(winner, loser, region);
+        }
+    }
+
+    /// Moves the court to the most crowded town left. False if there is none.
+    pub fn move_capital(&mut self, id: u16) -> bool {
+        let mut best: Option<(u32, u16)> = None;
+        for town in self.settlements_of(id) {
+            let people = self.people[self.settlements[town as usize].region as usize] as u32;
+            if best.is_none_or(|(most, _)| people > most) {
+                best = Some((people, town));
+            }
+        }
+        let Some((_, town)) = best else { return false };
+        let region = self.settlements[town as usize].region;
+        let civ = self.civ_mut(id);
+        civ.capital = town;
+        civ.home = region;
+        true
+    }
+
+    fn conquer(&mut self, winner: u16, loser: u16, region: u16) {
+        for land in self.regions_of(loser) {
+            self.give(land, winner);
+        }
+        for town in self.settlements_of(loser) {
+            self.settlements[town as usize].civ = winner;
+        }
+        let (w, l) = (self.civ(winner).name.clone(), self.civ(loser).name.clone());
+        let age = self.year - self.civ(loser).founded;
+        let text = match self.dice.war.below(3) {
+            0 => format!("*{w}* conquered *{l}* and took all its land."),
+            1 => format!("*{l}* fell to *{w}* after {age} years."),
+            _ => format!("The last ruler of *{l}* surrendered the crown to *{w}*."),
+        };
+        let event = self.log(event::WAR, &[winner, loser], region, true, text);
+        self.mark_key(loser, event);
+        // What the conquered knew is not lost.
+        let gain = 0.25 * (self.civ(loser).knowledge - self.civ(winner).knowledge).max(0.0);
+        self.civ_mut(winner).knowledge += gain;
+        self.end_civ(loser);
+    }
+
+    pub fn make_peace(&mut self, key: (u16, u16)) {
+        let rest = self.dice.war.between(14, 40);
+        let year = self.year;
+        let Some(pact) = self.pacts.get_mut(&key) else {
+            return;
+        };
+        let Some(war) = pact.war.take() else { return };
+        pact.status = status::NEUTRAL;
+        pact.since = year;
+        pact.truce = year + rest;
+        pact.warmth = pact.warmth.max(-0.3);
+        let focus = pact.focus;
+        let [a, b] = war.taken;
+        let (winner, loser, gained) = if a >= b {
+            (key.0, key.1, a - b)
+        } else {
+            (key.1, key.0, b - a)
+        };
+        let (w, l) = (self.civ(winner).name.clone(), self.civ(loser).name.clone());
+        let name = war.name;
+        let years = (year - war.started).max(1);
+        let roll = self.dice.war.below(2);
+        let text = if gained >= 3 {
+            self.civ_mut(loser).stability -= 0.08;
+            self.civ_mut(winner).fortune += 0.05;
+            match roll {
+                0 => format!("*{w}* won the {name} against *{l}*."),
+                _ => format!("*{l}* sued for peace, and *{w}* kept what it had taken."),
+            }
+        } else {
+            match roll {
+                0 => format!("The {name} between *{w}* and *{l}* ended with no clear winner."),
+                _ => format!("After {years} years of war, *{w}* and *{l}* made peace."),
+            }
+        };
+        self.log(event::WAR, &[winner, loser], focus, gained >= 3, text);
+    }
+
+    /// Ends every war of a civ, for example before it splits apart.
+    pub fn end_wars_of(&mut self, id: u16) {
+        let wars: Vec<(u16, u16)> = self
+            .pacts
+            .iter()
+            .filter(|(key, pact)| pact.war.is_some() && (key.0 == id || key.1 == id))
+            .map(|(&key, _)| key)
+            .collect();
+        for key in wars {
+            self.make_peace(key);
+        }
+        debug_assert!(self.civ(id).stage > stage::TRIBE);
+    }
+}

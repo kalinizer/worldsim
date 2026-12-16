@@ -173,7 +173,7 @@ Example, a camp:
 
 Capital flag, battle, ruin, and the new event callout. A capital also gets its flag above the sprite.
 
-Where sprites would overlap, draw in this order: capitals first, then larger sizes, then higher population. Hide the ones that do not fit at that zoom.
+Where sprites would overlap, draw in this order: capitals first, then larger sizes, then older ones. Age never changes the order back and forth, so sprites do not flicker. Hide the ones that do not fit at that zoom.
 
 ## Screen layout
 
