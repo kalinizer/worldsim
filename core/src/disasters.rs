@@ -342,15 +342,15 @@ impl History {
 
     fn wake_volcanoes(&mut self) {
         let due = self.disasters.great.first().copied();
-        if let Some((year, radius)) = due {
-            if self.year >= year {
-                self.disasters.great.remove(0);
-                let index = self
-                    .dice
-                    .disasters
-                    .below(self.disasters.volcanoes.len() as u32);
-                self.erupt(index as usize, Some(radius));
-            }
+        if let Some((year, radius)) = due
+            && self.year >= year
+        {
+            self.disasters.great.remove(0);
+            let index = self
+                .dice
+                .disasters
+                .below(self.disasters.volcanoes.len() as u32);
+            self.erupt(index as usize, Some(radius));
         }
         if self.year >= self.disasters.next_wake {
             self.disasters.next_wake = self.year + self.dice.disasters.between(150, 500);
@@ -445,10 +445,10 @@ impl History {
             }
             text
         });
-        if let (Some(event), Some(radius)) = (event, great) {
-            if radius >= self.disasters.greatest {
-                self.mark_epoch(event);
-            }
+        if let (Some(event), Some(radius)) = (event, great)
+            && radius >= self.disasters.greatest
+        {
+            self.mark_epoch(event);
         }
     }
 
@@ -534,17 +534,37 @@ impl History {
         let variant = self.dice.disasters.below(3);
         self.report(&civs, center, false, |names| match (quake, late, variant) {
             (true, false, 0) => format!("An earthquake shook {place}, and {lost} died in {names}."),
-            (true, false, 1) => format!("The ground split near {place}, and {names} buried {lost}."),
-            (true, false, _) => format!("A great shaking brought down the roofs of {place} in {names}."),
-            (true, true, 0) => format!("An earthquake at {place} killed {lost} in {names} and cost it dearly in lost trade."),
-            (true, true, 1) => format!("A quake hit {place}. {names} counted {lost} dead and ruined works."),
-            (true, true, _) => format!("The {place} quake wrecked the works of {names} and killed {lost}."),
-            (false, false, 0) => format!("A great wave struck the coast at {place}, and {lost} drowned in {names}."),
+            (true, false, 1) => {
+                format!("The ground split near {place}, and {names} buried {lost}.")
+            }
+            (true, false, _) => {
+                format!("A great shaking brought down the roofs of {place} in {names}.")
+            }
+            (true, true, 0) => {
+                format!("An earthquake at {place} killed {lost} in {names} and ruined much trade.")
+            }
+            (true, true, 1) => {
+                format!("A quake hit {place}. {names} counted {lost} dead and ruined works.")
+            }
+            (true, true, _) => {
+                format!("The {place} quake wrecked the works of {names} and killed {lost}.")
+            }
+            (false, false, 0) => {
+                format!("A great wave struck the coast at {place}, and {lost} drowned in {names}.")
+            }
             (false, false, 1) => format!("The sea rose over {place}, drowning {lost} of {names}."),
-            (false, false, _) => format!("A wall of water came ashore at {place} and swept away {lost} of {names}."),
-            (false, true, 0) => format!("A tsunami hit the coast at {place}. {names} lost {lost} and its harbors."),
-            (false, true, 1) => format!("A tsunami wrecked the ports around {place}, and {names} lost {lost}."),
-            (false, true, _) => format!("Waves tore through the harbors of {place}, drowning {lost} of {names}."),
+            (false, false, _) => {
+                format!("A wall of water came ashore at {place} and swept away {lost} of {names}.")
+            }
+            (false, true, 0) => {
+                format!("A tsunami hit the coast at {place}. {names} lost {lost} and its harbors.")
+            }
+            (false, true, 1) => {
+                format!("A tsunami wrecked the ports around {place}, and {names} lost {lost}.")
+            }
+            (false, true, _) => {
+                format!("Waves tore through the harbors of {place}, drowning {lost} of {names}.")
+            }
         });
     }
 
@@ -643,7 +663,7 @@ impl History {
         }
         let dice = &mut self.dice.disasters;
         let (loss, beta, longest, target) = match kind {
-            SMALL => ((0.05, 0.2), 0.12, 2, here * dice.range(0.002, 0.012)),
+            SMALL => ((0.05, 0.2), 0.12, 2, here * dice.range(0.003, 0.018)),
             GREAT => ((0.10, 0.35), 0.5, 3, here * dice.range(0.10, 0.30)),
             _ => ((0.01, 0.03), 0.9, 2, everywhere * dice.range(0.01, 0.03)),
         };
