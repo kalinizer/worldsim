@@ -23,7 +23,9 @@ const PROPHETS_GIVE_UP: i32 = 1500;
 const MOST_SHARE: u32 = 70;
 const MOST_HOLY_WARS: u8 = 4;
 const MOST_IDEOLOGIES: u8 = 4;
-const MOST_SECTS: usize = 9;
+const MOST_SECTS: usize = 11;
+/// Years between two schisms, so they spread over history.
+const SECT_GAP: i32 = 130;
 /// Base chance that a region takes up a faith when the pull is 1.
 const SPREAD_RATE: f64 = 0.1;
 
@@ -234,14 +236,20 @@ fn organized_name(rng: &mut Rng, culture: u8, place: &str) -> String {
     }
 }
 
-fn sect_name(rng: &mut Rng, root: &str) -> String {
+fn sect_name(rng: &mut Rng, root: &str, prophet: &str, place: &str) -> String {
     let base = strip_the(root);
-    match rng.below(5) {
+    match rng.below(12) {
         0 => format!("Reformed {base}"),
-        1 => format!("{base} of the Second Path"),
-        2 => format!("New {base}"),
+        1 => format!("{base} of {place}"),
+        2 => format!("Old {base}"),
         3 => format!("True {base}"),
-        _ => format!("Pure {base}"),
+        4 => format!("Church of {place}"),
+        5 => format!("The {place} Rite"),
+        6 | 7 => format!("Followers of {prophet}"),
+        8 => format!("Way of {prophet}"),
+        9 => format!("Brethren of {place}"),
+        10 => format!("{prophet}'s Covenant"),
+        _ => format!("The {} Assembly", rng.pick(&ADJECTIVES)),
     }
 }
 
@@ -263,8 +271,21 @@ fn strip_the(name: &str) -> &str {
 fn faith_ref(faith: &Faith) -> String {
     match faith.kind {
         faith_kind::IDEOLOGY => format!("*{}*", faith.name),
-        _ if faith.name.starts_with("The ") => format!("*{}*", faith.name),
+        _ if faith.name.starts_with("The ") || faith.name.contains("'s ") => {
+            format!("*{}*", faith.name)
+        }
         _ => format!("the *{}*", faith.name),
+    }
+}
+
+/// The text with a capital first letter, also behind an asterisk.
+fn sentence(text: &str) -> String {
+    let at = usize::from(text.starts_with('*'));
+    let (head, tail) = text.split_at(at);
+    let mut letters = tail.chars();
+    match letters.next() {
+        Some(first) => format!("{head}{}{}", first.to_uppercase(), letters.as_str()),
+        None => head.to_owned(),
     }
 }
 
@@ -699,7 +720,7 @@ impl History {
             ended_year: None,
         });
         self.faith.ideologies += 1;
-        for region in self.cluster(civ, holy, 4) {
+        for region in self.cluster(civ, holy, 9) {
             self.faith_of[region as usize] = id;
         }
         if self.dice.faith.chance(0.5) {
@@ -717,7 +738,7 @@ impl History {
                 1 => format!("A new idea, {f}, took hold in *{c}*."),
                 _ => format!("In *{c}*, {f} found its first followers through *{t}*."),
             },
-            format!("{f} took hold in *{c}*."),
+            format!("{} took hold in *{c}*.", sentence(&f)),
         ]);
         self.log(event::RELIGION, &[civ], holy, true, text);
     }
@@ -814,7 +835,7 @@ impl History {
         if total == 0.0 {
             return None;
         }
-        let mut mult = SPREAD_RATE * total * self.susceptibility(region, current, owner);
+        let mut mult = SPREAD_RATE * total * self.susceptibility(current, owner);
         if self.settled[region as usize] != 0 {
             mult *= 1.8;
         }
@@ -852,10 +873,12 @@ impl History {
     }
 
     /// How easily a region gives up its faith.
-    fn susceptibility(&self, region: u16, current: u16, owner: u16) -> f64 {
+    fn susceptibility(&self, current: u16, owner: u16) -> f64 {
         let kind = self.faith.get(current).kind;
         let mut open = match kind {
             faith_kind::FOLK => 1.0,
+            // A young movement holds on to its first believers.
+            faith_kind::IDEOLOGY if self.year - self.faith.get(current).founded_year < 80 => 0.05,
             faith_kind::IDEOLOGY => 0.5,
             _ => 0.4,
         };
@@ -871,7 +894,6 @@ impl History {
             // Cities, ships and printing carry ideas.
             open *= 1.0 + 0.15 * f64::from(civ.age);
         }
-        let _ = region;
         open
     }
 
@@ -939,12 +961,15 @@ impl History {
     // ---- Sects ----
 
     fn split_sects(&mut self) {
-        let sects = self
+        let sects = self.faith.of_kind(faith_kind::SECT).count();
+        let last = self
             .faith
-            .faiths
-            .iter()
-            .filter(|f| f.kind == faith_kind::SECT)
-            .count();
+            .of_kind(faith_kind::SECT)
+            .map(|f| f.founded_year)
+            .max();
+        if last.is_some_and(|year| self.year - year < SECT_GAP) {
+            return;
+        }
         let big = (self.land_regions() / 10).clamp(40, 120);
         for faith in 1..self.faith.faiths.len() as u16 {
             let record = self.faith.get(faith);
@@ -957,7 +982,7 @@ impl History {
             }
             let share = f64::from(count) / f64::from(self.land_regions());
             let odds =
-                0.03 * f64::from(count) / f64::from(big) * if share > 0.5 { 3.0 } else { 1.0 };
+                0.008 * f64::from(count) / f64::from(big) * if share > 0.5 { 3.0 } else { 1.0 };
             if self.dice.faith.chance(odds) {
                 self.split(faith);
                 return;
@@ -999,10 +1024,16 @@ impl History {
         }
         let root_name = root.name.clone();
         let color = self.faith.get(parent).color % 12 + 1;
-        let name = self.namer.special(|rng| sect_name(rng, &root_name));
         let creed = organized_creed(&mut self.dice.faith);
         let years = self.dice.faith.between(30, 55);
         let prophet = self.add_person(person_kind::PROPHET, civ, "", years);
+        let (by, place) = (
+            self.person(prophet).name.clone(),
+            self.civ(civ).name.clone(),
+        );
+        let name = self
+            .namer
+            .special(|rng| sect_name(rng, &root_name, &by, &place));
         let person = self.person_mut(prophet);
         person.region = seed;
         person.note = format!("who broke away to found the {}", strip_the(&name));
@@ -1145,12 +1176,15 @@ impl History {
             let text = fit(vec![
                 match self.dice.faith.below(3) {
                     0 => format!("The last believers of {f} died or turned away in *{name}*."),
-                    1 => format!("{f} faded from the land, and *{name}* kept no trace of it."),
+                    1 => format!(
+                        "{} faded from the land, and *{name}* kept no trace of it.",
+                        sentence(&f)
+                    ),
                     _ => format!(
                         "In *{name}*, the last priest of {f} was gone, and the faith with him."
                     ),
                 },
-                format!("{f} died out in *{name}*."),
+                format!("{} died out in *{name}*.", sentence(&f)),
             ]);
             let region = self.faith.get(faith).holy_region;
             self.log(event::RELIGION, &[civ], region, false, text);
