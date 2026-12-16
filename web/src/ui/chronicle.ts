@@ -95,11 +95,25 @@ export class Chronicle {
     if (this.#newestFirst) {
       for (const event of this.#found.slice(before)) this.#addRow(event, "top");
       this.#to = this.#found.length;
+      this.#trim();
     } else if (this.#to === before) {
       this.#addPage();
     }
     this.#drawCounts();
     this.#drawCivs();
+  }
+
+  /** While watching the top of a live log, drops old rows at the bottom. Scrolling brings them back. */
+  #trim(): void {
+    if (this.#scroll.scrollTop > 50) return;
+    while (this.#to - this.#from > 3 * PAGE) {
+      const number = centuryOf(this.#found[this.#from++]!.year);
+      const century = this.#centuries.get(number)!;
+      century.list.lastElementChild?.remove();
+      if (century.list.childElementCount > 0) continue;
+      century.section.remove();
+      this.#centuries.delete(number);
+    }
   }
 
   #readNew(): void {
