@@ -236,7 +236,7 @@ function phrase(c: Context, group: number): Pitched[] {
     if (variant === 1) return base.map((n) => ({ ...n, d: 2 * nth(base, 0).d - n.d }));
     return base.slice(0, -1).map((n, i, all) => (i === all.length - 1 ? { ...n, dur: c.spec.hold } : n));
   }
-  if (group === 2) return base.map((n) => ({ ...n, d: n.d + nth([0, 0, 2, -1], (h >> 4) % 4) }));
+  if (group === 2) return base.map((n) => ({ ...n, d: n.d + nth([0, 0, 2, -1], (h >>> 4) % 4) }));
   if (group === 3) {
     const kept = base.slice(0, 3).map((n) => ({ ...n }));
     kept[kept.length - 1] = { ...nth(kept, kept.length - 1), d: c.root, dur: c.spec.hold };
