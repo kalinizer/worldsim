@@ -1,12 +1,50 @@
 //! Religions: they are founded, spread, split into sects and start holy wars.
+//!
+//! Every culture starts with a folk belief. Prophets found a few organized
+//! faiths in the ancient and medieval ages. Faiths then creep from region to
+//! region, become the state religion of realms, split into sects and sour the
+//! relations of neighbors. From the industrial age on, secular ideologies join.
 
 use crate::{
-    contract::Faith, effects::Effect, hash::StateHasher, history::History, records::hash_records,
+    contract::{Faith, age, biome, event, faith_kind, person_kind, stage, status},
+    effects::Effect,
+    hash::StateHasher,
+    history::History,
+    names::CULTURES,
+    records::hash_records,
+    rng::Rng,
 };
+
+/// Window in which prophets arise, roughly 1200 BCE to 900 CE. Late ones may still come.
+const FIRST_PROPHET: i32 = -1200;
+const LAST_PROPHET: i32 = 900;
+const PROPHETS_GIVE_UP: i32 = 1500;
+/// Share of the land one faith may reach by spreading. Sects split it up beyond that.
+const MOST_SHARE: u32 = 70;
+const MOST_HOLY_WARS: u8 = 4;
+const MOST_IDEOLOGIES: u8 = 4;
+const MOST_SECTS: usize = 11;
+/// Years between two schisms, so they spread over history.
+const SECT_GAP: i32 = 130;
+/// Base chance that a region takes up a faith when the pull is 1.
+const SPREAD_RATE: f64 = 0.1;
 
 pub struct FaithState {
     /// Indexed by id. Slot 0 is a placeholder.
     pub faiths: Vec<Faith>,
+    /// Years in which the next prophets are due, soonest first.
+    founding_years: Vec<i32>,
+    holy_wars: u8,
+    next_holy_war: i32,
+    ideologies: u8,
+    /// Per civ: how well the realm and its regions agree on faith, 0 to 1.
+    agreement: Vec<f64>,
+    // Counted again at the start of every year, so not part of the state.
+    /// Regions per faith.
+    counts: Vec<u32>,
+    /// Regions per civ and faith, as `civ * stride + faith`.
+    tally: Vec<u32>,
+    stride: usize,
 }
 
 impl Default for FaithState {
@@ -24,6 +62,14 @@ impl Default for FaithState {
                 founded_year: 0,
                 ended_year: Some(0),
             }],
+            founding_years: Vec::new(),
+            holy_wars: 0,
+            next_holy_war: 0,
+            ideologies: 0,
+            agreement: Vec::new(),
+            counts: Vec::new(),
+            tally: Vec::new(),
+            stride: 0,
         }
     }
 }
@@ -31,17 +77,1163 @@ impl Default for FaithState {
 impl FaithState {
     pub fn hash(&self, hasher: &mut StateHasher) {
         hash_records(&self.faiths, hasher);
+        for &year in &self.founding_years {
+            hasher.i32(year);
+        }
+        hasher.bytes(&[self.holy_wars, self.ideologies]);
+        hasher.i32(self.next_holy_war);
+        for &value in &self.agreement {
+            hasher.f64(value);
+        }
+    }
+
+    fn get(&self, id: u16) -> &Faith {
+        &self.faiths[id as usize]
+    }
+
+    fn alive(&self, id: u16) -> bool {
+        id != 0 && self.faiths[id as usize].ended_year.is_none()
+    }
+
+    /// Living faiths of one kind, in id order.
+    fn of_kind(&self, kind: u8) -> impl Iterator<Item = &Faith> {
+        self.faiths
+            .iter()
+            .skip(1)
+            .filter(move |faith| faith.kind == kind && faith.ended_year.is_none())
+    }
+
+    fn followers(&self, civ: u16, faith: u16) -> u32 {
+        let (civ, faith) = (civ as usize, faith as usize);
+        if faith >= self.stride {
+            return 0;
+        }
+        self.tally
+            .get(civ * self.stride + faith)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// How hard two faiths rub against each other, per year. 0 for no friction.
+    fn friction(&self, a: u16, b: u16) -> f64 {
+        let (a, b) = (self.get(a), self.get(b));
+        let kin = a.parent == b.id || b.parent == a.id || (a.parent != 0 && a.parent == b.parent);
+        match () {
+            _ if a.kind == faith_kind::FOLK || b.kind == faith_kind::FOLK => 0.0,
+            _ if a.kind == faith_kind::IDEOLOGY || b.kind == faith_kind::IDEOLOGY => 0.004,
+            _ if kin => 0.015,
+            _ => 0.006,
+        }
     }
 }
 
+// ---- Words ----
+
+const NATURE: [[&str; 8]; CULTURES as usize] = [
+    [
+        "River", "Birch", "Hearth", "Thaw", "Wolf", "Grain", "Marsh", "Oak",
+    ],
+    [
+        "Sun", "Olive", "Sea", "Vine", "Hill", "Salt", "Dove", "Harvest",
+    ],
+    [
+        "Wind", "Horse", "Sand", "Sky", "Hawk", "Well", "Dune", "Star",
+    ],
+    [
+        "Frost", "Raven", "Storm", "Bear", "Ice", "Hall", "Fjord", "Ash",
+    ],
+    [
+        "Grove", "Stag", "Moon", "Stream", "Mist", "Fern", "Owl", "Yew",
+    ],
+    [
+        "Wave", "Turtle", "Reef", "Tide", "Palm", "Star", "Fire", "Shell",
+    ],
+];
+
+const DEITY_STARTS: [[&str; 5]; CULTURES as usize] = [
+    ["Vel", "Mor", "Svar", "Dazh", "Yar"],
+    ["Ael", "Ish", "Mar", "Sol", "Ven"],
+    ["Tengr", "Kul", "Aza", "Mur", "Ush"],
+    ["Odr", "Thr", "Bal", "Fre", "Hel"],
+    ["Bel", "Cer", "Dan", "Mab", "Lug"],
+    ["Kan", "Lono", "Pele", "Tan", "Maui"],
+];
+
+const DEITY_ENDS: [[&str; 4]; CULTURES as usize] = [
+    ["es", "ibog", "ana", "ota"],
+    ["ios", "ara", "uth", "ine"],
+    ["ai", "uk", "ath", "ura"],
+    ["in", "ir", "unn", "ja"],
+    ["ona", "wen", "ath", "oc"],
+    ["a", "ua", "ika", "oa"],
+];
+
+const OBJECTS: [&str; 20] = [
+    "Lantern", "Flame", "Scale", "Crown", "Wheel", "Veil", "Lamp", "Tree", "Star", "Chalice",
+    "Anvil", "Book", "Gate", "Bridge", "Stone", "Dawn", "Mirror", "Key", "Eye", "Dove",
+];
+
+const ADJECTIVES: [&str; 8] = [
+    "Burning",
+    "Silent",
+    "Open",
+    "Golden",
+    "Sleepless",
+    "Hidden",
+    "Rising",
+    "Last",
+];
+
+const IDEOLOGIES: [&str; 11] = [
+    "Collectivism",
+    "Nationalism",
+    "Humanism",
+    "Rationalism",
+    "Corporatism",
+    "Libertarianism",
+    "Solidarism",
+    "Populism",
+    "Progressivism",
+    "Agrarianism",
+    "Federalism",
+];
+
+fn deity(rng: &mut Rng, culture: u8) -> String {
+    let c = culture as usize;
+    format!("{}{}", rng.pick(&DEITY_STARTS[c]), rng.pick(&DEITY_ENDS[c]))
+}
+
+fn folk_name(rng: &mut Rng, culture: u8) -> String {
+    let n = *rng.pick(&NATURE[culture as usize]);
+    match rng.below(9) {
+        0 => format!("Ways of the {n}"),
+        1 => format!("The {n} Spirits"),
+        2 => format!("Cult of {}", deity(rng, culture)),
+        3 => format!("Children of the {n}"),
+        4 => format!(
+            "The Old {}",
+            rng.pick(&["Songs", "Ways", "Tales", "Rites", "Words"])
+        ),
+        5 => format!("{n}-Speakers"),
+        6 => format!("Rites of {}", deity(rng, culture)),
+        7 => format!("{} {n}", rng.pick(&["Mother", "Father"])),
+        _ => format!("The {n} Kin"),
+    }
+}
+
+fn organized_name(rng: &mut Rng, culture: u8, place: &str) -> String {
+    let o = *rng.pick(&OBJECTS);
+    match rng.below(10) {
+        0 | 1 => format!("{o} Faith"),
+        2 => format!("Way of the {o}"),
+        3 => format!("Order of the {o}"),
+        4 => format!("The {} {o}", rng.pick(&ADJECTIVES)),
+        5 => format!("Cult of {}", deity(rng, culture)),
+        6 => format!("Path of {}", deity(rng, culture)),
+        7 => format!("Faith of {place}"),
+        8 => format!("The {place} Rite"),
+        _ => format!("Children of the {o}"),
+    }
+}
+
+fn sect_name(rng: &mut Rng, root: &str, prophet: &str, place: &str) -> String {
+    let base = strip_the(root);
+    match rng.below(12) {
+        0 => format!("Reformed {base}"),
+        1 => format!("{base} of {place}"),
+        2 => format!("Old {base}"),
+        3 => format!("True {base}"),
+        4 => format!("Church of {place}"),
+        5 => format!("The {place} Rite"),
+        6 | 7 => format!("Followers of {prophet}"),
+        8 => format!("Way of {prophet}"),
+        9 => format!("Brethren of {place}"),
+        10 => format!("{prophet}'s Covenant"),
+        _ => format!("The {} Assembly", rng.pick(&ADJECTIVES)),
+    }
+}
+
+fn ideology_name(rng: &mut Rng) -> String {
+    let word = *rng.pick(&IDEOLOGIES);
+    match rng.below(6) {
+        0 => format!("New {word}"),
+        1 => format!("Popular {word}"),
+        2 => format!("Civic {word}"),
+        _ => word.to_owned(),
+    }
+}
+
+fn strip_the(name: &str) -> &str {
+    name.strip_prefix("The ").unwrap_or(name)
+}
+
+/// The faith in a sentence, with or without "the" in front, as its name allows.
+fn faith_ref(faith: &Faith) -> String {
+    match faith.kind {
+        faith_kind::IDEOLOGY => format!("*{}*", faith.name),
+        _ if faith.name.starts_with("The ") || faith.name.contains("'s ") => {
+            format!("*{}*", faith.name)
+        }
+        _ => format!("the *{}*", faith.name),
+    }
+}
+
+/// The text with a capital first letter, also behind an asterisk.
+fn sentence(text: &str) -> String {
+    let at = usize::from(text.starts_with('*'));
+    let (head, tail) = text.split_at(at);
+    let mut letters = tail.chars();
+    match letters.next() {
+        Some(first) => format!("{head}{}{}", first.to_uppercase(), letters.as_str()),
+        None => head.to_owned(),
+    }
+}
+
+/// The first text that fits an event, else the last (the shortest).
+fn fit(mut texts: Vec<String>) -> String {
+    let last = texts.pop().unwrap_or_default();
+    texts
+        .into_iter()
+        .find(|text| text.chars().count() <= 120)
+        .unwrap_or(last)
+}
+
+fn folk_creed(rng: &mut Rng, culture: u8) -> String {
+    let n = NATURE[culture as usize][rng.below(8) as usize].to_lowercase();
+    match rng.below(3) {
+        0 => format!("Walk gently where the {n} sleeps."),
+        1 => format!("The {n} gives, and the people give thanks."),
+        _ => format!("Honor the {n}, and the year will be kind."),
+    }
+}
+
+fn organized_creed(rng: &mut Rng) -> String {
+    for _ in 0..8 {
+        let text = match rng.below(4) {
+            0 => format!(
+                "{} is the only road to {}.",
+                rng.pick(&[
+                    "Mercy", "Patience", "Honesty", "Labor", "Humility", "Courage"
+                ]),
+                rng.pick(&[
+                    "peace",
+                    "the light",
+                    "rest",
+                    "the next world",
+                    "wisdom",
+                    "grace"
+                ])
+            ),
+            1 => format!(
+                "Honor the {}, and they will keep you.",
+                rng.pick(&["dead", "elders", "poor", "gods", "ancestors", "strangers"])
+            ),
+            2 => format!(
+                "All who {} shall {}.",
+                rng.pick(&[
+                    "keep the oath",
+                    "tend the fire",
+                    "feed the poor",
+                    "walk in the light"
+                ]),
+                rng.pick(&[
+                    "be forgiven",
+                    "find rest",
+                    "be remembered",
+                    "be spared the dark"
+                ])
+            ),
+            _ => format!(
+                "{} first, then {}.",
+                rng.pick(&["Mercy", "Duty", "Faith", "Silence", "Work"]),
+                rng.pick(&["justice", "joy", "bread", "wisdom", "judgment"])
+            ),
+        };
+        if text.chars().count() <= 70 {
+            return text;
+        }
+    }
+    "Be kind, and be kept.".to_owned()
+}
+
+fn ideology_creed(rng: &mut Rng) -> String {
+    match rng.below(3) {
+        0 => format!(
+            "Every {} deserves {}.",
+            rng.pick(&["worker", "child", "citizen", "neighbor"]),
+            rng.pick(&[
+                "a say in the law",
+                "bread and a roof",
+                "a fair wage",
+                "land of their own"
+            ])
+        ),
+        1 => format!(
+            "{} is the engine of the world.",
+            rng.pick(&["Labor", "Reason", "Trade", "Freedom", "Progress", "Unity"])
+        ),
+        _ => format!(
+            "Let the {} rule, not the {}.",
+            rng.pick(&["many", "workers", "citizens"]),
+            rng.pick(&["few", "kings", "priests", "lords"])
+        ),
+    }
+}
+
+// ---- The system ----
+
 impl History {
     /// Runs once, when the world is made.
-    pub fn begin_faith(&mut self) {}
+    pub fn begin_faith(&mut self) {
+        let mut cultures: Vec<u8> = self.world.regions[1..].iter().map(|r| r.culture).collect();
+        cultures.sort_unstable();
+        cultures.dedup();
+        // Six cultures step by two colors, so all of them differ.
+        let offset = self.dice.faith.below(12) as usize;
+        for (index, &culture) in cultures.iter().enumerate() {
+            let name = self.namer.special(|rng| folk_name(rng, culture));
+            let creed = folk_creed(&mut self.dice.faith, culture);
+            let id = self.faith.faiths.len() as u16;
+            let holy_region = self.centre_of(culture);
+            self.faith.faiths.push(Faith {
+                id,
+                name,
+                kind: faith_kind::FOLK,
+                parent: 0,
+                color: ((offset + index * 2) % 12) as u8 + 1,
+                founder: 0,
+                holy_region,
+                creed,
+                founded_year: self.year,
+                ended_year: None,
+            });
+            for region in 1..self.world.regions.len() {
+                if self.world.regions[region].culture == culture {
+                    self.faith_of[region] = id;
+                }
+            }
+        }
+        let target = self.dice.faith.between(3, 7);
+        let span = (LAST_PROPHET - FIRST_PROPHET) / target;
+        for step in 0..target {
+            let year = FIRST_PROPHET + step * span + self.dice.faith.below(span as u32) as i32;
+            self.faith.founding_years.push(year);
+        }
+        self.count_followers();
+    }
+
+    /// The region of a culture nearest to the middle of its land.
+    fn centre_of(&self, culture: u8) -> u16 {
+        let own: Vec<usize> = (1..self.world.regions.len())
+            .filter(|&r| self.world.regions[r].culture == culture)
+            .collect();
+        let mean = |pick: fn(&crate::worldgen::Region) -> u16| {
+            own.iter()
+                .map(|&r| f64::from(pick(&self.world.regions[r])))
+                .sum::<f64>()
+                / own.len().max(1) as f64
+        };
+        let (mx, my) = (mean(|r| r.x), mean(|r| r.y));
+        let far = |r: usize| {
+            let land = &self.world.regions[r];
+            (f64::from(land.x) - mx).powi(2) + (f64::from(land.y) - my).powi(2)
+        };
+        own.iter()
+            .copied()
+            .min_by(|&a, &b| far(a).total_cmp(&far(b)))
+            .unwrap_or(1) as u16
+    }
 
     /// Runs every year.
-    pub fn spread_faiths(&mut self) {}
+    pub fn spread_faiths(&mut self) {
+        self.count_followers();
+        self.found_prophets();
+        if self.year.rem_euclid(10) == 3 {
+            self.found_ideologies();
+        }
+        self.convert_regions();
+        self.adopt_state_faiths();
+        if self.year.rem_euclid(5) == 0 {
+            self.split_sects();
+        }
+        self.push_holy_wars();
+        if self.year.rem_euclid(6) == 0 {
+            self.declare_holy_causes();
+        }
+        self.end_dead_faiths();
+    }
 
-    pub fn faith_effect(&self, _civ: u16) -> Effect {
-        Effect::NONE
+    /// Counts regions per faith and per realm, and how well realms agree with their land.
+    fn count_followers(&mut self) {
+        let (faiths, civs) = (self.faith.faiths.len(), self.civs.len());
+        let mut counts = vec![0; faiths];
+        let mut tally = vec![0; faiths * civs];
+        let mut owned = vec![0u32; civs];
+        for region in 1..self.owner.len() {
+            let faith = self.faith_of[region] as usize;
+            counts[faith] += 1;
+            let owner = self.owner[region] as usize;
+            if owner != 0 {
+                tally[owner * faiths + faith] += 1;
+                owned[owner] += 1;
+            }
+        }
+        let mut agreement = vec![0.55; civs];
+        for &id in &self.alive {
+            let own = owned[id as usize];
+            if own == 0 {
+                continue;
+            }
+            let row = &tally[id as usize * faiths..][..faiths];
+            let state = self.civs[id as usize].faith as usize;
+            let agreeing = if state != 0 {
+                row[state]
+            } else {
+                row.iter().copied().max().unwrap_or(0)
+            };
+            agreement[id as usize] = f64::from(agreeing) / f64::from(own);
+        }
+        let state = &mut self.faith;
+        state.counts = counts;
+        state.tally = tally;
+        state.stride = faiths;
+        state.agreement = agreement;
+    }
+
+    fn land_regions(&self) -> u32 {
+        self.owner.len() as u32 - 1
+    }
+
+    fn add_faith(&mut self, mut faith: Faith) -> u16 {
+        let id = u16::try_from(self.faith.faiths.len()).expect("ran out of faith ids");
+        faith.id = id;
+        faith.founded_year = self.year;
+        self.faith.faiths.push(faith);
+        id
+    }
+
+    /// The living faith colors in use least, starting from a random color.
+    fn pick_color(&mut self) -> u8 {
+        let mut used = [0u32; 12];
+        for faith in self
+            .faith
+            .faiths
+            .iter()
+            .skip(1)
+            .filter(|f| f.ended_year.is_none())
+        {
+            used[faith.color as usize - 1] += 1;
+        }
+        let start = self.dice.faith.below(12) as usize;
+        let best = (0..12)
+            .map(|step| (start + step) % 12)
+            .min_by_key(|&color| used[color])
+            .unwrap_or(0);
+        best as u8 + 1
+    }
+
+    /// Where a realm keeps its holy seat: its capital, or its home.
+    fn seat_of(&self, civ: u16) -> u16 {
+        let civ = self.civ(civ);
+        match civ.capital {
+            0 => civ.home,
+            town => self.settlements[town as usize].region,
+        }
+    }
+
+    /// A region and the nearest ones that the realm owns, at most `most` of them.
+    fn cluster(&self, civ: u16, start: u16, most: usize) -> Vec<u16> {
+        let mut found = vec![start];
+        let mut next = 0;
+        while next < found.len() && found.len() < most {
+            for &n in &self.world.regions[found[next] as usize].neighbors {
+                if self.owner[n as usize] == civ && !found.contains(&n) && found.len() < most {
+                    found.push(n);
+                }
+            }
+            next += 1;
+        }
+        found
+    }
+
+    /// A civ to name in events about a faith.
+    fn faith_civ(&self, faith: u16) -> u16 {
+        let founder = self.person(self.faith.get(faith).founder).civ;
+        if founder != 0 && self.is_alive(founder) {
+            return founder;
+        }
+        let owner = self.owner[self.faith.get(faith).holy_region as usize];
+        if owner != 0 {
+            return owner;
+        }
+        self.alive.first().copied().unwrap_or(1)
+    }
+
+    fn major_for(&self, civ: u16) -> bool {
+        self.civ(civ).stage >= stage::KINGDOM
+    }
+
+    // ---- Founding ----
+
+    fn found_prophets(&mut self) {
+        let Some(&due) = self.faith.founding_years.first() else {
+            return;
+        };
+        if self.year > PROPHETS_GIVE_UP {
+            self.faith.founding_years.clear();
+        }
+        if self.year < due {
+            return;
+        }
+        let realms: Vec<(u16, f64)> = self
+            .realms()
+            .into_iter()
+            .filter(|&id| self.civ(id).age >= age::ANCIENT)
+            .map(|id| {
+                let civ = self.civ(id);
+                // Unrest and crowds breed prophets.
+                let crowd = self.contacts_of(id).len().min(6) as f64;
+                let held = self.faith.get(civ.faith);
+                let settled = civ.faith != 0 && held.kind == faith_kind::ORGANIZED;
+                let calm = if settled { 0.3 } else { 1.0 };
+                (
+                    id,
+                    calm * (0.3 + 1.5 * (1.0 - civ.stability.clamp(0.0, 1.0)) + 0.12 * crowd),
+                )
+            })
+            .collect();
+        let total: f64 = realms.iter().map(|r| r.1).sum();
+        if realms.is_empty() {
+            return;
+        }
+        let mut roll = self.dice.faith.fraction() * total;
+        let chosen = realms
+            .iter()
+            .find(|r| {
+                roll -= r.1;
+                roll < 0.0
+            })
+            .unwrap_or(&realms[realms.len() - 1])
+            .0;
+        self.faith.founding_years.remove(0);
+        self.found_organized(chosen);
+    }
+
+    fn found_organized(&mut self, civ: u16) {
+        let culture = self.civ(civ).culture;
+        let holy = self.seat_of(civ);
+        let place = self.region_name(holy).to_owned();
+        let name = self
+            .namer
+            .special(|rng| organized_name(rng, culture, &place));
+        let creed = organized_creed(&mut self.dice.faith);
+        let first = self.faith.of_kind(faith_kind::ORGANIZED).next().is_none()
+            && !self
+                .faith
+                .faiths
+                .iter()
+                .any(|f| f.kind == faith_kind::ORGANIZED);
+        let years = self.dice.faith.between(28, 55);
+        let prophet = self.add_person(person_kind::PROPHET, civ, "", years);
+        let person = self.person_mut(prophet);
+        person.region = holy;
+        person.note = format!("who founded the {}", strip_the(&name));
+        let color = self.pick_color();
+        let id = self.add_faith(Faith {
+            id: 0,
+            name,
+            kind: faith_kind::ORGANIZED,
+            parent: 0,
+            color,
+            founder: prophet,
+            holy_region: holy,
+            creed,
+            founded_year: 0,
+            ended_year: None,
+        });
+        for region in self.cluster(civ, holy, 5) {
+            self.faith_of[region as usize] = id;
+        }
+        self.faith_of[holy as usize] = id;
+        if self.civ(civ).faith == 0 || self.dice.faith.chance(0.5) {
+            self.civ_mut(civ).faith = id;
+        }
+        self.count_followers();
+
+        let (c, p) = (
+            self.civ(civ).name.clone(),
+            self.person(prophet).name.clone(),
+        );
+        let f = faith_ref(self.faith.get(id));
+        let text = fit(vec![
+            match self.dice.faith.below(3) {
+                0 => format!("*{p}* of *{c}* began to preach {f}."),
+                1 => format!("A new faith, {f}, rose in *{c}* under the prophet *{p}*."),
+                _ => format!("The prophet *{p}* taught {f} to the people of *{c}*."),
+            },
+            format!("*{c}* gave rise to {f}."),
+        ]);
+        let event = self.log(event::RELIGION, &[civ], holy, true, text);
+        if first {
+            self.mark_epoch(event);
+        }
+    }
+
+    fn found_ideologies(&mut self) {
+        if self.faith.ideologies >= MOST_IDEOLOGIES || self.furthest < age::INDUSTRIAL {
+            return;
+        }
+        let candidates: Vec<u16> = self
+            .realms()
+            .into_iter()
+            .filter(|&id| self.civ(id).age >= age::INDUSTRIAL)
+            .collect();
+        for civ in candidates {
+            let unrest = 1.0 - self.civ(civ).stability.clamp(0.0, 1.0);
+            if self.dice.faith.chance(0.03 + 0.1 * unrest) {
+                self.found_ideology(civ);
+                return;
+            }
+        }
+    }
+
+    fn found_ideology(&mut self, civ: u16) {
+        let holy = self.seat_of(civ);
+        let name = self.namer.special(ideology_name);
+        let creed = ideology_creed(&mut self.dice.faith);
+        let years = self.dice.faith.between(30, 60);
+        let thinker = self.add_person(person_kind::THINKER, civ, "", years);
+        let person = self.person_mut(thinker);
+        person.region = holy;
+        person.note = format!("who wrote the case for {name}");
+        let color = self.pick_color();
+        let id = self.add_faith(Faith {
+            id: 0,
+            name,
+            kind: faith_kind::IDEOLOGY,
+            parent: 0,
+            color,
+            founder: thinker,
+            holy_region: holy,
+            creed,
+            founded_year: 0,
+            ended_year: None,
+        });
+        self.faith.ideologies += 1;
+        for region in self.cluster(civ, holy, 9) {
+            self.faith_of[region as usize] = id;
+        }
+        if self.dice.faith.chance(0.5) {
+            self.civ_mut(civ).faith = id;
+        }
+        self.count_followers();
+        let (c, t) = (
+            self.civ(civ).name.clone(),
+            self.person(thinker).name.clone(),
+        );
+        let f = faith_ref(self.faith.get(id));
+        let text = fit(vec![
+            match self.dice.faith.below(3) {
+                0 => format!("*{t}* of *{c}* wrote down {f}, and crowds took it up."),
+                1 => format!("A new idea, {f}, took hold in *{c}*."),
+                _ => format!("In *{c}*, {f} found its first followers through *{t}*."),
+            },
+            format!("{} took hold in *{c}*.", sentence(&f)),
+        ]);
+        self.log(event::RELIGION, &[civ], holy, true, text);
+    }
+
+    // ---- Spreading ----
+
+    /// Faiths of each realm's trade partners, indexed by civ id.
+    fn partner_faiths(&self) -> Vec<Vec<u16>> {
+        let mut partners = vec![Vec::new(); self.civs.len()];
+        for (&(a, b), pact) in &self.pacts {
+            if pact.border == 0 || !matches!(pact.status, status::TRADE | status::ALLIED) {
+                continue;
+            }
+            for (to, from) in [(a, b), (b, a)] {
+                let faith = self.civ(from).faith;
+                if faith != 0 {
+                    partners[to as usize].push(faith);
+                }
+            }
+        }
+        partners
+    }
+
+    /// Whether a faith may enter a region now.
+    fn may_enter(&self, faith: u16, owner: u16) -> bool {
+        let state = &self.faith;
+        if !state.alive(faith) {
+            return false;
+        }
+        let kind = state.get(faith).kind;
+        let crowded = state.counts[faith as usize] * 100 > self.land_regions() * MOST_SHARE;
+        !crowded
+            && kind != faith_kind::FOLK
+            && (kind != faith_kind::IDEOLOGY
+                || (owner != 0 && self.civ(owner).age >= age::INDUSTRIAL))
+    }
+
+    fn convert_regions(&mut self) {
+        if self.faith.faiths.iter().all(|f| f.kind == faith_kind::FOLK) {
+            return;
+        }
+        let partners = self.partner_faiths();
+        let turn = self.year.rem_euclid(4) as usize;
+        for region in (1..self.owner.len()).skip(turn).step_by(4) {
+            let Some(to) = self.convert(region as u16, &partners) else {
+                continue;
+            };
+            let from = self.faith_of[region] as usize;
+            self.faith.counts[from] -= 1;
+            self.faith.counts[to as usize] += 1;
+            self.faith_of[region] = to;
+        }
+    }
+
+    /// The faith a region takes up this year, if any.
+    fn convert(&mut self, region: u16, partners: &[Vec<u16>]) -> Option<u16> {
+        let current = self.faith_of[region as usize];
+        let land = &self.world.regions[region as usize];
+        let owner = self.owner[region as usize];
+        let mut pulls: Vec<(u16, f64)> = Vec::new();
+        let links = land
+            .neighbors
+            .iter()
+            .map(|&n| (n, 1.0))
+            .chain(land.sea_links.iter().map(|&n| (n, 0.45)));
+        for (n, strength) in links {
+            let faith = self.faith_of[n as usize];
+            if faith == current || !self.may_enter(faith, owner) {
+                continue;
+            }
+            let there = &self.world.regions[n as usize];
+            let mut pull = strength * terrain_ease(land.biome).min(terrain_ease(there.biome));
+            if there.culture == land.culture {
+                pull *= 1.3;
+            }
+            // A realm's own religion runs along its roads.
+            if owner != 0 && self.owner[n as usize] == owner && self.civ(owner).faith == faith {
+                pull *= 2.5;
+            }
+            add_pull(&mut pulls, faith, pull);
+        }
+        if owner != 0 {
+            let civ = self.civ(owner);
+            if civ.faith != current && self.may_enter(civ.faith, owner) {
+                add_pull(&mut pulls, civ.faith, 0.5 + 0.2 * f64::from(civ.stage));
+            }
+            for &faith in &partners[owner as usize] {
+                if faith != current && self.may_enter(faith, owner) {
+                    add_pull(&mut pulls, faith, 0.35);
+                }
+            }
+        }
+        let total: f64 = pulls.iter().map(|p| p.1).sum();
+        if total == 0.0 {
+            return None;
+        }
+        let mut mult = SPREAD_RATE * total * self.susceptibility(current, owner);
+        if self.settled[region as usize] != 0 {
+            mult *= 1.8;
+        }
+        let rolled = self.dice.faith.fraction();
+        if rolled >= mult.min(0.5) {
+            return None;
+        }
+        // Ideologies race through an information age.
+        let info = self.furthest >= age::INFORMATION;
+        let weight = |faith: u16, pull: f64| {
+            let ideology = self.faith.get(faith).kind == faith_kind::IDEOLOGY;
+            pull * if ideology && info { 3.0 } else { 1.0 }
+        };
+        let mut roll =
+            self.dice.faith.fraction() * pulls.iter().map(|&(f, p)| weight(f, p)).sum::<f64>();
+        let picked = pulls
+            .iter()
+            .find(|&&(faith, pull)| {
+                roll -= weight(faith, pull);
+                roll < 0.0
+            })
+            .or(pulls.last())?
+            .0;
+        // Modern realms drift from the old faiths but never empty them.
+        let (old, new) = (self.faith.get(current), self.faith.get(picked));
+        let thin = self.faith.counts[current as usize] <= 8;
+        if old.kind != faith_kind::FOLK
+            && old.kind != faith_kind::IDEOLOGY
+            && new.kind == faith_kind::IDEOLOGY
+            && thin
+        {
+            return None;
+        }
+        Some(picked)
+    }
+
+    /// How easily a region gives up its faith.
+    fn susceptibility(&self, current: u16, owner: u16) -> f64 {
+        let kind = self.faith.get(current).kind;
+        let mut open = match kind {
+            faith_kind::FOLK => 1.0,
+            // A young movement holds on to its first believers.
+            faith_kind::IDEOLOGY if self.year - self.faith.get(current).founded_year < 80 => 0.05,
+            faith_kind::IDEOLOGY => 0.5,
+            _ => 0.4,
+        };
+        if owner != 0 {
+            let civ = self.civ(owner);
+            if civ.faith == current {
+                open *= 0.35;
+            }
+            let rich = civ.age >= age::MODERN && civ.wealth >= 50.0;
+            if rich && matches!(kind, faith_kind::ORGANIZED | faith_kind::SECT) {
+                open *= 2.5;
+            }
+            // Cities, ships and printing carry ideas.
+            open *= 1.0 + 0.15 * f64::from(civ.age);
+        }
+        open
+    }
+
+    // ---- Realms ----
+
+    fn adopt_state_faiths(&mut self) {
+        for id in self.realms() {
+            if (i32::from(id) + self.year).rem_euclid(5) == 0 {
+                self.consider_state_faith(id);
+            }
+        }
+    }
+
+    fn consider_state_faith(&mut self, id: u16) {
+        let owned = self.civ(id).regions;
+        if owned == 0 {
+            return;
+        }
+        let state = self.civ(id).faith;
+        if state != 0 && self.faith.followers(id, state) == 0 {
+            self.civ_mut(id).faith = 0;
+        }
+        let state = self.civ(id).faith;
+        let seat = self.faith_of[self.seat_of(id) as usize];
+        let top = (1..self.faith.faiths.len() as u16)
+            .filter(|&f| self.faith.alive(f) && self.faith.get(f).kind != faith_kind::FOLK)
+            .max_by_key(|&f| (self.faith.followers(id, f), std::cmp::Reverse(f)))
+            .unwrap_or(0);
+        let wanted = if self.faith.alive(seat) && self.faith.get(seat).kind != faith_kind::FOLK {
+            seat
+        } else {
+            top
+        };
+        let backing = self.faith.followers(id, wanted);
+        if wanted == 0 || wanted == state || backing * 4 < owned {
+            return;
+        }
+        let ready = match state {
+            0 => self.dice.faith.chance(0.5),
+            _ => backing > 2 * self.faith.followers(id, state) && self.dice.faith.chance(0.3),
+        };
+        if !ready {
+            return;
+        }
+        self.civ_mut(id).faith = wanted;
+        let name = self.civ(id).name.clone();
+        let faith = self.faith.get(wanted);
+        let (f, ideology) = (faith_ref(faith), faith.kind == faith_kind::IDEOLOGY);
+        let text = fit(vec![
+            match (ideology, self.dice.faith.below(3)) {
+                (true, 0) => format!("*{name}* rebuilt its government on {f}."),
+                (true, 1) => format!("The rulers of *{name}* declared for {f}."),
+                (true, _) => format!("*{name}* made {f} its creed of state."),
+                (false, 0) => format!("*{name}* took up {f} as its state faith."),
+                (false, 1) => format!("The ruler of *{name}* embraced {f}."),
+                (false, _) => format!("*{name}* made {f} the faith of the realm."),
+            },
+            format!("*{name}* adopted {f}."),
+        ]);
+        let region = self.seat_of(id);
+        let major = self.major_for(id);
+        self.log(event::RELIGION, &[id], region, major, text);
+    }
+
+    // ---- Sects ----
+
+    fn split_sects(&mut self) {
+        let sects = self.faith.of_kind(faith_kind::SECT).count();
+        let last = self
+            .faith
+            .of_kind(faith_kind::SECT)
+            .map(|f| f.founded_year)
+            .max();
+        if last.is_some_and(|year| self.year - year < SECT_GAP) {
+            return;
+        }
+        let big = (self.land_regions() / 10).clamp(40, 120);
+        for faith in 1..self.faith.faiths.len() as u16 {
+            let record = self.faith.get(faith);
+            let count = self.faith.counts[faith as usize];
+            let adult = self.year - record.founded_year > 150;
+            let fit = matches!(record.kind, faith_kind::ORGANIZED | faith_kind::SECT);
+            if !fit || !adult || record.ended_year.is_some() || count <= big || sects >= MOST_SECTS
+            {
+                continue;
+            }
+            let share = f64::from(count) / f64::from(self.land_regions());
+            let odds =
+                0.008 * f64::from(count) / f64::from(big) * if share > 0.5 { 3.0 } else { 1.0 };
+            if self.dice.faith.chance(odds) {
+                self.split(faith);
+                return;
+            }
+        }
+    }
+
+    /// A far realm of a faith breaks away, with the regions around it.
+    fn split(&mut self, parent: u16) {
+        let holy = self.faith.get(parent).holy_region;
+        let holy_owner = self.owner[holy as usize];
+        let mut best: Option<(f64, u16)> = None;
+        for region in 1..self.owner.len() as u16 {
+            let owner = self.owner[region as usize];
+            if self.faith_of[region as usize] != parent || owner == 0 {
+                continue;
+            }
+            let apart = if owner == holy_owner { 1.0 } else { 1.5 };
+            let score = self.distance(holy, region) * apart * self.dice.faith.range(0.6, 1.4);
+            if best.is_none_or(|b| score > b.0) {
+                best = Some((score, region));
+            }
+        }
+        let Some((_, seed)) = best else { return };
+        let civ = self.owner[seed as usize];
+        let land: Vec<u16> = (1..self.owner.len() as u16)
+            .filter(|&r| {
+                self.faith_of[r as usize] == parent
+                    && self.owner[r as usize] == civ
+                    && self.distance(seed, r) <= 60.0
+            })
+            .collect();
+        if land.len() < 3 {
+            return;
+        }
+        let mut root = self.faith.get(parent);
+        while root.kind == faith_kind::SECT && root.parent != 0 {
+            root = self.faith.get(root.parent);
+        }
+        let root_name = root.name.clone();
+        let color = self.faith.get(parent).color % 12 + 1;
+        let creed = organized_creed(&mut self.dice.faith);
+        let years = self.dice.faith.between(30, 55);
+        let prophet = self.add_person(person_kind::PROPHET, civ, "", years);
+        let (by, place) = (
+            self.person(prophet).name.clone(),
+            self.civ(civ).name.clone(),
+        );
+        let name = self
+            .namer
+            .special(|rng| sect_name(rng, &root_name, &by, &place));
+        let person = self.person_mut(prophet);
+        person.region = seed;
+        person.note = format!("who broke away to found the {}", strip_the(&name));
+        let id = self.add_faith(Faith {
+            id: 0,
+            name,
+            kind: faith_kind::SECT,
+            parent,
+            color,
+            founder: prophet,
+            holy_region: seed,
+            creed,
+            founded_year: 0,
+            ended_year: None,
+        });
+        for &region in &land {
+            self.faith_of[region as usize] = id;
+        }
+        if self.civ(civ).faith == parent && self.dice.faith.chance(0.7) {
+            self.civ_mut(civ).faith = id;
+        }
+        // The old church and the breakaway start out cold towards each other.
+        for (&(a, b), pact) in self.pacts.iter_mut() {
+            let other = if a == civ {
+                b
+            } else if b == civ {
+                a
+            } else {
+                continue;
+            };
+            if self.civs[other as usize].faith == parent {
+                pact.warmth = (pact.warmth - 0.2).max(-1.0);
+            }
+        }
+        self.count_followers();
+        let (c, old) = (self.civ(civ).name.clone(), self.faith.get(parent));
+        let (old, new) = (faith_ref(old), faith_ref(self.faith.get(id)));
+        let text = fit(vec![
+            match self.dice.faith.below(3) {
+                0 => format!("*{c}* broke with {old} and began {new}."),
+                1 => format!("A schism in {old} gave *{c}* a church of its own, {new}."),
+                _ => format!("Preachers in *{c}* denounced {old} and founded {new}."),
+            },
+            format!("*{c}* founded {new}."),
+        ]);
+        let major = self.major_for(civ);
+        self.log(event::RELIGION, &[civ], seed, major, text);
+    }
+
+    // ---- Holy wars ----
+
+    /// Realms with unlike state faiths grow cooler towards each other every year.
+    fn push_holy_wars(&mut self) {
+        let state = &self.faith;
+        for (&(a, b), pact) in self.pacts.iter_mut() {
+            if pact.border == 0 || pact.status == status::WAR {
+                continue;
+            }
+            let (fa, fb) = (self.civs[a as usize].faith, self.civs[b as usize].faith);
+            if fa == 0 || fb == 0 || fa == fb || !state.alive(fa) || !state.alive(fb) {
+                continue;
+            }
+            pact.warmth = (pact.warmth - state.friction(fa, fb)).max(-1.0);
+        }
+    }
+
+    /// Now and then a realm calls for a holy war. War.rs starts the fighting.
+    fn declare_holy_causes(&mut self) {
+        if self.faith.holy_wars >= MOST_HOLY_WARS || self.year < self.faith.next_holy_war {
+            return;
+        }
+        let mut options: Vec<((u16, u16), f64)> = Vec::new();
+        for (&key, pact) in &self.pacts {
+            let (fa, fb) = (self.civ(key.0).faith, self.civ(key.1).faith);
+            let open = pact.border > 0
+                && self.year >= pact.truce
+                && matches!(pact.status, status::NEUTRAL | status::RIVAL)
+                && pact.warmth < 0.0;
+            let faiths = fa != 0 && fb != 0 && fa != fb;
+            if open && faiths && self.faith.friction(fa, fb) >= 0.006 {
+                // A schism is the bitterest quarrel.
+                options.push((key, self.faith.friction(fa, fb) * 100.0));
+            }
+        }
+        for (key, odds) in options {
+            if !self.dice.faith.chance(0.02 * odds / 0.6) {
+                continue;
+            }
+            let (a, b) = (self.civ(key.0), self.civ(key.1));
+            let (zealot, target) = if a.temper >= b.temper {
+                (key.0, key.1)
+            } else {
+                (key.1, key.0)
+            };
+            let focus = self.pacts[&key].focus;
+            if let Some(pact) = self.pacts.get_mut(&key) {
+                pact.warmth = -0.95;
+            }
+            self.faith.holy_wars += 1;
+            self.faith.next_holy_war = self.year + self.dice.faith.between(60, 160);
+            let (z, t) = (self.civ(zealot).name.clone(), self.civ(target).name.clone());
+            let f = faith_ref(self.faith.get(self.civ(zealot).faith));
+            let text = fit(vec![
+                match self.dice.faith.below(3) {
+                    0 => format!(
+                        "*{z}* called a holy war on the unbelievers of *{t}* in the name of {f}."
+                    ),
+                    1 => format!(
+                        "Priests of {f} preached a holy cause against *{t}*, and *{z}* took it up."
+                    ),
+                    _ => {
+                        format!("*{z}* proclaimed a holy cause against *{t}* for the sake of {f}.")
+                    }
+                },
+                format!("*{z}* proclaimed a holy cause against *{t}*."),
+            ]);
+            let major = self.major_for(zealot) && self.major_for(target);
+            self.log(event::RELIGION, &[zealot, target], focus, major, text);
+            return;
+        }
+    }
+
+    // ---- Endings ----
+
+    fn end_dead_faiths(&mut self) {
+        for faith in 1..self.faith.faiths.len() as u16 {
+            if !self.faith.alive(faith) || self.faith.counts[faith as usize] > 0 {
+                continue;
+            }
+            let civ = self.faith_civ(faith);
+            self.faith.faiths[faith as usize].ended_year = Some(self.year);
+            for index in 0..self.alive.len() {
+                let id = self.alive[index];
+                if self.civ(id).faith == faith {
+                    self.civ_mut(id).faith = 0;
+                }
+            }
+            let name = self.civ(civ).name.clone();
+            let f = faith_ref(self.faith.get(faith));
+            let text = fit(vec![
+                match self.dice.faith.below(3) {
+                    0 => format!("The last believers of {f} died or turned away in *{name}*."),
+                    1 => format!(
+                        "{} faded from the land, and *{name}* kept no trace of it.",
+                        sentence(&f)
+                    ),
+                    _ => format!(
+                        "In *{name}*, the last priest of {f} was gone, and the faith with him."
+                    ),
+                },
+                format!("{} died out in *{name}*.", sentence(&f)),
+            ]);
+            let region = self.faith.get(faith).holy_region;
+            self.log(event::RELIGION, &[civ], region, false, text);
+        }
+    }
+
+    // ---- Effects ----
+
+    pub fn faith_effect(&self, civ: u16) -> Effect {
+        let own = self.civ(civ);
+        let agree = self
+            .faith
+            .agreement
+            .get(civ as usize)
+            .copied()
+            .unwrap_or(0.55);
+        // A realm that shares its people's faith holds together. A mixed one does not.
+        let stability = ((agree - 0.55) * 0.14).clamp(-0.06, 0.06);
+        let faith = self.faith.get(own.faith);
+        let old = own.faith != 0
+            && matches!(faith.kind, faith_kind::ORGANIZED | faith_kind::SECT)
+            && self.year - faith.founded_year >= 200;
+        // Monasteries copy books.
+        let learning = if old && own.age == age::MEDIEVAL {
+            1.05
+        } else {
+            1.0
+        };
+        Effect {
+            stability,
+            learning,
+            ..Effect::NONE
+        }
+    }
+}
+
+/// Mountains and deserts slow a faith down.
+fn terrain_ease(terrain: u8) -> f64 {
+    match terrain {
+        biome::MOUNTAIN | biome::SNOW => 0.45,
+        biome::DESERT => 0.55,
+        biome::TUNDRA => 0.8,
+        _ => 1.0,
+    }
+}
+
+fn add_pull(pulls: &mut Vec<(u16, f64)>, faith: u16, pull: f64) {
+    match pulls.iter_mut().find(|p| p.0 == faith) {
+        Some(entry) => entry.1 += pull,
+        None => pulls.push((faith, pull)),
     }
 }
