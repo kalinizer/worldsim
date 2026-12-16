@@ -349,6 +349,7 @@ impl History {
         // After wars and collapses, so a realm born this year has a government and a ruler.
         self.govern();
         self.follow_dynasties();
+        self.mend_space_sites();
         // Looking back.
         self.remember();
         self.grow_old();

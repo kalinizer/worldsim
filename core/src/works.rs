@@ -971,7 +971,7 @@ impl History {
             let (region, civ, name) = (site.region, site.civ, site.name.clone());
             let lost = self.people[region as usize] * 0.12;
             self.people[region as usize] -= lost;
-            let dead = ((lost / 100.0).round() as u32).max(1) * 100;
+            let dead = crate::memory::commas(((lost / 100.0).round() as i32).max(1) * 100);
             self.end_site(index as u16);
             self.set_state(region, land_state::FLOODED, true);
             self.rebuild_boost();

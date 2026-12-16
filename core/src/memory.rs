@@ -502,7 +502,7 @@ impl MemoryState {
 }
 
 /// "2,300" for 2300.
-fn commas(count: i32) -> String {
+pub fn commas(count: i32) -> String {
     if count >= 1_000 {
         format!("{},{:03}", count / 1_000, count % 1_000)
     } else {
