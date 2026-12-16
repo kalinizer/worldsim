@@ -271,6 +271,8 @@ main {
 }
 
 .time {
+  flex: 0 1 730px;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 20px;
@@ -278,7 +280,7 @@ main {
 
 #ages {
   display: flex;
-  flex: 0 1 580px;
+  flex: 1 1 0;
   gap: 6px;
   min-width: 0;
   padding-left: 20px;
@@ -845,6 +847,7 @@ main {
 }
 
 .fact .link {
+  font-size: 14px;
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -1087,6 +1090,10 @@ main {
 }
 
 @media (max-width: 960px) {
+  .time {
+    flex: 0 0 auto;
+  }
+
   #ages,
   .globe {
     display: none;
