@@ -1,12 +1,79 @@
 //! Peoples and their languages: they drift apart, migrate and rename places.
 
+use std::collections::BTreeMap;
+
 use crate::{
-    contract::Folk, effects::Effect, hash::StateHasher, history::History, records::hash_records,
+    contract::{Folk, age, biome, event, land_state, size, stage},
+    effects::Effect,
+    hash::StateHasher,
+    history::History,
+    records::hash_records,
 };
+
+/// Marks "never" in the year lists.
+const NONE: i32 = i32::MIN;
+const COLORS: usize = 12;
+const MOST_ALIVE: usize = 28;
+const MOST_EVER: usize = 58;
+
+/// Sound changes: what to find, what it becomes, and where (0 anywhere, 1 at
+/// the start, 2 at the end).
+const RULES: [(&str, &str, u8); 30] = [
+    ("k", "kh", 0),
+    ("t", "th", 0),
+    ("p", "f", 0),
+    ("b", "v", 0),
+    ("d", "dh", 0),
+    ("s", "sh", 0),
+    ("g", "h", 0),
+    ("v", "w", 0),
+    ("l", "r", 0),
+    ("a", "e", 0),
+    ("o", "u", 0),
+    ("i", "e", 0),
+    ("e", "i", 0),
+    ("u", "o", 0),
+    ("th", "t", 0),
+    ("sh", "s", 0),
+    ("kh", "k", 0),
+    ("a", "", 2),
+    ("e", "", 2),
+    ("o", "", 2),
+    ("ia", "a", 2),
+    ("or", "ur", 0),
+    ("an", "en", 0),
+    ("ov", "ev", 0),
+    ("st", "sh", 1),
+    ("gr", "r", 1),
+    ("kh", "h", 1),
+    ("ar", "or", 0),
+    ("in", "yn", 0),
+    ("n", "m", 2),
+];
 
 pub struct FolkState {
     /// Indexed by id. Slot 0 is a placeholder.
     pub folks: Vec<Folk>,
+    /// Indices into `RULES`, per folk.
+    rules: Vec<Vec<u8>>,
+    /// Last realm that held a folk's land, and the last region it lost.
+    last_civ: Vec<u16>,
+    last_region: Vec<u16>,
+    /// Year the folk was first found split over realms or seas, or `NONE`.
+    divided_since: Vec<i32>,
+    // Per civ.
+    unity: Vec<f64>,
+    nationalist_until: Vec<i32>,
+    nationalist: Vec<u8>,
+    stage_seen: Vec<u8>,
+    // Per settlement.
+    renamed: Vec<u8>,
+    seen_folk: Vec<u16>,
+    changed: Vec<i32>,
+    alien_since: Vec<i32>,
+    last_migration: i32,
+    last_great: i32,
+    great: u8,
 }
 
 impl Default for FolkState {
@@ -21,6 +88,21 @@ impl Default for FolkState {
                 founded_year: 0,
                 ended_year: Some(0),
             }],
+            rules: vec![Vec::new()],
+            last_civ: vec![0],
+            last_region: vec![0],
+            divided_since: vec![NONE],
+            unity: Vec::new(),
+            nationalist_until: Vec::new(),
+            nationalist: Vec::new(),
+            stage_seen: Vec::new(),
+            renamed: Vec::new(),
+            seen_folk: Vec::new(),
+            changed: Vec::new(),
+            alien_since: Vec::new(),
+            last_migration: NONE,
+            last_great: NONE,
+            great: 0,
         }
     }
 }
@@ -28,17 +110,985 @@ impl Default for FolkState {
 impl FolkState {
     pub fn hash(&self, hasher: &mut StateHasher) {
         hash_records(&self.folks, hasher);
+        for rules in &self.rules {
+            hasher.u32(rules.len() as u32);
+            hasher.bytes(rules);
+        }
+        for list in [&self.last_civ, &self.last_region, &self.seen_folk] {
+            list.iter().for_each(|&x| hasher.u16(x));
+        }
+        for list in [
+            &self.divided_since,
+            &self.nationalist_until,
+            &self.changed,
+            &self.alien_since,
+        ] {
+            list.iter().for_each(|&x| hasher.i32(x));
+        }
+        self.unity.iter().for_each(|&x| hasher.f64(x));
+        hasher.bytes(&self.nationalist);
+        hasher.bytes(&self.stage_seen);
+        hasher.bytes(&self.renamed);
+        hasher.i32(self.last_migration);
+        hasher.i32(self.last_great);
+        hasher.bytes(&[self.great]);
+    }
+}
+
+fn vowel(c: char) -> bool {
+    "aeiouy".contains(c)
+}
+
+/// Whether a lowercase word can be said: 3 to 12 letters, a vowel, no long clusters.
+fn sayable(word: &str) -> bool {
+    let letters: Vec<char> = word.chars().collect();
+    if !(3..=12).contains(&letters.len()) || !letters.iter().any(|&c| vowel(c)) {
+        return false;
+    }
+    if word.contains("hh") || letters.windows(3).any(|w| w[0] == w[1] && w[1] == w[2]) {
+        return false;
+    }
+    letters.windows(4).all(|w| w.iter().any(|&c| vowel(c)))
+}
+
+fn capital(word: &str) -> String {
+    let mut chars = word.chars();
+    chars
+        .next()
+        .map(|first| first.to_ascii_uppercase().to_string() + chars.as_str())
+        .unwrap_or_default()
+}
+
+/// Runs a name through a list of sound changes. Steps that would make the
+/// name unsayable are skipped, so the result is always a plain word.
+pub fn sound_change(name: &str, rules: &[u8]) -> String {
+    let mut word: String = name
+        .chars()
+        .filter(char::is_ascii_alphabetic)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    for &rule in rules {
+        let (from, to, place) = RULES[rule as usize];
+        let next = match place {
+            1 => word.strip_prefix(from).map(|rest| format!("{to}{rest}")),
+            2 => word.strip_suffix(from).map(|rest| format!("{rest}{to}")),
+            _ => word.contains(from).then(|| word.replace(from, to)),
+        };
+        if let Some(next) = next.filter(|next| sayable(next)) {
+            word = next;
+        }
+    }
+    capital(&word)
+}
+
+/// "Ostrani" speak "Ostranian"; names that end in a consonant get "ish".
+fn language_name(folk: &str) -> String {
+    match folk.chars().last() {
+        Some('a') => format!("{folk}n"),
+        Some(c) if vowel(c) => format!("{}ian", &folk[..folk.len() - 1]),
+        _ => format!("{folk}ish"),
+    }
+}
+
+fn stage_word(stage: u8) -> &'static str {
+    if stage >= stage::EMPIRE {
+        "an empire"
+    } else {
+        "a kingdom"
     }
 }
 
 impl History {
     /// Runs once, when the world is made.
-    pub fn begin_folk(&mut self) {}
+    pub fn begin_folk(&mut self) {
+        self.grow_trackers();
+        let mut groups: BTreeMap<(u8, u16), Vec<u16>> = BTreeMap::new();
+        for region in 1..self.owner.len() as u16 {
+            let land = &self.world.regions[region as usize];
+            groups
+                .entry((land.culture, land.landmass))
+                .or_default()
+                .push(region);
+        }
+        for ((culture, _), regions) in groups {
+            for part in self.parts_of(&regions) {
+                let name = self.namer.people(culture);
+                let rules = self.random_rules(3, 6);
+                let id = self.add_folk(name, 0, rules);
+                for &region in &part {
+                    self.folk_of[region as usize] = id;
+                }
+                self.folk.folks[id as usize].color = self.folk_color(id, &part);
+            }
+        }
+        for id in self.alive.clone() {
+            let home = self.civ(id).home;
+            self.civ_mut(id).folk = self.folk_of[home as usize];
+        }
+    }
 
     /// Runs every year.
-    pub fn drift_folks(&mut self) {}
+    pub fn drift_folks(&mut self) {
+        self.grow_trackers();
+        self.fix_civ_folks(false);
+        let year = self.year;
+        for region in 1..self.owner.len() as u16 {
+            if (i32::from(region) + year).rem_euclid(10) == 0 {
+                self.drift_region(region);
+            }
+        }
+        if year.rem_euclid(5) == 0 {
+            self.check_migration();
+        }
+        if year.rem_euclid(10) == 5 {
+            self.check_splits();
+        }
+        self.reap_folks();
+        self.fix_civ_folks(true);
+        self.rename_towns();
+        self.crown_capitals();
+        if year.rem_euclid(5) == 0 {
+            self.measure_unity();
+        }
+        self.stir_nations();
+    }
 
-    pub fn folk_effect(&self, _civ: u16) -> Effect {
-        Effect::NONE
+    /// A realm that shares one people holds together; a patchwork strains,
+    /// far more once nations matter.
+    pub fn folk_effect(&self, civ: u16) -> Effect {
+        let realm = self.civ(civ);
+        if realm.stage == stage::TRIBE {
+            return Effect::NONE;
+        }
+        let unity = self.folk.unity.get(civ as usize).copied().unwrap_or(1.0);
+        let weight = match realm.age {
+            0..=3 => 1.0,
+            age::INDUSTRIAL => 1.8,
+            _ => 2.5,
+        };
+        let mut stability = (unity - 0.65) * 0.12 * weight;
+        let until = self.folk.nationalist_until.get(civ as usize);
+        if until.is_some_and(|&until| self.year < until) {
+            stability -= 0.04;
+        }
+        Effect {
+            stability: stability.clamp(-0.2, 0.1),
+            ..Effect::NONE
+        }
+    }
+
+    fn grow_trackers(&mut self) {
+        let (civs, towns) = (self.civs.len(), self.settlements.len());
+        let state = &mut self.folk;
+        state.unity.resize(civs, 1.0);
+        state.nationalist_until.resize(civs, NONE);
+        state.nationalist.resize(civs, 0);
+        state.stage_seen.resize(civs, 255);
+        state.renamed.resize(towns, 0);
+        state.seen_folk.resize(towns, 0);
+        state.changed.resize(towns, NONE);
+        state.alien_since.resize(towns, NONE);
+    }
+
+    // ---- Making folks ----
+
+    fn random_rules(&mut self, least: u32, most: u32) -> Vec<u8> {
+        let count = self.dice.folk.between(least as i32, most as i32) as usize;
+        let mut rules: Vec<u8> = Vec::new();
+        while rules.len() < count {
+            let rule = self.dice.folk.below(RULES.len() as u32) as u8;
+            if !rules.contains(&rule) {
+                rules.push(rule);
+            }
+        }
+        rules
+    }
+
+    fn add_folk(&mut self, name: String, parent: u16, rules: Vec<u8>) -> u16 {
+        let id = self.folk.folks.len() as u16;
+        let language = language_name(&name);
+        let year = self.year;
+        let state = &mut self.folk;
+        state.folks.push(Folk {
+            id,
+            name,
+            language,
+            parent,
+            color: 0,
+            founded_year: year,
+            ended_year: None,
+        });
+        state.rules.push(rules);
+        state.last_civ.push(0);
+        state.last_region.push(0);
+        state.divided_since.push(NONE);
+        id
+    }
+
+    /// Cuts a landmass worth of regions into one to three areas around far-apart seeds.
+    fn parts_of(&mut self, regions: &[u16]) -> Vec<Vec<u16>> {
+        let count = match regions.len() {
+            0..=49 => 1,
+            50..=109 => 2,
+            _ => 3,
+        };
+        if count == 1 {
+            return vec![regions.to_vec()];
+        }
+        let first = regions[self.dice.folk.below(regions.len() as u32) as usize];
+        let mut seeds = vec![first];
+        while seeds.len() < count {
+            let gap = |region: u16| {
+                seeds
+                    .iter()
+                    .map(|&seed| self.distance(region, seed))
+                    .fold(f64::MAX, f64::min)
+            };
+            let mut far = regions[0];
+            for &region in regions {
+                if gap(region) > gap(far) {
+                    far = region;
+                }
+            }
+            seeds.push(far);
+        }
+        let mut parts = vec![Vec::new(); count];
+        for &region in regions {
+            let mut best = 0;
+            for (index, &seed) in seeds.iter().enumerate() {
+                if self.distance(region, seed) < self.distance(region, seeds[best]) {
+                    best = index;
+                }
+            }
+            parts[best].push(region);
+        }
+        parts
+    }
+
+    /// A color that its neighbors do not use, and few others do.
+    fn folk_color(&mut self, id: u16, regions: &[u16]) -> u8 {
+        let mut near = [0u32; COLORS];
+        let mut all = [0u32; COLORS];
+        let folks = &self.folk.folks;
+        for other in folks.iter().skip(1) {
+            if other.ended_year.is_none() && other.id != id && other.color != 0 {
+                all[other.color as usize - 1] += 1;
+            }
+        }
+        for &region in regions {
+            for &n in &self.world.regions[region as usize].neighbors {
+                let other = self.folk_of[n as usize];
+                if other != 0 && other != id && folks[other as usize].color != 0 {
+                    near[folks[other as usize].color as usize - 1] += 1;
+                }
+            }
+        }
+        let key = |color: usize| (near[color], all[color]);
+        let best = (0..COLORS).map(key).min().expect("there are colors");
+        let options: Vec<usize> = (0..COLORS).filter(|&c| key(c) == best).collect();
+        *self.dice.folk.pick(&options) as u8 + 1
+    }
+
+    /// A name for a new folk, made from its parent's name by sound changes.
+    /// Returns the name and the rules of the new language.
+    fn derive(&mut self, parent: u16) -> Option<(String, Vec<u8>)> {
+        let old = self.folk.folks[parent as usize].name.clone();
+        let inherited = self.folk.rules[parent as usize].clone();
+        let taken =
+            |history: &History, name: &str| history.folk.folks.iter().any(|folk| folk.name == name);
+        for _ in 0..16 {
+            let new = self.random_rules(2, 2);
+            let name = sound_change(&old, &new);
+            if name != old && sayable(&name.to_ascii_lowercase()) && !taken(self, &name) {
+                let mut rules: Vec<u8> = inherited
+                    .iter()
+                    .copied()
+                    .filter(|r| !new.contains(r))
+                    .collect();
+                let keep = rules.len().min(4);
+                let start = rules.len() - keep;
+                rules.drain(..start);
+                rules.extend(new);
+                return Some((name, rules));
+            }
+        }
+        None
+    }
+
+    // ---- Drift ----
+
+    fn set_folk(&mut self, region: u16, folk: u16) {
+        let old = self.folk_of[region as usize];
+        if old == folk {
+            return;
+        }
+        if old != 0 {
+            self.folk.last_region[old as usize] = region;
+            let owner = self.owner[region as usize];
+            if owner != 0 {
+                self.folk.last_civ[old as usize] = owner;
+            }
+        }
+        self.folk_of[region as usize] = folk;
+    }
+
+    /// Axelrod style copying: a region takes up the speech of the neighbors
+    /// that pull hardest, so peoples keep sharp edges.
+    fn drift_region(&mut self, region: u16) {
+        let slot = region as usize;
+        let here = self.folk_of[slot];
+        let owner = self.owner[slot];
+        let lead = if owner != 0 { self.civ(owner).folk } else { 0 };
+        let mut own = 1.0;
+        let mut pulls: BTreeMap<u16, f64> = BTreeMap::new();
+        let mut add = |folk: u16, weight: f64, own: &mut f64| {
+            if folk == here {
+                *own += weight;
+            } else if folk != 0 {
+                *pulls.entry(folk).or_insert(0.0) += weight;
+            }
+        };
+        let crowd_here = self.people[slot].max(1.0);
+        for &n in &self.world.regions[slot].neighbors {
+            let other = n as usize;
+            let mut weight = (self.people[other] / crowd_here).clamp(0.5, 2.0);
+            weight *= if owner != 0 && self.owner[other] == owner {
+                2.0
+            } else if self.owner[other] != owner {
+                0.4
+            } else {
+                1.0
+            };
+            if lead != 0 && self.folk_of[other] == lead {
+                weight *= 2.0;
+            }
+            if self.settled[other] != 0 {
+                weight *= 1.5;
+            }
+            add(self.folk_of[other], weight, &mut own);
+        }
+        for &n in &self.world.regions[slot].sea_links {
+            add(self.folk_of[n as usize], 0.15, &mut own);
+        }
+        if lead != 0 {
+            let town = if self.settled[slot] != 0 { 2.0 } else { 1.0 };
+            add(lead, 0.6 * town, &mut own);
+        }
+        let mut best: Option<(u16, f64)> = None;
+        for (&folk, &pull) in &pulls {
+            if best.is_none_or(|(_, most)| pull > most) {
+                best = Some((folk, pull));
+            }
+        }
+        let Some((folk, pull)) = best else { return };
+        let slow = if self.world.regions[slot].biome == biome::MOUNTAIN {
+            0.4
+        } else {
+            1.0
+        };
+        let odds = (0.06 * pull / own).min(0.4) * slow;
+        if self.dice.folk.chance(odds) {
+            self.set_folk(region, folk);
+        }
+    }
+
+    /// A civ that counts for an event about this place.
+    fn civ_near(&self, region: u16, preferred: u16) -> Option<u16> {
+        if preferred != 0 && self.is_alive(preferred) {
+            return Some(preferred);
+        }
+        let owner = self.owner[region as usize];
+        if owner != 0 {
+            return Some(owner);
+        }
+        let mut best: Option<(f64, u16)> = None;
+        for &id in &self.alive {
+            let gap = self.distance(region, self.civ(id).home);
+            if best.is_none_or(|(least, _)| gap < least) {
+                best = Some((gap, id));
+            }
+        }
+        best.map(|(_, id)| id)
+    }
+
+    /// Ends folks that hold no land.
+    fn reap_folks(&mut self) {
+        let mut counts = vec![0u32; self.folk.folks.len()];
+        for region in 1..self.owner.len() {
+            counts[self.folk_of[region] as usize] += 1;
+        }
+        for id in 1..self.folk.folks.len() {
+            if counts[id] > 0 || self.folk.folks[id].ended_year.is_some() {
+                continue;
+            }
+            self.folk.folks[id].ended_year = Some(self.year);
+            self.folk.divided_since[id] = NONE;
+            let place = self.folk.last_region[id];
+            let name = self.folk.folks[id].name.clone();
+            let civ = self.civ_near(place, self.folk.last_civ[id]);
+            if let Some(civ) = civ {
+                let text = format!(
+                    "The last speakers of *{name}* died in *{}*.",
+                    self.region_name(place)
+                );
+                self.log(event::CULTURE, &[civ], place, false, text);
+            }
+        }
+    }
+
+    /// Gives every living civ a people that is still alive. Realms look again every decade.
+    fn fix_civ_folks(&mut self, after_reap: bool) {
+        for id in self.alive.clone() {
+            let civ = self.civ(id);
+            let folk = civ.folk;
+            let lost = folk == 0 || self.folk.folks[folk as usize].ended_year.is_some();
+            let decade = after_reap && (i32::from(id) + self.year).rem_euclid(10) == 0;
+            let tribe = civ.stage == stage::TRIBE;
+            if !(lost || tribe || decade) {
+                continue;
+            }
+            let now = if tribe {
+                self.folk_of[civ.home as usize]
+            } else {
+                self.leading_folk(id)
+            };
+            if now != 0 {
+                self.civ_mut(id).folk = now;
+                self.folk.last_civ[now as usize] = id;
+            }
+        }
+    }
+
+    /// The folk with the most people on a realm's land.
+    fn leading_folk(&self, id: u16) -> u16 {
+        let mut sums: BTreeMap<u16, f64> = BTreeMap::new();
+        for region in 1..self.owner.len() {
+            if self.owner[region] == id {
+                *sums.entry(self.folk_of[region]).or_insert(0.0) += self.people[region].max(1.0);
+            }
+        }
+        let mut best = (self.folk_of[self.civ(id).home as usize], 0.0);
+        for (&folk, &sum) in &sums {
+            if sum > best.1 {
+                best = (folk, sum);
+            }
+        }
+        best.0
+    }
+
+    // ---- Splits ----
+
+    fn alive_folks(&self) -> usize {
+        self.folk
+            .folks
+            .iter()
+            .filter(|f| f.ended_year.is_none())
+            .count()
+    }
+
+    /// Looks for peoples cut in two by realms or seas for a long time.
+    fn check_splits(&mut self) {
+        type Parts = BTreeMap<(u16, u16), Vec<u16>>;
+        let mut by_folk: BTreeMap<u16, Parts> = BTreeMap::new();
+        for region in 1..self.owner.len() as u16 {
+            let land = self.world.regions[region as usize].landmass;
+            by_folk
+                .entry(self.folk_of[region as usize])
+                .or_default()
+                .entry((land, self.owner[region as usize]))
+                .or_default()
+                .push(region);
+        }
+        for (folk, parts) in by_folk {
+            let weight = |regions: &Vec<u16>| -> f64 {
+                regions.iter().map(|&r| self.people[r as usize]).sum()
+            };
+            let mut main: Option<(&(u16, u16), f64)> = None;
+            for (key, regions) in &parts {
+                if main.is_none_or(|(_, most)| weight(regions) > most) {
+                    main = Some((key, weight(regions)));
+                }
+            }
+            let Some((&(main_land, main_owner), _)) = main else {
+                continue;
+            };
+            let mut apart: Option<(&Vec<u16>, f64)> = None;
+            for (&(land, owner), regions) in &parts {
+                let by_sea = land != main_land;
+                let by_realm = owner != 0 && main_owner != 0 && owner != main_owner;
+                if (by_sea || by_realm)
+                    && regions.len() >= 3
+                    && apart.is_none_or(|(_, most)| weight(regions) > most)
+                {
+                    apart = Some((regions, weight(regions)));
+                }
+            }
+            let slot = folk as usize;
+            let Some((regions, people)) = apart else {
+                self.folk.divided_since[slot] = NONE;
+                continue;
+            };
+            if self.folk.divided_since[slot] == NONE {
+                self.folk.divided_since[slot] = self.year;
+                continue;
+            }
+            let long = self.year - self.folk.divided_since[slot] >= 250;
+            let room = self.alive_folks() < MOST_ALIVE && self.folk.folks.len() <= MOST_EVER;
+            if long && room && people >= 150.0 && self.dice.folk.chance(0.2) {
+                let regions = regions.clone();
+                self.split_folk(folk, &regions);
+            }
+        }
+    }
+
+    fn split_folk(&mut self, parent: u16, regions: &[u16]) {
+        let Some((name, rules)) = self.derive(parent) else {
+            return;
+        };
+        let child = self.add_folk(name.clone(), parent, rules);
+        self.folk.divided_since[parent as usize] = self.year;
+        for &region in regions {
+            self.set_folk(region, child);
+        }
+        self.folk.folks[child as usize].color = self.folk_color(child, regions);
+        let first = regions[0];
+        let owner = self.owner[first as usize];
+        let Some(civ) = self.civ_near(first, owner) else {
+            return;
+        };
+        let (old, place) = (
+            self.folk.folks[parent as usize].name.clone(),
+            self.region_name(first).to_owned(),
+        );
+        let text = match self.dice.folk.below(3) {
+            0 => format!("The *{name}* of {place} parted from the *{old}* in speech."),
+            1 => format!("Far from their kin, the *{old}* around {place} became the *{name}*."),
+            _ => format!(
+                "In {place}, the *{old}* spoke so differently that they were called *{name}*."
+            ),
+        };
+        self.log(event::CULTURE, &[civ], first, false, text);
+    }
+
+    // ---- Renaming ----
+
+    fn rename_towns(&mut self) {
+        for id in 1..self.settlements.len() as u16 {
+            if (i32::from(id) + self.year).rem_euclid(10) != 0 {
+                continue;
+            }
+            let town = &self.settlements[id as usize];
+            if town.ended.is_some()
+                || town.size == size::CAMP
+                || self.folk.renamed[id as usize] >= 2
+            {
+                continue;
+            }
+            let (region, owner) = (town.region, town.civ);
+            let here = self.folk_of[region as usize];
+            let slot = id as usize;
+            if self.folk.seen_folk[slot] != here {
+                if self.folk.seen_folk[slot] != 0 {
+                    self.folk.changed[slot] = self.year;
+                }
+                self.folk.seen_folk[slot] = here;
+            }
+            let lead = self.civ(owner).folk;
+            if lead != 0 && lead != here {
+                if self.folk.alien_since[slot] == NONE {
+                    self.folk.alien_since[slot] = self.year;
+                }
+            } else {
+                self.folk.alien_since[slot] = NONE;
+            }
+            let new_speech = self.folk.changed[slot] != NONE
+                && self.year - self.folk.changed[slot] >= 20
+                && self.dice.folk.chance(0.4);
+            if new_speech {
+                self.folk.changed[slot] = NONE;
+                self.rename_by(id, here);
+                continue;
+            }
+            let ruled = self.folk.alien_since[slot] != NONE
+                && self.year - self.folk.alien_since[slot] >= 100
+                && self.dice.folk.chance(0.08);
+            if ruled {
+                self.folk.alien_since[slot] = self.year;
+                self.rename_by(id, lead);
+            }
+        }
+    }
+
+    /// Whether a living town already has this name.
+    fn name_in_use(&self, name: &str) -> bool {
+        self.settlements
+            .iter()
+            .any(|town| town.ended.is_none() && town.name == name)
+    }
+
+    /// Renames a town in the speech of a folk: its old name through the
+    /// folk's sound changes, or else a name made new.
+    fn rename_by(&mut self, id: u16, folk: u16) {
+        let old = self.settlements[id as usize].name.clone();
+        let region = self.settlements[id as usize].region;
+        let mut name = sound_change(&old, &self.folk.rules[folk as usize]);
+        if name == old || self.name_in_use(&name) || self.dice.folk.chance(0.3) {
+            let culture = self.world.regions[region as usize].culture;
+            name = self.namer.place(culture);
+        }
+        self.apply_rename(id, name, Some(folk));
+    }
+
+    fn apply_rename(&mut self, id: u16, name: String, folk: Option<u16>) {
+        let (old, region, owner, town_size) = {
+            let town = &self.settlements[id as usize];
+            (town.name.clone(), town.region, town.civ, town.size)
+        };
+        self.rename_settlement(id, name.clone());
+        self.folk.renamed[id as usize] += 1;
+        let capital = self.civ(owner).capital == id;
+        if town_size < size::TOWN && !capital {
+            return;
+        }
+        let Some(civ) = self.civ_near(region, owner) else {
+            return;
+        };
+        let text = match (folk, self.dice.folk.below(3)) {
+            (Some(folk), 0) => format!(
+                "*{old}* became *{name}* in the speech of the *{}*.",
+                self.folk.folks[folk as usize].name
+            ),
+            (Some(folk), 1) => format!(
+                "The *{}* called *{old}* by a new name, *{name}*.",
+                self.folk.folks[folk as usize].name
+            ),
+            (_, 2) => format!("*{old}* was renamed *{name}*."),
+            _ => format!("*{old}* was given the name *{name}*."),
+        };
+        self.log(event::CULTURE, &[civ], region, false, text);
+    }
+
+    /// Some realms rename their capital when they rise in rank.
+    fn crown_capitals(&mut self) {
+        for id in self.alive.clone() {
+            let rank = self.civ(id).stage;
+            let seen = self.folk.stage_seen[id as usize];
+            self.folk.stage_seen[id as usize] = rank;
+            let capital = self.civ(id).capital;
+            if seen == 255 || rank < stage::KINGDOM || rank <= seen || capital == 0 {
+                continue;
+            }
+            if self.folk.renamed[capital as usize] >= 2 || !self.dice.folk.chance(0.35) {
+                continue;
+            }
+            let (old, culture) = (
+                self.settlements[capital as usize].name.clone(),
+                self.civ(id).culture,
+            );
+            let name = self.namer.place(culture);
+            self.rename_settlement(capital, name.clone());
+            self.folk.renamed[capital as usize] += 1;
+            let realm = self.civ(id).name.clone();
+            let region = self.settlements[capital as usize].region;
+            let text = match self.dice.folk.below(3) {
+                0 => format!(
+                    "*{realm}* became {}, and *{old}* was renamed *{name}*.",
+                    stage_word(rank)
+                ),
+                1 => format!(
+                    "To mark its new rank, *{realm}* gave its capital *{old}* the name *{name}*."
+                ),
+                _ => format!("The capital of *{realm}* was renamed *{name}* after *{old}*."),
+            };
+            self.log(event::CULTURE, &[id], region, false, text);
+        }
+    }
+
+    // ---- Migration ----
+
+    /// After a hard year, a people may pick up and go.
+    fn check_migration(&mut self) {
+        let recent = self.folk.last_migration != NONE && self.year - self.folk.last_migration < 15;
+        if recent || !self.dice.folk.chance(0.05) {
+            return;
+        }
+        let cold = self.climate.temperature < -1.0;
+        let mut troubles: Vec<(u16, &'static str)> = Vec::new();
+        for region in 1..self.owner.len() as u16 {
+            let slot = region as usize;
+            if self.people[slot] < 300.0 {
+                continue;
+            }
+            let cause = if self.has_state(region, land_state::PLAGUE) {
+                "plague"
+            } else if self.ruin[slot] > 0.35 {
+                "war"
+            } else if self.drought[slot] >= 4 {
+                "drought"
+            } else if cold && self.has_state(region, land_state::FROZEN) {
+                "cold"
+            } else {
+                continue;
+            };
+            troubles.push((region, cause));
+        }
+        for id in self.tribes() {
+            let home = self.civ(id).home;
+            if self.people[home as usize] > 380.0 {
+                troubles.push((home, "growth"));
+            }
+        }
+        if troubles.is_empty() {
+            return;
+        }
+        let (region, cause) = *self.dice.folk.pick(&troubles);
+        self.migrate(region, cause);
+    }
+
+    /// Moves 20 to 50 percent of the people of a cluster of regions to a
+    /// cluster with room, 60 to 220 cells away on the same landmass. A few
+    /// die on the way. Returns what left and what arrived.
+    pub fn migrate(&mut self, source: u16, cause: &str) -> Option<(f64, f64)> {
+        let landmass = self.world.regions[source as usize].landmass;
+        let folk = self.folk_of[source as usize];
+        let mut from = vec![source];
+        let mut near: Vec<u16> = self.world.regions[source as usize].neighbors.clone();
+        near.sort_by(|&a, &b| self.people[b as usize].total_cmp(&self.people[a as usize]));
+        from.extend(
+            near.into_iter()
+                .filter(|&n| self.world.regions[n as usize].landmass == landmass)
+                .take(3),
+        );
+
+        let mut best: Option<(f64, u16)> = None;
+        for target in 1..self.owner.len() as u16 {
+            let slot = target as usize;
+            let gap = self.distance(source, target);
+            if self.world.regions[slot].landmass != landmass || !(60.0..=220.0).contains(&gap) {
+                continue;
+            }
+            let room = self.capacity(target) - self.people[slot];
+            if room < 150.0 || self.people[slot] > 0.5 * self.capacity(target) {
+                continue;
+            }
+            let own = self.owner[slot] == 0 || self.owner[slot] == self.owner[source as usize];
+            let score = room * self.dice.folk.range(0.7, 1.3) * if own { 1.0 } else { 0.4 };
+            if best.is_none_or(|(most, _)| score > most) {
+                best = Some((score, target));
+            }
+        }
+        let (_, target) = best?;
+        let mut to = vec![target];
+        for &n in &self.world.regions[target as usize].neighbors {
+            let room = self.capacity(n) - self.people[n as usize];
+            if to.len() < 4 && room > 50.0 && self.world.regions[n as usize].landmass == landmass {
+                to.push(n);
+            }
+        }
+        let rooms: Vec<f64> = to
+            .iter()
+            .map(|&r| (self.capacity(r) - self.people[r as usize]).max(1.0))
+            .collect();
+        let room_total: f64 = rooms.iter().sum();
+        let share = self.dice.folk.range(0.2, 0.5);
+        let available: f64 = from.iter().map(|&r| self.people[r as usize] * share).sum();
+        // Do not drown the new land: send only what it can hold, with some slack.
+        let scale = (1.5 * room_total / (available * 0.97)).min(1.0);
+        let mut left = 0.0;
+        for &r in &from {
+            let taken = self.people[r as usize] * share * scale;
+            self.people[r as usize] -= taken;
+            left += taken;
+        }
+        let arrived = left * 0.97;
+        for (index, &r) in to.iter().enumerate() {
+            let slot = r as usize;
+            let gain = arrived * rooms[index] / room_total;
+            if gain >= 0.5 * self.people[slot] {
+                self.set_folk(r, folk);
+            }
+            self.people[slot] += gain;
+        }
+        self.folk.last_migration = self.year;
+        self.tell_migration(source, target, folk, cause, arrived);
+        Some((left, arrived))
+    }
+
+    fn tell_migration(&mut self, source: u16, target: u16, folk: u16, cause: &str, arrived: f64) {
+        let grand = arrived >= 2_500.0
+            && self.folk.great < 3
+            && (self.folk.last_great == NONE || self.year - self.folk.last_great >= 300);
+        if arrived < 400.0 && !grand {
+            return;
+        }
+        let owner = self.owner[source as usize];
+        let Some(civ) = self.civ_near(source, owner) else {
+            return;
+        };
+        let name = self.folk.folks[folk as usize].name.clone();
+        let (from, to) = (
+            self.region_name(source).to_owned(),
+            self.region_name(target).to_owned(),
+        );
+        let variant = self.dice.folk.below(3);
+        let text = if grand {
+            self.folk.great += 1;
+            self.folk.last_great = self.year;
+            match variant {
+                0 => format!("The great migration of the *{name}* began, from {from} to {to}."),
+                1 => format!("Tens of thousands of *{name}* left {from} and settled around {to}."),
+                _ => format!("A whole people, the *{name}*, marched out of {from} for {to}."),
+            }
+        } else {
+            match (cause, variant) {
+                ("plague", 0) => format!("Plague drove the *{name}* from {from} to {to}."),
+                ("plague", 1) => format!("Fleeing sickness, many *{name}* left {from} for {to}."),
+                ("plague", _) => {
+                    format!("The *{name}* of {from} abandoned their plague towns for {to}.")
+                }
+                ("war", 0) => format!("War ruined {from}, and the *{name}* moved on to {to}."),
+                ("war", 1) => format!("Refugees of the *{name}* fled {from} for {to}."),
+                ("war", _) => format!("Burned out of {from}, the *{name}* resettled in {to}."),
+                ("drought", 0) => format!("Drought sent the *{name}* out of {from} towards {to}."),
+                ("drought", 1) => format!("With the wells dry, the *{name}* left {from} for {to}."),
+                ("drought", _) => {
+                    format!("Hungry *{name}* herders drove their flocks from {from} to {to}.")
+                }
+                ("cold", 0) => format!("Cold winters drove the *{name}* from {from} to {to}."),
+                ("cold", 1) => format!("The *{name}* left frozen {from} and settled in {to}."),
+                ("cold", _) => {
+                    format!("Snow buried the fields of {from}, and the *{name}* went to {to}.")
+                }
+                (_, 0) => format!("Crowded herds led part of the *{name}* from {from} to {to}."),
+                (_, 1) => {
+                    format!("Some of the *{name}* grew too many for {from} and left for {to}.")
+                }
+                _ => format!("Young *{name}* families set out from {from} to find {to}."),
+            }
+        };
+        self.log(event::CULTURE, &[civ], source, grand, text);
+    }
+
+    // ---- Nations ----
+
+    /// How much of each realm's people share its leading folk.
+    fn measure_unity(&mut self) {
+        let mut sums: BTreeMap<(u16, u16), f64> = BTreeMap::new();
+        let mut totals: BTreeMap<u16, f64> = BTreeMap::new();
+        for region in 1..self.owner.len() {
+            let owner = self.owner[region];
+            if owner != 0 {
+                let people = self.people[region].max(1.0);
+                *sums.entry((owner, self.folk_of[region])).or_insert(0.0) += people;
+                *totals.entry(owner).or_insert(0.0) += people;
+            }
+        }
+        self.folk.unity.iter_mut().for_each(|u| *u = 1.0);
+        for (&id, &total) in &totals {
+            let lead = self.civ(id).folk;
+            let share = sums.get(&(id, lead)).copied().unwrap_or(0.0);
+            self.folk.unity[id as usize] = share / total;
+        }
+    }
+
+    /// In the age of nations, a patchwork realm may see a minority rise.
+    fn stir_nations(&mut self) {
+        for id in self.realms() {
+            let slot = id as usize;
+            if (i32::from(id) + self.year).rem_euclid(10) != 0
+                || self.civ(id).age < age::INDUSTRIAL
+                || self.folk.unity[slot] >= 0.6
+                || self.folk.nationalist[slot] >= 2
+                || !self.dice.folk.chance(0.1)
+            {
+                continue;
+            }
+            let lead = self.civ(id).folk;
+            let mut sums: BTreeMap<u16, f64> = BTreeMap::new();
+            let mut seat = 0;
+            for region in 1..self.owner.len() {
+                let other = self.folk_of[region];
+                if self.owner[region] == id && other != lead {
+                    *sums.entry(other).or_insert(0.0) += self.people[region];
+                    seat = region as u16;
+                }
+            }
+            let mut minor: Option<(u16, f64)> = None;
+            for (&folk, &sum) in &sums {
+                if minor.is_none_or(|(_, most)| sum > most) {
+                    minor = Some((folk, sum));
+                }
+            }
+            let Some((folk, _)) = minor else { continue };
+            self.folk.nationalist[slot] += 1;
+            self.folk.nationalist_until[slot] = self.year + 20;
+            let (people, realm) = (
+                self.folk.folks[folk as usize].name.clone(),
+                self.civ(id).name.clone(),
+            );
+            let text = match self.dice.folk.below(3) {
+                0 => format!(
+                    "Nationalists among the *{people}* demanded a state of their own in *{realm}*."
+                ),
+                1 => {
+                    format!("The *{people}* of *{realm}* rose in a movement for their own nation.")
+                }
+                _ => format!(
+                    "Leaflets in the *{people}* tongue stirred the people against *{realm}*."
+                ),
+            };
+            self.log(event::POLITICS, &[id], seat, false, text);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        names::Namer,
+        rng::{Rng, Stream},
+        worldgen::World,
+    };
+
+    fn history(seed: u32) -> History {
+        let mut namer = Namer::new(Rng::new(seed, Stream::Names));
+        namer.world();
+        let world = World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer);
+        History::new(seed, world, namer)
+    }
+
+    #[test]
+    fn sound_changes_make_plain_names() {
+        for rules in [[0u8, 9, 17], [5, 12, 18], [1, 2, 3]] {
+            let name = sound_change("Ostrani", &rules);
+            assert!((3..=12).contains(&name.len()), "{name}");
+            assert!(name.chars().next().unwrap().is_ascii_uppercase());
+            assert!(name.chars().skip(1).all(|c| c.is_ascii_lowercase()));
+        }
+        assert_eq!(sound_change("Karan", &[0]), "Kharan");
+        assert_eq!(sound_change("Karan", &[17, 18, 19]), "Karan");
+    }
+
+    #[test]
+    fn migration_keeps_the_people() {
+        let mut history = history(7);
+        for _ in 0..900 {
+            history.tick();
+        }
+        let mut moved = 0;
+        for region in 1..history.owner.len() as u16 {
+            if history.people[region as usize] < 400.0 || moved == 3 {
+                continue;
+            }
+            let before: f64 = history.people.iter().sum();
+            if let Some((left, arrived)) = history.migrate(region, "drought") {
+                let after: f64 = history.people.iter().sum();
+                assert!((after / before - 1.0).abs() < 0.1);
+                assert!(arrived < left && arrived > 0.9 * left);
+                moved += 1;
+            }
+        }
+        assert!(moved > 0);
     }
 }
