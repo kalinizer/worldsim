@@ -19,8 +19,10 @@ const KINDS: [&str; 13] = [
     "drones",
 ];
 
+type Seen = (Vec<(i32, u64, String, bool)>, Vec<(i32, u64)>);
+
 /// Every event as (year, type, text, epoch), and the highest age seen by each year.
-fn events(seed: u32) -> (Vec<(i32, u64, String, bool)>, Vec<(i32, u64)>) {
+fn events(seed: u32) -> Seen {
     let mut sim = Sim::new(seed);
     let (mut all, mut ages, mut top) = (Vec::new(), Vec::new(), 0);
     for _ in 0..5_500 {
