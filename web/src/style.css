@@ -259,17 +259,25 @@ main {
 
 #ages {
   display: flex;
+  flex: 1 1 auto;
   gap: 6px;
+  min-width: 0;
   padding-left: 20px;
   border-left: 1px solid var(--border);
 }
 
 #ages li {
   display: flex;
+  flex: 1 1 0;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 6px;
-  width: 104px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+#ages li.named {
+  flex-grow: 2.4;
 }
 
 #ages li::before {
@@ -279,6 +287,26 @@ main {
   margin-bottom: 8px;
   border-radius: 2px;
   background: var(--border);
+}
+
+#ages .label:empty {
+  display: none;
+}
+
+#ages .count {
+  min-height: 16px;
+  visibility: hidden;
+}
+
+#ages li.busy .count,
+#ages li:hover .count,
+#ages li:focus-visible .count {
+  visibility: visible;
+}
+
+#ages li:hover::before,
+#ages li:focus-visible::before {
+  background: var(--text-secondary);
 }
 
 #ages .past::before,
@@ -951,8 +979,8 @@ main {
     display: none;
   }
 
-  #ages li {
-    width: 84px;
+  #ages {
+    padding-left: 14px;
   }
 }
 
