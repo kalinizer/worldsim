@@ -1262,6 +1262,29 @@ impl History {
         for key in fronts {
             self.make_peace(key);
         }
+        self.blocs.wars_fought += 1;
+        self.blocs.last_war_end = self.year;
+        // A whole side can be wiped out before anyone signs a peace.
+        let gone = [0, 1].map(|side: usize| war.sides[side].is_empty());
+        if gone != [false; 2] {
+            let Some(&lead) = war.sides.iter().flatten().next() else {
+                return;
+            };
+            let name = self.civ(lead).name.clone();
+            let text = match self.dice.blocs.below(2) {
+                0 => format!(
+                    "The {} ended with no enemy left to sign a peace with *{name}*.",
+                    war.name
+                ),
+                _ => format!(
+                    "Every foe of *{name}* had fallen, and the {} was over.",
+                    war.name
+                ),
+            };
+            let region = self.civ(lead).home;
+            self.log(event::WAR, &[lead], region, true, text);
+            return;
+        }
         let winner = if score[0] == score[1] {
             usize::from(self.dice.blocs.chance(0.5))
         } else {
@@ -1294,8 +1317,6 @@ impl History {
                 self.nudge(a, b, -0.1, 0.5);
             }
         }
-        self.blocs.wars_fought += 1;
-        self.blocs.last_war_end = self.year;
     }
 
     fn make_puppets(&mut self, winners: &[u16], losers: &[u16]) {
