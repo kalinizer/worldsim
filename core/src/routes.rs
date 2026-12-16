@@ -1194,7 +1194,7 @@ mod tests {
         let mut seen = 0;
         for seed in [3, 42, 77] {
             let mut sim = Sim::new(seed);
-            for _ in 0..3_000 {
+            for _ in 0..4_800 {
                 sim.tick();
             }
             let h = &sim.history;
