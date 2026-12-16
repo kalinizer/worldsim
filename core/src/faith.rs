@@ -23,7 +23,7 @@ const PROPHETS_GIVE_UP: i32 = 1500;
 const MOST_SHARE: u32 = 70;
 const MOST_HOLY_WARS: u8 = 4;
 const MOST_IDEOLOGIES: u8 = 4;
-const MOST_SECTS: usize = 14;
+const MOST_SECTS: usize = 9;
 /// Base chance that a region takes up a faith when the pull is 1.
 const SPREAD_RATE: f64 = 0.1;
 
@@ -939,7 +939,12 @@ impl History {
     // ---- Sects ----
 
     fn split_sects(&mut self) {
-        let sects = self.faith.of_kind(faith_kind::SECT).count();
+        let sects = self
+            .faith
+            .faiths
+            .iter()
+            .filter(|f| f.kind == faith_kind::SECT)
+            .count();
         let big = (self.land_regions() / 10).clamp(40, 120);
         for faith in 1..self.faith.faiths.len() as u16 {
             let record = self.faith.get(faith);
