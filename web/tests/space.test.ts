@@ -5,6 +5,7 @@ import {
   MARS,
   MOON,
   orbitAt,
+  PLANET,
   passAt,
   RINGS,
   rowsOf,
@@ -53,7 +54,7 @@ test("things in orbit stay inside the scene and keep moving", () => {
 test("stars are fixed and stay off the planet", () => {
   expect(starsOf(40)).toEqual(starsOf(40));
   expect(starsOf(40).length).toBe(40);
-  expect(starsOf(40).every((s) => Math.hypot(s.x - 22, s.y - 112) > 44)).toBe(true);
+  expect(starsOf(40).every((s) => Math.hypot(s.x - PLANET.x, s.y - PLANET.y) > PLANET.r)).toBe(true);
 });
 
 test("satellites over the map are a pure function of time and id, and wrap around the world", () => {

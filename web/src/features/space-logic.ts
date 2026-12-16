@@ -6,10 +6,10 @@ export const SCENE_W = 160;
 export const SCENE_H = 100;
 export const SCALE = 2;
 /** The planet: the centre sits below the scene so only the curve shows at the bottom left. */
-export const PLANET = { x: 22, y: 112, r: 44 } as const;
+export const PLANET = { x: 18, y: 128, r: 56 } as const;
 export const MOON = { x: 132, y: 25, r: 11 } as const;
 export const MARS = { x: 124, y: 72, r: 10 } as const;
-export const RINGS = [54, 63, 72, 81, 90] as const;
+export const RINGS = [66, 76, 86, 96, 106] as const;
 /** Years the ship needs to cross the scene, as it is drawn for the past. */
 export const SHIP_YEARS = 8;
 export const SHIP_SECONDS = 24;
@@ -51,7 +51,7 @@ export interface Spot {
  * and leaves at the left edge, so the loop closes where nobody can see it. */
 export function orbitAt(id: number, t: number, ring = hash(id, 1) % RINGS.length): Spot {
   const r = RINGS[ring % RINGS.length]!;
-  const start = -Math.asin(Math.min(1, (PLANET.y - SCENE_H + 4) / r));
+  const start = -Math.asin(Math.min(1, (PLANET.y - SCENE_H - 4) / r));
   const end = -Math.acos(Math.max(-1, -(PLANET.x + 4) / r));
   const period = 70 + ring * 14;
   const turns = unit(id, 2) + t / period;

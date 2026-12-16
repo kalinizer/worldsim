@@ -78,6 +78,7 @@ const C = {
   oceanDeep: rgb("#2F4B5A"),
   oceanLow: rgb("#2B4553"),
   shallow: rgb("#4D707D"),
+  shallowLow: rgb("#476773"),
   shallowHigh: rgb("#68848C"),
   grass: rgb("#AEB57D"),
   grassLow: rgb("#A0A773"),
@@ -154,17 +155,11 @@ let background: Uint8ClampedArray | null = null;
 function makeBackground(): Uint8ClampedArray {
   const buffer = new Pixels();
   for (let i = 0; i < SCENE_W * SCENE_H; i++) buffer.data.set([...C.space, 255], i * 4);
-  // A faint haze low in the sky, in dithered steps.
-  for (let y = SCENE_H - 16; y < SCENE_H; y++) {
-    for (let x = 0; x < SCENE_W; x++) {
-      if ((x + y) % 2 === 0 && hash(x * 3 + y, 9) % 4 === 0) buffer.set(x, y, C.oceanLow);
-    }
-  }
-  for (const star of starsOf(46)) buffer.set(star.x, star.y, star.bright ? C.paper : C.steel);
+  for (const star of starsOf(46)) buffer.set(star.x, star.y, star.bright ? C.paper : hash(star.x + star.y * 7, 5) % 3 === 0 ? C.steel : C.oceanDeep);
   for (const r of RINGS) {
     for (let a = 0; a < 2 * Math.PI; a += 1 / r) {
-      if (Math.round(a * r) % 6 !== 0) continue;
-      buffer.set(PLANET.x + r * Math.cos(a), PLANET.y + r * Math.sin(a), C.oceanDeep);
+      if (Math.round(a * r) % 5 !== 0) continue;
+      buffer.set(PLANET.x + r * Math.cos(a), PLANET.y + r * Math.sin(a), C.shallowLow);
     }
   }
   paintPlanet(buffer);
@@ -178,10 +173,10 @@ type Piece = readonly [keyof typeof GRIDS | "light", number, number];
 
 /** What stands on the Moon at each stage, as offsets from its middle. Later stages add to earlier ones. */
 const MOON_STAGES: readonly (readonly Piece[])[] = [
-  [["light", -3, 4], ["mast", -4, 3]],
-  [["dome", -1, 4], ["light", 3, 5], ["light", -6, 2]],
-  [["dome", 4, 0], ["town", -6, 0], ["light", 1, 7], ["light", -2, 7], ["mast", 7, -2]],
-  [["dome", -3, -5], ["town", 5, 5], ["light", 8, 2], ["light", -8, -1], ["light", -5, 7], ["flag", 0, -2]],
+  [["light", -4, 5]],
+  [["dome", -3, 3], ["light", 1, 5], ["light", 3, 2]],
+  [["dome", 3, 4], ["town", -7, 1], ["light", 0, 7], ["light", -6, 6]],
+  [["dome", -3, -4], ["town", 4, -1], ["flag", 0, 0], ["light", 7, 3], ["light", -9, 3], ["light", 5, 7]],
 ];
 const MARS_STAGES: readonly (readonly Piece[])[] = [
   [["light", -2, 3]],
@@ -190,11 +185,12 @@ const MARS_STAGES: readonly (readonly Piece[])[] = [
   [["dome", 3, -3], ["town", -3, -2], ["light", 6, 1], ["light", -1, 1], ["light", 2, 7], ["flag", 0, 0]],
 ];
 
-function paintBase(buffer: Pixels, stages: readonly (readonly Piece[])[], stage: number, at: { x: number; y: number }, color: string, dark: string, flip: boolean): void {
+function paintBase(buffer: Pixels, stages: readonly (readonly Piece[])[], stage: number, at: { x: number; y: number }, color: string, dark: string, flip: boolean, lightsOnly: boolean): void {
   for (let s = 0; s <= stage; s++) {
     for (const [what, dx, dy] of stages[s]!) {
       const x = at.x + (flip ? -dx : dx);
       const y = at.y + dy;
+      if (lightsOnly && what !== "light") continue;
       if (what === "light") buffer.set(x, y, C.light);
       else buffer.put(what, color, dark, x, y, flip);
     }
@@ -222,11 +218,11 @@ export function renderScene(input: SceneInput): Uint8ClampedArray {
   const paint = (site: Site) => input.colors(site.civ);
   of(SITE.moonBase).forEach((site, i) => {
     const [color, dark] = paint(site);
-    paintBase(buffer, MOON_STAGES, stageOf(input.year - site.builtYear), MOON, color, dark, i % 2 === 1);
+    paintBase(buffer, MOON_STAGES, stageOf(input.year - site.builtYear), MOON, color, dark, i % 2 === 1, i > 0);
   });
   of(SITE.marsColony).forEach((site, i) => {
     const [color, dark] = paint(site);
-    paintBase(buffer, MARS_STAGES, stageOf(input.year - site.builtYear), MARS, color, dark, i % 2 === 1);
+    paintBase(buffer, MARS_STAGES, stageOf(input.year - site.builtYear), MARS, color, dark, i % 2 === 1, i > 0);
   });
   for (const site of of(SITE.satellite).slice(0, MOST_SATELLITES)) {
     const at = orbitAt(site.id, input.t);

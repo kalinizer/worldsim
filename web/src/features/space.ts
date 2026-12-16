@@ -211,6 +211,10 @@ function makeDemo(world: World, which: string): void {
   const civs = [...store.civs.keys()].slice(0, 5);
   if (civs.length === 0) return;
   const year = store.year;
+  civs.forEach((civ, i) => {
+    const found = store.civs.get(civ);
+    if (found) store.civs.set(civ, { ...found, color: i * 2 + 1 });
+  });
   const owner = (i: number) => civs[i % civs.length]!;
   let id = 8000;
   const add = (kind: number, name: string, age: number, civ: number) => {
