@@ -1,6 +1,6 @@
 import { Application, BufferImageSource, Container, Sprite, Text, Texture, type TextStyleOptions } from "pixi.js";
 import type { Civ, HistoryEvent, MapLabel, RegionInfo, Settlement, WorldInfo } from "../contract";
-import { MARKERS, SETTLEMENTS, withFlag } from "../sprites/grids";
+import { MARKERS, ageGroup, settlementGrid, variantOf, withFlag } from "../sprites/grids";
 import { paintSprite } from "../sprites/paint";
 import type { Moment } from "../store";
 import { Camera, type Point } from "./camera";
@@ -418,7 +418,10 @@ export class MapView {
   #syncTown(settlement: Settlement, store: Moment): void {
     const color = store.civs.get(settlement.civ)?.color ?? 0;
     const capital = store.isCapital(settlement);
-    const look = `${settlement.size}-${color}-${capital}`;
+    const age = ageGroup(store.civs.get(settlement.civ)?.age ?? 0);
+    const variant = variantOf(settlement.id);
+    // Everything the sprite depends on, so it is repainted only when one of these changes.
+    const look = `${settlement.size}-${age}-${variant}-${color}-${capital}`;
     let town = this.#towns.get(settlement.id);
     if (!town) {
       const sprite = new Sprite({ anchor: { x: 0.5, y: 1 } });
@@ -436,7 +439,7 @@ export class MapView {
     }
     const before = town.settlement;
     if (town.look !== look) {
-      const grid = SETTLEMENTS[settlement.size] ?? SETTLEMENTS[0];
+      const grid = settlementGrid(settlement.size, age + 3, variant);
       const [main, dark] = CIV_COLORS[color] ?? CIV_COLORS[0];
       town.sprite.texture = this.#look(`town-${look}`, capital ? withFlag(grid) : grid, main, dark);
       town.look = look;
