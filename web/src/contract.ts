@@ -385,6 +385,8 @@ export interface Chosen {
 
 export interface Family {
   house: string;
+  /** Its names come from here, whoever rules the land. */
+  culture: number;
   region: number;
   civ: number;
   rank: number;

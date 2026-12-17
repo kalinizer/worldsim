@@ -37,6 +37,8 @@ pub struct Generation {
 #[serde(rename_all = "camelCase")]
 pub struct Family {
     pub house: String,
+    /// Names stay in the family, whoever rules the land.
+    pub culture: u8,
     pub region: u16,
     pub civ: u16,
     /// 0 for beggars to 4 for nobles.
@@ -352,6 +354,7 @@ impl History {
         let rank = gods.dice.below(3) as u8;
         let mut family = Family {
             house: house.clone(),
+            culture,
             region,
             civ,
             rank,
@@ -370,10 +373,6 @@ impl History {
     }
 
     fn member(&self, gods: &mut Gods, family: &Family, note: String) -> Generation {
-        let culture = match family.civ {
-            0 => 0,
-            civ => self.civ(civ).culture,
-        };
         let table = match self.knowledge[family.region as usize] {
             k if k < 1.0 => 0,
             k if k < 3.0 => 1,
@@ -381,7 +380,7 @@ impl History {
             _ => 3,
         };
         Generation {
-            name: gods.namer.person(culture),
+            name: gods.namer.person(family.culture),
             trade: TRADES[table][family.rank.min(4) as usize].to_owned(),
             born: self.year,
             note,
@@ -595,8 +594,13 @@ impl History {
         if life.civ != 0 && self.is_alive(life.civ) && life.goodness >= 7 {
             let people = self.civ(life.civ).name.clone();
             let name = &life.name;
+            let who = if self.civ(life.civ).population < 20_000.0 {
+                "everyone"
+            } else {
+                "thousands"
+            };
             let text =
-                format!("*{name}*, a {body} of *{people}*, died, and thousands came to the grave.");
+                format!("*{name}*, a {body} of *{people}*, died, and {who} came to the grave.");
             let event = self.log(
                 event::RELIGION,
                 &[life.civ],
