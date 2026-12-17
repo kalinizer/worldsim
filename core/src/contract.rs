@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-pub const CONTRACT_VERSION: u32 = 3;
+pub const CONTRACT_VERSION: u32 = 4;
 pub const WIDTH: u32 = 960;
 pub const HEIGHT: u32 = 540;
 pub const CELLS: usize = (WIDTH * HEIGHT) as usize;

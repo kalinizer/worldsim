@@ -2,22 +2,24 @@
 
 Numbers 1001 to 2150. They continue `IDEAS.md`, which holds the first 1,000 for the game in general. The plan itself is in `docs/god-mode.md`.
 
-Ideas only. None of these is planned or promised, and some contradict each other on purpose. Some are on the "Cut for now" list in `VISION.md`.
+**✅ = works in the game now: 191 of 1,150.** Checked against the code on 2026-12-17, and only ticked when you can see, read or do it. Everything else is still just an idea.
+
+None of the rest is promised, and some contradict each other on purpose. Some are on the "Cut for now" list in `VISION.md`.
 
 ## Choosing your people
 
-1001. Pick one of the tribes standing at the start
-1002. Let the dice pick your people for you
+1001. ✅ Pick one of the tribes standing at the start
+1002. ✅ Let the dice pick your people for you
 1003. A people that picks you: their shaman calls a name and you answer
 1004. Start with a single family instead of a tribe
-1005. Start with the weakest tribe for a harder game
+1005. ✅ Start with the weakest tribe for a harder game
 1006. Start with a people trapped on an island
 1007. Start with nomads who never settle unless you ask
 1008. Start with two rival brothers and choose one
-1009. Take over a people in the middle of history, not at the start
+1009. ✅ Take over a people in the middle of history, not at the start
 1010. Wake up as a god nobody has prayed to for 500 years
-1011. Design a people: one gift and one flaw
-1012. Gift: they remember everything, so they never forgive
+1011. ✅ Design a people: one gift and one flaw
+1012. ✅ Gift: they remember everything, so they never forgive
 1013. Gift: they are strong swimmers and sail early
 1014. Gift: many children, little food
 1015. Flaw: they fear the sea
@@ -34,8 +36,8 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## What kind of god you are
 
-1026. A god of one domain, such as harvest, war, sea or death
-1027. Your domain decides which acts are cheap
+1026. ✅ A god of one domain, such as harvest, war, sea or death
+1027. ✅ Your domain decides which acts are cheap
 1028. Your domain shifts with what you actually do
 1029. A kind god whose miracles cost more each time
 1030. A stern god who gets obedience but little love
@@ -48,7 +50,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1037. A god split in two who argues with themself
 1038. A god who was once a mortal in an earlier game
 1039. A god people invented, who only exists while they tell the story
-1040. Your face is drawn by their artists, and you do not get a say
+1040. ✅ Your face is drawn by their artists, and you do not get a say
 1041. Your statue changes style every age
 1042. Your symbol is picked by the first temple
 1043. Priests give you titles you never asked for
@@ -57,18 +59,18 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1046. A holy color that shows up in their clothes and flags
 1047. A holy number that builders start to use
 1048. A feast day on the date of your first act
-1049. Moods: your last few acts make you seem angry or gentle
+1049. ✅ Moods: your last few acts make you seem angry or gentle
 1050. At the end, a judgment of what kind of god you were
 
 ## Favor and belief
 
-1051. Favor grows with the number of people who believe
-1052. Favor grows faster from deep belief than from many lukewarm ones
-1053. Prayers come in as a list you can read
-1054. Most prayers are small: rain, a child, a lost goat
+1051. ✅ Favor grows with the number of people who believe
+1052. ✅ Favor grows faster from deep belief than from many lukewarm ones
+1053. ✅ Prayers come in as a list you can read
+1054. ✅ Most prayers are small: rain, a child, a lost goat
 1055. Answering one small prayer can start a legend
-1056. Ignoring the same prayer for a century has a cost too
-1057. Believers fall away when an answered prayer goes wrong
+1056. ✅ Ignoring the same prayer for a century has a cost too
+1057. ✅ Believers fall away when an answered prayer goes wrong
 1058. Favor can be saved up, but old favor slowly fades
 1059. Borrow favor from the future and pay it back with interest
 1060. Gifts laid on altars show what people think you like
@@ -76,34 +78,34 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1062. Temples store favor and can be robbed
 1063. A holy war burns favor quickly
 1064. Doubt spreads along trade routes just like goods
-1065. Scholars who explain the weather make signs cost more
+1065. ✅ Scholars who explain the weather make signs cost more
 1066. Belief comes back after disasters
 1067. A people who feel safe pray less
 1068. Faith of kings and faith of farmers are counted apart
 1069. Secret believers in a realm that bans you
-1070. Believers in another god's people give you a foothold
-1071. A belief map that shows where your voice carries
+1070. ✅ Believers in another god's people give you a foothold
+1071. ✅ A belief map that shows where your voice carries
 1072. Places where nobody can hear you at all
 1073. The last believer: you can talk to them for free
 1074. A miracle in front of many people is worth more than one in a desert
-1075. Lose all believers and you become a myth you can only watch
+1075. ✅ Lose all believers and you become a myth you can only watch
 
 ## Dreams and visions
 
 1076. Send a dream with one picture: a river, a crown, a wolf
 1077. Combine two pictures and let them work out the meaning
-1078. The dreamer's character decides how they read it
-1079. A brave ruler sees a wolf and thinks of war, a fearful one thinks of walls
+1078. ✅ The dreamer's character decides how they read it
+1079. ✅ A brave ruler sees a wolf and thinks of war, a fearful one thinks of walls
 1080. Dream readers at court who explain dreams for money
 1081. A dream reader who lies to the king
 1082. Send the same dream to a hundred people in one night
-1083. Send a dream to an enemy ruler
+1083. ✅ Send a dream to an enemy ruler
 1084. Send a dream to a child and wait 30 years
 1085. A dream that becomes a song
 1086. A dream that becomes a building
 1087. A dream that starts a journey across the sea
-1088. Nightmares that keep a tyrant awake
-1089. A warning dream about a flood that has not happened yet
+1088. ✅ Nightmares that keep a tyrant awake
+1089. ✅ A warning dream about a flood that has not happened yet
 1090. A true dream costs more than a false one
 1091. Lying in dreams: cheap, until somebody notices
 1092. Dreams that pass from parent to child
@@ -120,25 +122,25 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 1101. A comet, and every people reads it differently
 1102. Darken the sun on the morning of a battle
-1103. Two moons for one night
+1103. ✅ Two moons for one night
 1104. A red rain that nobody can explain
 1105. Birds that all fly in one direction
 1106. A white animal that hunters refuse to kill
-1107. A tree that blooms in winter
+1107. ✅ A tree that blooms in winter
 1108. A spring that opens where a prophet stood
-1109. A bell that rings by itself
+1109. ✅ A bell that rings by itself
 1110. A shadow in the shape of an animal on a mountain
 1111. A burning bush, for those who like the classics
 1112. A statue that seems to weep
-1113. Silence: every bird stops singing for a minute
+1113. ✅ Silence: every bird stops singing for a minute
 1114. A star over the birthplace of someone important
 1115. Footprints too large for any person
 1116. Sign readers guess wrong, and the wrong guess comes true
 1117. Signs can be faked by priests when you stay silent
 1118. Faked signs steal your favor
 1119. A people with a full list of signs you must now respect
-1120. Use the same sign twice and it becomes a tradition
-1121. Use it ten times and nobody looks up anymore
+1120. ✅ Use the same sign twice and it becomes a tradition
+1121. ✅ Use it ten times and nobody looks up anymore
 1122. A sign seen across a border can stop a war or start one
 1123. In the age of science a sign becomes a research project
 1124. In the modern age a sign is on the front page and in doubt
@@ -146,56 +148,56 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Commandments
 
-1126. Never strike first
-1127. Welcome every stranger for three nights
-1128. No king may rule longer than 20 years
-1129. Every child learns to read
-1130. Bury the dead under trees
-1131. Never cut the last tree of a forest
-1132. Share the harvest in bad years
-1133. No one owns a river
-1134. Speak no lie in a temple
-1135. Keep every seventh day free
-1136. Never forget a debt
-1137. Never cross the sea
-1138. Always cross the sea
-1139. Honor the old above the strong
-1140. Let women and men rule in turn
-1141. Burn no book, even a wicked one
-1142. Take no slaves
-1143. Every town must have a garden
-1144. The sword is drawn only in spring
-1145. Do not count the people
-1146. Write everything down
-1147. Do not build higher than the temple
-1148. Return what you find in the ground
-1149. Forgive on the day of the first snow
-1150. Obey no commandment without asking why
+1126. ✅ Never strike first
+1127. ✅ Welcome every stranger for three nights
+1128. ✅ No king may rule longer than 20 years
+1129. ✅ Every child learns to read
+1130. ✅ Bury the dead under trees
+1131. ✅ Never cut the last tree of a forest
+1132. ✅ Share the harvest in bad years
+1133. ✅ No one owns a river
+1134. ✅ Speak no lie in a temple
+1135. ✅ Keep every seventh day free
+1136. ✅ Never forget a debt
+1137. ✅ Never cross the sea
+1138. ✅ Always cross the sea
+1139. ✅ Honor the old above the strong
+1140. ✅ Let women and men rule in turn
+1141. ✅ Burn no book, even a wicked one
+1142. ✅ Take no slaves
+1143. ✅ Every town must have a garden
+1144. ✅ The sword is drawn only in spring
+1145. ✅ Do not count the people
+1146. ✅ Write everything down
+1147. ✅ Do not build higher than the temple
+1148. ✅ Return what you find in the ground
+1149. ✅ Forgive on the day of the first snow
+1150. ✅ Obey no commandment without asking why
 
 ## How commandments change
 
-1151. Each generation retells the law, and a word can shift
-1152. "Never strike first" becomes "strike second, but harder"
-1153. Lawyers find the hole in your commandment
-1154. A strict group and a loose group split over one word
+1151. ✅ Each generation retells the law, and a word can shift
+1152. ✅ "Never strike first" becomes "strike second, but harder"
+1153. ✅ Lawyers find the hole in your commandment
+1154. ✅ A strict group and a loose group split over one word
 1155. A translation mistake changes the law in another language
 1156. A king adds a commandment in your name
 1157. A commandment nobody follows but everyone quotes
 1158. A law made for a village breaks in an empire
 1159. A law about goats gets applied to trains
-1160. Old laws become proverbs, then jokes, then names of inns
+1160. ✅ Old laws become proverbs, then jokes, then names of inns
 1161. Breaking the law has a price they decide, not you
-1162. A saint is someone who kept it when it hurt
+1162. ✅ A saint is someone who kept it when it hurt
 1163. A villain is someone who kept it to the letter
-1164. See the first wording beside today's wording
+1164. ✅ See the first wording beside today's wording
 1165. See a family tree of all versions of one law
-1166. Clear it up with a new sign, and shake everybody who built on the old reading
-1167. Take a commandment back, and watch the crisis
+1166. ✅ Clear it up with a new sign, and shake everybody who built on the old reading
+1167. ✅ Take a commandment back, and watch the crisis
 1168. Two commandments that clash in a famous court case
-1169. A commandment spreads to peoples who never heard of you
-1170. A commandment outlives its people
+1169. ✅ A commandment spreads to peoples who never heard of you
+1170. ✅ A commandment outlives its people
 1171. A revolution is carried out in the name of your oldest law
-1172. Scholars argue whether you meant it as a joke
+1172. ✅ Scholars argue whether you meant it as a joke
 1173. A museum shows the stone with the original words
 1174. A constitution quotes your commandment without naming you
 1175. The first law ever given returns as the last law of the space age
@@ -218,13 +220,13 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1189. Teach a game that becomes a school for generals
 1190. Teach music that calms a feud
 1191. Teach a language of signs that two peoples can share
-1192. Knowledge given too early is used wrong
+1192. ✅ Knowledge given too early is used wrong
 1193. Knowledge given too early can be lost again within two generations
 1194. A teacher figure appears in their myths because of you
 1195. They thank the wrong god for it
 1196. They refuse a gift because it looks like a trick
-1197. They sell your gift to the neighbors
-1198. They forbid your gift and hide it in a cellar
+1197. ✅ They sell your gift to the neighbors
+1198. ✅ They forbid your gift and hide it in a cellar
 1199. A gift that only works if two rivals cooperate
 1200. Stop teaching for 500 years and see what they find alone
 
@@ -233,7 +235,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1201. A good harvest for one valley
 1202. Ten mild winters in a row
 1203. Calm seas for one season of explorers
-1204. Twins in every village for a year
+1204. ✅ Twins in every village for a year
 1205. A herd that comes back every spring
 1206. Healthy water in a dirty city
 1207. A long life for one good ruler
@@ -253,7 +255,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1221. Blessing a rival to shame your own people into effort
 1222. A blessing that makes a town lazy
 1223. A blessing that makes neighbors jealous
-1224. A blessing with a date on which it ends
+1224. ✅ A blessing with a date on which it ends
 1225. A blessing tied to a promise they must keep
 
 ## Curses and wrath
@@ -263,38 +265,38 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1228. A plague that spares the poor
 1229. Locusts, and the recipe book they invent afterwards
 1230. Lightning on the palace roof
-1231. A king who can no longer sleep
+1231. ✅ A king who can no longer sleep
 1232. Iron that rusts overnight
 1233. Milk that sours on the day of the coronation
 1234. A river that turns around
 1235. An echo that repeats a liar's words all day
-1236. A curse on a family that lasts seven generations
+1236. ✅ A curse on a family that lasts seven generations
 1237. A treasure that ruins everyone who owns it
 1238. A city that nobody can find twice
 1239. A winter that lasts a year
 1240. Earthquake under a tower built too high
 1241. Wrath by mistake: you hit your own believers
-1242. People find someone to blame, and it is never who you meant
+1242. ✅ People find someone to blame, and it is never who you meant
 1243. A scapegoat is punished for your bad day
 1244. They build walls against your floods and get good at building
 1245. They stop fearing you after the third plague
 1246. Cursing a people makes them famous
-1247. Mercy: take back a curse halfway and win more than by never cursing
+1247. ✅ Mercy: take back a curse halfway and win more than by never cursing
 1248. A curse passed over a border by marriage
 1249. Priests sell protection from you
 1250. A scholar proves the plague came from the well
 
 ## Chosen ones
 
-1251. A child is born with a gift, and you do not know which
+1251. ✅ A child is born with a gift, and you do not know which
 1252. Follow the chosen child through their whole life
 1253. The chosen one refuses
-1254. The chosen one grows up among the enemy
+1254. ✅ The chosen one grows up among the enemy
 1255. Two chosen ones in the same year who meet as rivals
 1256. A chosen one who turns against you
-1257. A chosen one who becomes a baker and is happy
+1257. ✅ A chosen one who becomes a baker and is happy
 1258. A false chosen one with better followers
-1259. A chosen one killed at ten, and the cult that forms around them
+1259. ✅ A chosen one killed at ten, and the cult that forms around them
 1260. Chosen by mistake: the neighbor's child
 1261. A mark on the skin that families start to fake
 1262. Choose someone old instead of young
@@ -305,12 +307,12 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1267. A teacher for the chosen one, whom you pick yourself
 1268. A friend of the chosen one who matters more in the end
 1269. A chosen line of rulers that thins out after four generations
-1270. A chosen scholar who proves you do not exist
-1271. A chosen general who hates war
+1270. ✅ A chosen scholar who proves you do not exist
+1271. ✅ A chosen general who hates war
 1272. A chosen peacemaker whose peace lasts exactly one lifetime
 1273. A chosen thief who steals a map and changes two realms
 1274. The last words of a chosen one, kept as a saying
-1275. A hall of chosen ones with how each of them ended
+1275. ✅ A hall of chosen ones with how each of them ended
 
 ## Prophets and priests
 
@@ -342,7 +344,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Holy places
 
-1301. A hill where you once spoke becomes a shrine
+1301. ✅ A hill where you once spoke becomes a shrine
 1302. The shrine becomes a town, the town a city
 1303. Pilgrim roads with inns, thieves and songs
 1304. A holy spring that heals because people finally wash
@@ -370,17 +372,17 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Rival gods
 
-1326. Every other people has a god of its own with a character
-1327. The Builder loves walls, roads and order
-1328. The Wolf loves the strong and leaves the weak
-1329. The Merchant trades favors and always keeps count
-1330. The Gardener thinks in centuries and hates haste
-1331. The Gambler doubles every stake
-1332. The Mourner collects the dead and fears nothing
-1333. The Child acts on whims and is dangerous by accident
-1334. The Archivist never acts and knows everything
-1335. The Storm cannot act gently
-1336. The Mirror copies whatever you did last round
+1326. ✅ Every other people has a god of its own with a character
+1327. ✅ The Builder loves walls, roads and order
+1328. ✅ The Wolf loves the strong and leaves the weak
+1329. ✅ The Merchant trades favors and always keeps count
+1330. ✅ The Gardener thinks in centuries and hates haste
+1331. ✅ The Gambler doubles every stake
+1332. ✅ The Mourner collects the dead and fears nothing
+1333. ✅ The Child acts on whims and is dangerous by accident
+1334. ✅ The Archivist never acts and knows everything
+1335. ✅ The Storm cannot act gently
+1336. ✅ The Mirror copies whatever you did last round
 1337. Rival gods see your big signs but not your dreams
 1338. Guess a rival's plan from what its people do
 1339. A rival sends your king a dream
@@ -398,12 +400,12 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Talking with other gods
 
-1351. A table where all gods meet once every 200 years
-1352. One sentence per god per meeting
-1353. Agree on a border no god may push across
+1351. ✅ A table where all gods meet once every 200 years
+1352. ✅ One sentence per god per meeting
+1353. ✅ Agree on a border no god may push across
 1354. Trade a plague for a harvest
 1355. Swear an oath that the rules of the world enforce
-1356. Bet on the outcome of a war without touching it
+1356. ✅ Bet on the outcome of a war without touching it
 1357. Lend a chosen one to another god's people
 1358. Marry your myths: two gods become husband and wife in the stories
 1359. Adopt an orphaned people together
@@ -411,7 +413,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1361. Break a pact and be named the Oathbreaker for good
 1362. Ask a rival why it did something and get half an answer
 1363. Send a messenger who may not come back
-1364. Ask the Archivist for one true fact about the future
+1364. ✅ Ask the Archivist for one true fact about the future
 1365. Vote a god out of the circle
 1366. Give up a people to save another
 1367. A joint miracle that unites two peoples for a century
@@ -419,15 +421,15 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1369. A god who speaks only in riddles and always tells the truth
 1370. A god who always offers a fair trade you will regret
 1371. Meet in a place that looks like your people's temples
-1372. The chairs of fallen gods stay empty at the table
+1372. ✅ The chairs of fallen gods stay empty at the table
 1373. New gods appear when a philosophy gets enough followers
 1374. The machine god of the information age takes a chair
 1375. The last meeting, when mortals leave for the stars
 
 ## Skipping time
 
-1376. Skip 10, 50 or 200 years with one button
-1377. Skip until something big happens
+1376. ✅ Skip 10, 50 or 200 years with one button
+1377. ✅ Skip until something big happens
 1378. Skip until a ruler dies
 1379. Skip until somebody calls your name
 1380. Skip until your people are in danger
@@ -441,11 +443,11 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1388. Sleep longer and wake with more favor, but less control
 1389. Wake up early if a prayer is strong enough, and pay for it
 1390. Set an alarm for three things you care about
-1391. Leave a standing wish that acts while you are away
-1392. Leave a servant spirit in charge with a short instruction
+1391. ✅ Leave a standing wish that acts while you are away
+1392. ✅ Leave a servant spirit in charge with a short instruction
 1393. The servant spirit takes your instruction too literally
-1394. Each skip has a title chosen from what happened
-1395. A clock that shows how many generations have passed
+1394. ✅ Each skip has a title chosen from what happened
+1395. ✅ A clock that shows how many generations have passed
 1396. A picture of the same village before and after
 1397. Other gods sleep at different times than you
 1398. A long sleep of 1,000 years once per game
@@ -454,19 +456,19 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Coming back
 
-1401. "What became of your people", told like a story
+1401. ✅ "What became of your people", told like a story
 1402. Before and after maps side by side
 1403. Three things that surprised you, picked by the game
-1404. A line from each act to what it led to
+1404. ✅ A line from each act to what it led to
 1405. Acts that led to nothing, with the reason
 1406. A person who never existed without you
 1407. A person who died because of you
-1408. Meet the oldest person alive and hear what they remember
+1408. ✅ Meet the oldest person alive and hear what they remember
 1409. Read the last 200 years from your enemy's side
 1410. Read it from the side of a farmer who noticed none of it
 1411. A list of words that changed their meaning
-1412. What children say about you now
-1413. Which of your laws still hold, in percent of the people
+1412. ✅ What children say about you now
+1413. ✅ Which of your laws still hold, in percent of the people
 1414. The joke they tell about the gods
 1415. Towns you knew that are gone
 1416. Families you knew that are still around
@@ -477,13 +479,13 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1421. The question a priest has been asking you every day for 60 years
 1422. A bill for the damage of your last miracle
 1423. A ranking of your best and worst round
-1424. How this would have gone without you, next to how it went
+1424. ✅ How this would have gone without you, next to how it went
 1425. "They are doing fine without you", the hardest report of all
 
 ## Cause and effect
 
 1426. Click any event and walk back to its causes
-1427. Click one of your acts and walk forward to its effects
+1427. ✅ Click one of your acts and walk forward to its effects
 1428. A web of causes that grows over the whole game
 1429. The smallest act with the largest effect in your history
 1430. The largest act with the smallest effect
@@ -495,7 +497,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1436. An effect that comes back to you 1,000 years later
 1437. Historians in the game who draw the wrong line
 1438. Historians who come close to the truth and are laughed at
-1439. Compare with a world where you did not do this one thing
+1439. ✅ Compare with a world where you did not do this one thing
 1440. A quiz: which of your acts caused this
 1441. Regret list: acts you would take back
 1442. Pride list: acts you would do again
@@ -510,14 +512,14 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Going back
 
-1451. Return to an earlier round and choose again
-1452. Both histories stay, side by side
+1451. ✅ Return to an earlier round and choose again
+1452. ✅ Both histories stay, side by side
 1453. A tree of worlds with a branch for each choice
 1454. Only one step back per age, so choices matter
 1455. Going back costs believers: some remember what never happened
 1456. A prophet who remembers the other history
 1457. Ruins of a city that was never built here
-1458. Compare the same year in two branches
+1458. ✅ Compare the same year in two branches
 1459. Compare the same person in two branches
 1460. Merge two branches, at a terrible price
 1461. A branch where you never existed
@@ -538,18 +540,18 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## A mortal life
 
-1476. Enter your own world as a newborn and live one life
-1477. Choose the body: farmer, sailor, thief, princess, monk
-1478. You forget that you are the god until you are old
+1476. ✅ Enter your own world as a newborn and live one life
+1477. ✅ Choose the body: farmer, sailor, thief, princess, monk
+1478. ✅ You forget that you are the god until you are old
 1479. Nobody believes you when you say who you are
 1480. Keep your knowledge but lose all your power
 1481. Be a beggar at the door of your own temple
-1482. Argue with a priest about what you meant
+1482. ✅ Argue with a priest about what you meant
 1483. Serve in an army that fights in your name
 1484. Grow up beside a chosen one
-1485. Fall in love, and return to the sky anyway
+1485. ✅ Fall in love, and return to the sky anyway
 1486. Have children whose line you can follow for 3,000 years
-1487. Learn a trade and leave one object behind
+1487. ✅ Learn a trade and leave one object behind
 1488. Find that object in a museum later
 1489. Be put on trial for insulting yourself
 1490. Meet another god in a tavern, both in mortal bodies
@@ -567,15 +569,15 @@ Ideas only. None of these is planned or promised, and some contradict each other
 ## Ideas from the Underworld in Alicization
 
 1501. A taboo list that everybody obeys without knowing why
-1502. The first person who breaks a taboo, and what wakes up in them
+1502. ✅ The first person who breaks a taboo, and what wakes up in them
 1503. A wall of mountains with another world behind it
 1504. Two halves that never meet until a set day
-1505. A countdown to that day which everyone can read
+1505. ✅ A countdown to that day which everyone can read
 1506. Knights who guard the order and forget who they were
-1507. An administrator who learned your commands and now rules
+1507. ✅ An administrator who learned your commands and now rules
 1508. Words of power that a clever mortal can discover
 1509. A list of people and things that a ruler can look up
-1510. Objects with a level that grows with their history
+1510. ✅ Objects with a level that grows with their history
 1511. A sword made from a tree that was cut for 300 years
 1512. A duty handed from parent to child for seven generations
 1513. Every person has a calling that is hard to change
@@ -622,7 +624,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Minds of mortals
 
-1551. Every ruler has wishes, fears and a memory of insults
+1551. ✅ Every ruler has wishes, fears and a memory of insults
 1552. Rulers weigh your dream against their own plan
 1553. Rulers learn which of your signs came true
 1554. People trust a god who was right twice
@@ -632,10 +634,10 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1558. Realms remember who helped them 300 years ago
 1559. Realms form opinions about each other's gods
 1560. Friendships between rulers that outweigh interests
-1561. Grudges that get inherited with the crown
+1561. ✅ Grudges that get inherited with the crown
 1562. A people has a mood: proud, tired, hungry, curious
 1563. The mood changes what your acts do
-1564. A people can become addicted to miracles
+1564. ✅ A people can become addicted to miracles
 1565. A people can be ashamed of its past
 1566. Generations differ: war children, peace children, hunger children
 1567. A realm plans for 50 years and gives up after 20
@@ -650,10 +652,10 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Stories people tell
 
-1576. Your acts become myths with mistakes in them
-1577. A myth grows a dragon after 200 years
+1576. ✅ Your acts become myths with mistakes in them
+1577. ✅ A myth grows a dragon after 200 years
 1578. The same event as four different myths
-1579. A hero who never lived takes credit for your miracle
+1579. ✅ A hero who never lived takes credit for your miracle
 1580. A trickster figure based on your worst day
 1581. Children's rhymes that hide a real disaster
 1582. A creation story that changes with every age
@@ -668,8 +670,8 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1591. A proverb for every commandment
 1592. Two peoples discover they share one myth
 1593. A scholar traces a myth back to the real year
-1594. A film about your first prophet, badly cast
-1595. A children's book that gets it right
+1594. ✅ A film about your first prophet, badly cast
+1595. ✅ A children's book that gets it right
 1596. An opera that starts a riot
 1597. Fans who argue over which version counts
 1598. A myth that predicts something by pure chance
@@ -678,7 +680,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Heresies and doubts
 
-1601. A philosopher says gods are only weather
+1601. ✅ A philosopher says gods are only weather
 1602. A sect says you are two gods
 1603. A sect says you died long ago
 1604. A sect says the real god is your enemy
@@ -706,13 +708,13 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## War and gods
 
-1626. Give courage to one side and fear to the other
+1626. ✅ Give courage to one side and fear to the other
 1627. Stop a battle with snow
 1628. Let both armies pray to you, and choose
 1629. Let both armies pray to you, and refuse
 1630. A banner that has never fallen, until it does
-1631. A sword that passes through five realms
-1632. A soldier who puts down his weapon and is followed
+1631. ✅ A sword that passes through five realms
+1632. ✅ A soldier who puts down his weapon and is followed
 1633. A war over which god sent the rain
 1634. A war that ends on a holy day and does not start again
 1635. A truce every winter that soldiers made themselves
@@ -724,7 +726,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1641. Refugees carry your faith to a new land
 1642. Conquerors adopt the god of the conquered
 1643. Holy orders that outlive the war and become banks
-1644. A wall built because of a vision
+1644. ✅ A wall built because of a vision
 1645. A fleet sunk by a storm you did not send, but get thanked for
 1646. Protect one building in a burning city
 1647. A peace treaty sworn at your altar binds both sides
@@ -775,11 +777,11 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1686. A city of exiles that becomes the richest
 1687. A city grown around a prison
 1688. A city without a ruler for 100 years, and it works
-1689. Protect a city for exactly one century
+1689. ✅ Protect a city for exactly one century
 1690. Two cities compete for your festival
 1691. A city plan drawn by a chosen child
 1692. A quarter for believers of another god
-1693. An old wall line that becomes a ring road
+1693. ✅ An old wall line that becomes a ring road
 1694. Streets named after people you chose
 1695. A city that puts you in its coat of arms
 1696. A city where every house has an empty chair for you
@@ -818,12 +820,12 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Families you watch
 
-1726. Mark a family and follow it through every skip
-1727. Family trees with the deeds of each generation
+1726. ✅ Mark a family and follow it through every skip
+1727. ✅ Family trees with the deeds of each generation
 1728. A family that rises from shepherds to kings to shepherds
 1729. A family curse that is really a bad habit
 1730. A family secret that surfaces after 300 years
-1731. A ring handed down through 20 generations
+1731. ✅ A ring handed down through 20 generations
 1732. Two marked families that marry by chance
 1733. Two marked families that feud over a well
 1734. The last of a line, and whether you step in
@@ -837,17 +839,17 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1742. A family name that changes spelling with each age
 1743. Cousins on both sides of a war
 1744. A nobody who saves somebody you care about
-1745. A descendant who studies the family history
+1745. ✅ A descendant who studies the family history
 1746. A descendant who does not care at all
 1747. A descendant in space who carries the old ring
 1748. An adopted child who turns out to matter most
 1749. A family reunion of 4,000 people
-1750. The final screen shows one family from fire to stars
+1750. ✅ The final screen shows one family from fire to stars
 
 ## The people's character
 
-1751. Your acts slowly form the character of a people
-1752. Patient or hasty, open or closed, proud or humble
+1751. ✅ Your acts slowly form the character of a people
+1752. ✅ Patient or hasty, open or closed, proud or humble
 1753. A people that loves debate and decides nothing
 1754. A people that keeps every promise and makes few
 1755. A people that laughs at danger
@@ -898,12 +900,12 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1797. Old acts become useless and new ones open
 1798. A museum of belief with a room for each age
 1799. A revival: people return to the oldest form
-1800. In the last age you can speak plainly, once
+1800. ✅ In the last age you can speak plainly, once
 
 ## The other peoples
 
 1801. See what your neighbors believe about your people
-1802. Adopt a people that lost its god
+1802. ✅ Adopt a people that lost its god
 1803. Win believers abroad through kindness, not signs
 1804. A people that has no word for god
 1805. A people that worships its ancestors only
@@ -986,26 +988,26 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Small kindnesses
 
-1876. Help one lost child home
+1876. ✅ Help one lost child home
 1877. Let an old couple die on the same night
-1878. Give a sad king one good dog
+1878. ✅ Give a sad king one good dog
 1879. Keep a candle burning through a storm
-1880. Let a letter arrive after all
-1881. Make a soldier miss on purpose
+1880. ✅ Let a letter arrive after all
+1881. ✅ Make a soldier miss on purpose
 1882. Give a prisoner a window with a view of a tree
-1883. Let a singer find the last line
+1883. ✅ Let a singer find the last line
 1884. Send rain on the day a fire breaks out
-1885. Let two old enemies sit on the same bench
-1886. Wake a night guard in time
+1885. ✅ Let two old enemies sit on the same bench
+1886. ✅ Wake a night guard in time
 1887. Let a seed blow to the right garden
 1888. Save the smallest village on the map
 1889. Grant a wish exactly as it was meant
-1890. Do nothing, and sit beside someone for a night
-1891. Small acts are free once per round
-1892. Nobody writes small acts down, except one monk
-1893. The monk's book turns up in the last age
+1890. ✅ Do nothing, and sit beside someone for a night
+1891. ✅ Small acts are free once per round
+1892. ✅ Nobody writes small acts down, except one monk
+1893. ✅ The monk's book turns up in the last age
 1894. A small act for a stranger from another people
-1895. A small act that saves a future inventor without you knowing
+1895. ✅ A small act that saves a future inventor without you knowing
 1896. A chain of people who pass a kindness on
 1897. Villages where nothing bad ever happens, and nobody knows why
 1898. A saint of small things
@@ -1053,11 +1055,11 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1934. A forest that is cut faster than it grows
 1935. A river that two realms both need
 1936. Warn them clearly and they argue about the warning
-1937. Warn them vaguely and they build a festival around it
+1937. ✅ Warn them vaguely and they build a festival around it
 1938. A village that listened, and stands alone afterwards
 1939. Teach them to see it for themselves
 1940. A commandment made for a disaster 1,000 years away
-1941. The disaster never comes, and the commandment looks silly
+1941. ✅ The disaster never comes, and the commandment looks silly
 1942. The disaster comes after they dropped it
 1943. A god who sends you its people when theirs is hit
 1944. Work with rivals to bend a meteor
@@ -1070,13 +1072,13 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 ## Endings
 
-1951. Your people reach the stars and take you along
-1952. Your people reach the stars and leave you behind
-1953. Your people no longer need a god, and that is the good ending
+1951. ✅ Your people reach the stars and take you along
+1952. ✅ Your people reach the stars and leave you behind
+1953. ✅ Your people no longer need a god, and that is the good ending
 1954. Your people end, and one child is adopted by the neighbors
 1955. All peoples share one table in the last year
 1956. The last war leaves only you
-1957. You become a story told on a ship
+1957. ✅ You become a story told on a ship
 1958. You become mortal and end in your own world
 1959. You hand the world to a mortal who earned it
 1960. You switch places with a rival
@@ -1089,7 +1091,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1967. A credits roll with every person who mattered
 1968. A credits roll with every person who did not, scrolling much longer
 1969. A letter from your people, written from what really happened
-1970. A grade from each rival god
+1970. ✅ A grade from each rival god
 1971. A last act that costs all the favor you have
 1972. A quiet ending: the lights go out one by one, and nobody is afraid
 1973. A loud ending: a festival on the first camp's hill
@@ -1104,7 +1106,7 @@ Ideas only. None of these is planned or promised, and some contradict each other
 1979. Secret acts are revealed at the end
 1980. Play as rivals, allies or parent and child gods
 1981. One player is the god, the other a mortal in the same world
-1982. Share a world by its seed and list of acts
+1982. ✅ Share a world by its seed and list of acts
 1983. Race: same seed, same people, who brings them further
 1984. Daily world: everyone gets the same start
 1985. Weekly trial with a ranking by kindness instead of size
@@ -1141,9 +1143,9 @@ Ideas only. None of these is planned or promised, and some contradict each other
 2013. Candles in windows on your feast day
 2014. Pilgrims as a line of dots moving along a road
 2015. The table of gods as a small low-poly scene
-2016. Every rival god has its own color of light
+2016. ✅ Every rival god has its own color of light
 2017. A portrait for each marked person, aging with them
-2018. The report looks like a scroll, a book, a newspaper or a screen, depending on the age
+2018. ✅ The report looks like a scroll, a book, a newspaper or a screen, depending on the age
 2019. A map drawn by your people, with their mistakes
 2020. A view through the eyes of a villager looking up
 2021. A sky that shows constellations your people named
@@ -1156,22 +1158,22 @@ Ideas only. None of these is planned or promised, and some contradict each other
 
 2026. Point at anything to see what you could do there
 2027. Drag an act onto a place or a person
-2028. Odds and price are shown before you commit
+2028. ✅ Odds and price are shown before you commit
 2029. Undo until you press Skip
-2030. "Why is this so unlikely" in one sentence
+2030. ✅ "Why is this so unlikely" in one sentence
 2031. Suggested acts for new players
-2032. A calm mode without rival gods
-2033. A hard mode without odds
+2032. ✅ A calm mode without rival gods
+2033. ✅ A hard mode without odds
 2034. A very short mode: one history in 15 minutes
 2035. A long mode: ten-year rounds
-2036. A list of everything waiting for your attention
+2036. ✅ A list of everything waiting for your attention
 2037. Pin people, towns and realms to the side
 2038. Search for any person, place, law or year
 2039. Notes you can attach to places and years
 2040. Keyboard keys for all acts
 2041. Skip with the space bar held down
 2042. Pause a skip when a marked person is in danger
-2043. Automatic saves before each round
+2043. ✅ Automatic saves before each round
 2044. Reports you can read again at any time
 2045. A summary of the story so far after a break of some days
 2046. Names that can be read aloud with the right sound
@@ -1211,18 +1213,18 @@ Ideas only. None of these is planned or promised, and some contradict each other
 ## Rules and balance
 
 2076. No act is a sure win
-2077. Favor limits you more than time
+2077. ✅ Favor limits you more than time
 2078. Doing nothing is a real strategy
 2079. Every gift has a shadow, shown only as a hint
 2080. Strong acts shorten how far you can foresee
 2081. A people copes better with trouble it knows
-2082. Too much help makes them weak, in numbers you can see
-2083. Rivals react to what you did, not to what you plan
+2082. ✅ Too much help makes them weak, in numbers you can see
+2083. ✅ Rivals react to what you did, not to what you plan
 2084. Catching up is possible until the very end
-2085. A fallen people can live on inside another one
+2085. ✅ A fallen people can live on inside another one
 2086. No best opening: each world asks for something else
-2087. The same act gets weaker when repeated
-2088. Acts that fit the character of the people are cheaper
+2087. ✅ The same act gets weaker when repeated
+2088. ✅ Acts that fit the character of the people are cheaper
 2089. Acts against their character can change them, or break trust
 2090. Distance matters: your voice is faint overseas
 2091. Old alliances of gods have a price when they end
@@ -1233,12 +1235,12 @@ Ideas only. None of these is planned or promised, and some contradict each other
 2096. A measure of luck at the end, so that you know
 2097. A measure of mercy next to the measure of power
 2098. Long skips earn more favor, short ones give more control
-2099. Information is a resource: some things cost favor to see
-2100. Nothing is random for your eyes only: the same seed and acts repeat exactly
+2099. ✅ Information is a resource: some things cost favor to see
+2100. ✅ Nothing is random for your eyes only: the same seed and acts repeat exactly
 
 ## Reading the future
 
-2101. Pay favor for one look ahead at the most likely future
+2101. ✅ Pay favor for one look ahead at the most likely future
 2102. See three possible futures as short sentences
 2103. One of the three is false
 2104. Odds change as soon as you look
@@ -1290,4 +1292,4 @@ Ideas only. None of these is planned or promised, and some contradict each other
 2147. Play as a family recipe
 2148. Play as the Moon, and wait for visitors
 2149. Play as the player's people, and raise a god
-2150. Play as nobody, and just watch, like today
+2150. ✅ Play as nobody, and just watch, like today

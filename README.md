@@ -1,6 +1,6 @@
 # World history sim
 
-Press play and watch a generated world go from wandering tribes to the space age. Nobody plays. Civilizations rise, trade, pray, fight and fall on their own, and the history log writes itself.
+Press play and watch a generated world go from wandering tribes to the space age. Civilizations rise, trade, pray, fight and fall on their own, and the history log writes itself.
 
 It covers 3,000 BCE to about 2,500 CE in eight ages: tribal, ancient, medieval, sail, industrial, modern, information and space. Nothing stops the clock after that, but the balance is only tuned up to there.
 
@@ -12,6 +12,10 @@ Every world is its own:
 - **Cultures:** 8 of 18 settle in each world, each with its own names, beliefs and way of building. Chinese halls, Sahel mud palaces, Maya pyramids, Khmer towers and Mongol yurts all have their place, and every people builds a little differently: there are more than 10,000 kinds of house.
 - **Realms think ahead.** Each one has a plan, such as settling free land, taking a weak neighbor or arming against a strong one, and they band together against whoever gets too powerful.
 - **Seasons and weather** pass over the map, with snow, autumn woods, rain, herds and birds.
+
+## Be a god
+
+Press B to look after one people. Time stands still while you send a dream, bless a harvest or give a commandment. Then skip 200 years and read what became of them, and what your acts led to. Laws change their meaning, other gods have plans of their own, and you can go back and try again. More in `docs/god-mode.md`.
 
 ## Start it
 
@@ -56,6 +60,7 @@ F11 switches to the whole screen. The window remembers its size.
 | N | Night: follow the clock, always, or off |
 | W | Seasons and weather on or off |
 | U | List of wonders and ruins |
+| B | Be a god, and open or close the god panel |
 | M | Music on or off. It changes with the ages. |
 | A | Choose which moments pause the clock |
 | Escape | Close the open panel |

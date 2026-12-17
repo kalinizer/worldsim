@@ -1,4 +1,6 @@
 import type { Changes, CityDetail, HistoryEvent, Lands, Speed, WorldInfo } from "./contract";
+import type { GodLink } from "./god-link";
+import type { Save } from "./god-saves";
 import type { MapView } from "./map/view";
 import type { Moment, Store } from "./store";
 import { make } from "./ui/dom";
@@ -37,6 +39,17 @@ export interface World {
   /** Shows the past, or the present again with null. */
   showPast(view: View | null): void;
   askCity(id: number): Promise<CityDetail | null>;
+  /** The god game: what the core says about it, and how to ask for something. */
+  readonly god: GodLink;
+  /** The saved game this page started from, or null. */
+  readonly loaded: Save | null;
+  /** Waits for a click on land and returns the place, or null when the player changed their mind. */
+  pickPlace(prompt: string): Promise<Place | null>;
+}
+
+export interface Place {
+  region: number;
+  civ: number;
 }
 
 export interface Feature {

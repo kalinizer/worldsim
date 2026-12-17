@@ -460,6 +460,41 @@ impl History {
         }
     }
 
+    /// The year of the next great eruption or plague, and whether it is a plague.
+    pub fn next_great_disaster(&self) -> Option<(i32, bool)> {
+        let state = &self.disasters;
+        let fire = state.great.iter().map(|g| (g.0, false));
+        let plague = state
+            .great_plagues
+            .iter()
+            .chain(&state.pandemics)
+            .map(|&year| (year, true));
+        fire.chain(plague).filter(|g| g.0 > self.year).min()
+    }
+
+    /// Ends the sickness in one region.
+    pub fn cure(&mut self, region: u16) {
+        let slot = region as usize;
+        if self.disasters.sick_left[slot] > 0 {
+            self.disasters.sick_left[slot] = 1;
+            self.disasters.rate[slot] = 0.0;
+        }
+    }
+
+    /// Starts a serious outbreak at the home of a civ. False if it cannot take hold.
+    pub fn send_plague(&mut self, civ: u16) -> bool {
+        let origin = self.civ(civ).home;
+        self.can_catch(origin)
+            && self.start_plague_at(
+                origin,
+                if self.civ(civ).age >= age::MODERN {
+                    MODERN
+                } else {
+                    GREAT
+                },
+            )
+    }
+
     /// Ends a settlement unless it is the last seat of a realm. False if it stands.
     fn bury(&mut self, town: u16) -> bool {
         let civ = self.settlements[town as usize].civ;
@@ -659,7 +694,12 @@ impl History {
         let Some(origin) = self.plague_origin(kind) else {
             return false;
         };
+        self.start_plague_at(origin, kind)
+    }
+
+    fn start_plague_at(&mut self, origin: u16, kind: u8) -> bool {
         let slot = origin as usize;
+        // A tribe owns no land, but its camp can fall sick.
         let owner = self.owner[slot];
         let land = self.world.regions[slot].landmass;
         let (mut here, mut everywhere) = (0.0, 0.0);

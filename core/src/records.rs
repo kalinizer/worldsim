@@ -101,12 +101,23 @@ impl History {
     /// Adds a person born `age` years ago, living in the civ's capital.
     /// `house` is a family name, or empty.
     pub fn add_person(&mut self, kind: u8, civ: u16, house: &str, age: i32) -> u32 {
+        let name = self.namer.person(self.civ(civ).culture);
+        self.add_named_person(kind, civ, &name, house, age)
+    }
+
+    pub fn add_named_person(
+        &mut self,
+        kind: u8,
+        civ: u16,
+        name: &str,
+        house: &str,
+        age: i32,
+    ) -> u32 {
         let id = self.persons.len() as u32;
-        let (culture, region) = (self.civ(civ).culture, self.civ(civ).home);
-        let name = self.namer.person(culture);
+        let region = self.civ(civ).home;
         self.persons.push(Person {
             id,
-            name,
+            name: name.to_owned(),
             house: house.to_owned(),
             kind,
             civ,

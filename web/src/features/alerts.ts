@@ -340,7 +340,8 @@ export function setUp(world: World): Feature {
       live = view.live;
       if (changes) {
         const powers = changes.events.length > 0 ? greatPowers(store.realms()) : new Set<number>();
-        for (const event of changes.events) {
+        // After a skip the report tells the news, and a loading game brings only old ones.
+        for (const event of world.god.skipping ? [] : changes.events) {
           const about = follow !== null && involves(follow, event);
           if (counts(event, settings, { greatPowers: powers, aboutFollowed: about })) moments.push(event);
         }

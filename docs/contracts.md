@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **3** (changed 2026-12-17 for cultures, plates and the plans of realms)
+Contract version: **4** (changed 2026-12-17 for the god game)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 
@@ -365,12 +365,18 @@ Main thread to worker:
 
 ```ts
 type ToWorker =
-  | { kind: "init"; seed: number }
+  | { kind: "init"; seed: number;           // with `past`, runs to that year again first
+      past?: { year: number; acts: PastAct[] } }
   | { kind: "setSpeed"; yearsPerSecond: 0 | 1 | 5 | 25 }
   | { kind: "step" }                        // one year, while paused
   | { kind: "drawn" }                       // the last frame is on screen
   | { kind: "getCiv"; requestId: number; id: number }
-  | { kind: "getCity"; requestId: number; id: number };
+  | { kind: "getCity"; requestId: number; id: number }
+  | { kind: "act"; requestId: number; act: GodAct }
+  | { kind: "quote"; requestId: number; act: GodAct }      // price and odds, changes nothing
+  | { kind: "skip"; years: number; goal: "years" | "big" | "life" }
+  | { kind: "stopSkip" }
+  | { kind: "whatIf"; requestId: number; without: number }; // place in the list of acts
 ```
 
 Worker to main thread:
@@ -380,11 +386,18 @@ type FromWorker =
   | { kind: "ready"; world: WorldInfo;
       biome: Uint8Array; elevation: Uint8Array;
       flags: Uint8Array; cellRegion: Uint16Array;
-      plate: Uint8Array }
+      plate: Uint8Array; setup: GodSetup }
   | { kind: "frame"; changes: Changes;
-      lands: Lands }            // the six region arrays
+      lands: Lands;             // the six region arrays
+      god: GodFrame | null;     // null until someone plays a god
+      quiet: boolean;           // a saved game is loading: take it in, do not draw it
+      skipping: boolean }
   | { kind: "civ"; requestId: number; detail: CivDetail | null }
   | { kind: "city"; requestId: number; detail: CityDetail | null }
+  | { kind: "acted"; requestId: number; outcome: Outcome; acts: PastAct[] }
+  | { kind: "quote"; requestId: number; quote: Quote }
+  | { kind: "skipped"; report: Report | null; reason: string }
+  | { kind: "whatIf"; requestId: number; here: Flock | null; there: Flock | null }
   | { kind: "error"; message: string };
 ```
 
@@ -393,6 +406,32 @@ type FromWorker =
 - The worker waits for `drawn` before it runs the next year, so the map and the year always match. A slow page gets a slower clock. After 1.5 seconds without an answer the worker goes on by itself.
 - A hidden page answers at once, so history goes on in the background.
 - The main thread keeps the full event list and the latest record of every civ and settlement, including dead ones.
+
+During a skip a frame may hold several years. The worker still waits for `drawn` after each one.
+
+## The god game
+
+Added in version 4 of the contract. `docs/god-mode.md` says how it plays. The record types are in `web/src/contract.ts` and the Rust side in `core/src/gods/view.rs`.
+
+| Export | Gives |
+|---|---|
+| `act_json(kind, target, choice)` | `Outcome`. Changes the world, so it is only called between two years |
+| `quote_json(kind, target, choice)` | `Quote`: price, odds and the reasons for them |
+| `god_json()` | `GodView`, or `null` when nobody plays a god |
+| `begin_round()` | Remembers how the people stand, for the next report |
+| `report_json()` | `Report`: before and after since `begin_round` |
+| `summary_json()` | `Flock`: a handful of numbers, to compare two histories |
+| `god_setup_json()` | `GodSetup`: domains, gifts and flaws to choose from |
+| `region_god_ptr()` | `u8` per region: the god most believe in. 0 none, 1 the player |
+| `region_belief_ptr()` | `u8` per region: how strongly |
+
+Rules:
+
+- **A request, not an order.** The page sends an act, and the core decides whether it can be done, what it costs and what comes of it.
+- **A saved game is the seed and the list of acts**, each with its year. Loading plays the history again, so it only works with the same version of the core.
+- **Numbers of acts, laws, gods and offers are part of saved games.** Add at the end. Never change or reuse one.
+- **Nobody plays, nothing changes.** Until the first act the god systems draw no random numbers, and the golden run stays the same.
+- Year 0 is a real year (1 BCE), so "no date" is `null`, never 0.
 
 ## Determinism rules
 

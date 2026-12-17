@@ -1,6 +1,8 @@
 # 1000 things we could add
 
-Ideas only. None of these is planned or promised. Some are on the "Cut for now" list in `VISION.md`.
+**✅ = works in the game now: 114 of 1,000.** Checked against the code on 2026-12-17, and only ticked when you can see, read or do it. Everything else is still just an idea.
+
+None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
 ## Wars you can see
 
@@ -42,14 +44,14 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 33. Conscription that empties the farms
 34. Guerrilla fighters in jungles and hills
 35. Scorched earth during a retreat
-36. Tribute instead of conquest
+36. ✅ Tribute instead of conquest
 37. Night raids by steppe riders
 38. Surprise attacks during festivals
 39. Ransom for captured kings
-40. Truces that end on a set year
+40. ✅ Truces that end on a set year
 41. Proxy wars fought through smaller states
 42. Civil wars with two capitals
-43. War exhaustion that forces a peace
+43. ✅ War exhaustion that forces a peace
 44. Spies who open a city gate
 45. Elite guards who choose the next ruler
 46. Desertion when pay runs out
@@ -98,7 +100,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 83. Follow a single army to its battle
 84. Follow a trade ship across the ocean
 85. Follow a religion as it spreads
-86. Follow a family for a thousand years
+86. ✅ Follow a family for a thousand years
 87. Orbit slowly around a capital
 88. First-person view from a city street
 89. Bird view gliding over mountains
@@ -163,7 +165,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 142. A map of cities that exist in only one timeline
 143. Return to any century and continue from there
 144. Name your timelines
-145. Share a timeline with one short code
+145. ✅ Share a timeline with one short code
 146. A quiz that asks what would have happened
 147. Merge view that shows what stayed the same
 148. A world with no oceans between continents
@@ -173,24 +175,24 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 ## Space
 
 151. A colony ship lands and starts a new world
-152. Watch the moon base grow building by building
+152. ✅ Watch the moon base grow building by building
 153. Walk the map of Mars
 154. Space stations that get bigger over time
-155. Rockets that fail on the launch pad
+155. ✅ Rockets that fail on the launch pad
 156. A space race with a scoreboard
 157. Asteroid mining
 158. An asteroid that nearly hits the world
 159. Comets that frighten ancient people
 160. Probes sent to outer planets
 161. A telescope that finds another living world
-162. A strange signal from deep space
+162. ✅ A strange signal from deep space
 163. Space junk that blocks launches
 164. A space elevator at the equator
 165. Solar sails leaving the system
 166. Floating cities above a gas planet
 167. The first child born off the world
 168. Colonies that stop answering
-169. Rebel colonies that want freedom
+169. ✅ Rebel colonies that want freedom
 170. Trade between planets
 171. Astronaut heroes with statues
 172. Generation ships that forget their home
@@ -200,9 +202,9 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 ## Weather and sky
 
-176. Moving clouds with shadows
-177. Rain over wet regions
-178. Snow that falls and settles in winter
+176. ✅ Moving clouds with shadows
+177. ✅ Rain over wet regions
+178. ✅ Snow that falls and settles in winter
 179. Lightning storms at sea
 180. Fog in valleys in the morning
 181. Sandstorms in deserts
@@ -228,17 +230,17 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 ## Seasons and nature
 
-201. Four seasons that tint the land
-202. Autumn leaves in the forests
+201. ✅ Four seasons that tint the land
+202. ✅ Autumn leaves in the forests
 203. Spring flowers in the grasslands
-204. Harvest time with golden fields
-205. Flocks of birds crossing the map
-206. Whales near the coast
-207. Herds that roam the plains
+204. ✅ Harvest time with golden fields
+205. ✅ Flocks of birds crossing the map
+206. ✅ Whales near the coast
+207. ✅ Herds that roam the plains
 208. Wolves in deep forests
 209. Animals that go extinct from hunting
 210. Tamed animals that spread by trade
-211. Sheep on the hills near villages
+211. ✅ Sheep on the hills near villages
 212. Fishing grounds that run empty
 213. Coral reefs in warm shallow seas
 214. Beehives and wild honey
@@ -312,15 +314,15 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 ## Cities up close
 
-276. People walking in the streets
+276. ✅ People walking in the streets
 277. Market stalls that open in the morning
 278. Children playing in the squares
-279. Smoke from kitchen chimneys
+279. ✅ Smoke from kitchen chimneys
 280. Laundry lines between houses
 281. Street names that keep old history
 282. A main square that changes each age
-283. Old town walls swallowed by new districts
-284. Rich and poor districts
+283. ✅ Old town walls swallowed by new districts
+284. ✅ Rich and poor districts
 285. Slums that grow during fast booms
 286. Aqueducts in ancient cities
 287. Sewers that cut disease
@@ -331,8 +333,8 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 292. City gates that close at night
 293. Traffic jams in the modern age
 294. Subways you can see in a cutaway
-295. Skylines that differ from city to city
-296. Parks and gardens
+295. ✅ Skylines that differ from city to city
+296. ✅ Parks and gardens
 297. Graffiti during revolutions
 298. Cemeteries at the edge of town
 299. Ghost towns after a mine closes
@@ -346,11 +348,11 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 304. Universities that attract scholars
 305. Royal palaces with gardens
 306. Monasteries on remote hills
-307. Pagodas
-308. Domed prayer halls
-309. Stepped temples in jungle cities
+307. ✅ Pagodas
+308. ✅ Domed prayer halls
+309. ✅ Stepped temples in jungle cities
 310. Underground cities in dry lands
-311. Houses on stilts in wetlands
+311. ✅ Houses on stilts in wetlands
 312. Cliff dwellings
 313. Covered bazaars
 314. Guild halls
@@ -368,14 +370,14 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 ## Wonders and monuments
 
-326. Wonders that take generations to finish
-327. Wonders left half built after a collapse
-328. Giant statues at harbors
+326. ✅ Wonders that take generations to finish
+327. ✅ Wonders left half built after a collapse
+328. ✅ Giant statues at harbors
 329. Stone circles from the tribal age
-330. Hanging gardens
+330. ✅ Hanging gardens
 331. A wonder that bankrupts its builder
 332. Wonders that get stolen stone by stone
-333. Victory arches after great wars
+333. ✅ Victory arches after great wars
 334. Tombs with hidden treasure
 335. Statues toppled in revolutions
 336. Monuments to the unknown soldier
@@ -424,8 +426,8 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 ## Families and dynasties
 
-376. A full family tree you can scroll
-377. Portraits that show family likeness
+376. ✅ A full family tree you can scroll
+377. ✅ Portraits that show family likeness
 378. Family mottos
 379. Coats of arms that combine after a marriage
 380. Secret heirs
@@ -433,7 +435,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 382. Sibling rivalries
 383. Regents who refuse to step down
 384. Mad kings
-385. Child rulers
+385. ✅ Child rulers
 386. Queens who rule in their own name
 387. Family curses that people believe in
 388. Inherited talents
@@ -453,15 +455,15 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 ## Rulers
 
 401. Traits such as brave, greedy or cautious
-402. Nicknames earned by deeds
+402. ✅ Nicknames earned by deeds
 403. Speeches at big moments
 404. Rulers who move the capital
-405. Rulers who change the state religion
+405. ✅ Rulers who change the state religion
 406. Reformers who are hated at first
 407. Tyrants brought down by their own guards
-408. Assassinations
+408. ✅ Assassinations
 409. Rulers who retire in peace
-410. Rulers who die in battle
+410. ✅ Rulers who die in battle
 411. Lazy rulers and strong ministers
 412. Rulers who love building too much
 413. Rulers who write books
@@ -475,7 +477,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 421. Short-lived puppet rulers
 422. Warrior queens and scholar kings
 423. Rulers obsessed with living forever
-424. A portrait gallery of every ruler
+424. ✅ A portrait gallery of every ruler
 425. Rulers who share the throne with a sibling
 
 ## Great people
@@ -483,21 +485,21 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 426. Painters with their own style
 427. Composers whose tunes play in the game
 428. Poets with short verses
-429. Philosophers with schools of thought
-430. Doctors who stop a plague
+429. ✅ Philosophers with schools of thought
+430. ✅ Doctors who stop a plague
 431. Engineers who design bridges
-432. Explorers who never return
+432. ✅ Explorers who never return
 433. Explorers who claim false discoveries
 434. Mathematicians ahead of their time
 435. Inventors nobody believed
 436. Rebels who become rulers
 437. Saints with legends
-438. Thieves who become folk heroes
+438. ✅ Thieves who become folk heroes
 439. Merchants richer than kings
 440. Women scholars hidden by their time
 441. Rival inventors who race each other
 442. Teachers and their famous pupils
-443. Astronomers who map the sky
+443. ✅ Astronomers who map the sky
 444. Architects known for one building
 445. Journalists who expose a scandal
 446. Film stars in the modern age
@@ -515,20 +517,20 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 455. Provinces with their own governors
 456. Governors who break away
 457. Laws that last for centuries
-458. A constitution written after a revolution
+458. ✅ A constitution written after a revolution
 459. City councils
 460. Peasants, nobles, priests and merchants who want different things
-461. Coups
+461. ✅ Coups
 462. Secret police
-463. Protests that spread city to city
-464. Strikes in factory towns
+463. ✅ Protests that spread city to city
+464. ✅ Strikes in factory towns
 465. Censorship and banned books
 466. Propaganda posters
 467. Referendums
 468. Federal states that argue with the center
 469. Capitals built from nothing
 470. Citizenship for conquered people
-471. Land reform
+471. ✅ Land reform
 472. Pensions and welfare
 473. Anarchist communes
 474. City states that refuse to join anyone
@@ -537,7 +539,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 ## Diplomacy
 
 476. Ambassadors in foreign capitals
-477. Gifts between rulers
+477. ✅ Gifts between rulers
 478. Insults that start wars
 479. Hostages raised at a foreign court
 480. Secret treaties revealed later
@@ -565,22 +567,22 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 ## Colonies and empires
 
 501. Explorers who plant flags
-502. Trading posts that grow into cities
+502. ✅ Trading posts that grow into cities
 503. Settlers leaving from crowded ports
 504. Natives who resist for generations
 505. Natives who play two empires against each other
 506. Colonial languages that mix
 507. Colony towns named after home cities
 508. Colonial taxes that start a revolt
-509. Gold rushes
+509. ✅ Gold rushes
 510. Lost colonies
 511. Penal colonies
 512. Plantation economies and their damage
 513. Stolen artifacts
 514. Company-run colonies with private armies
-515. Independence days
+515. ✅ Independence days
 516. Former colonies richer than their old rulers
-517. Empires that let colonies go peacefully
+517. ✅ Empires that let colonies go peacefully
 518. Empires that fight to keep every inch
 519. Migrants moving to the old center
 520. Borders that make no sense to locals
@@ -597,11 +599,11 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 528. Famous brands from one city
 529. Market days
 530. Merchant families
-531. Trading companies with shares
-532. Stock market bubbles
+531. ✅ Trading companies with shares
+532. ✅ Stock market bubbles
 533. Inflation after too much coin is made
 534. Counterfeit coins
-535. Paper money
+535. ✅ Paper money
 536. Debt that brings down a king
 537. Banks too big to fail
 538. Smuggling routes
@@ -669,7 +671,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 594. Fertilizer that feeds billions
 595. Tractors in the fields
 596. Fast food in the modern age
-597. Food riots
+597. ✅ Food riots
 598. Cookbooks from lost empires
 599. Lab-grown food in the space age
 600. Salted food that makes long voyages possible
@@ -678,21 +680,21 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 601. A visible tree of who knew what and when
 602. Inventions made twice in different places
-603. Lost inventions found again
+603. ✅ Lost inventions found again
 604. Inventions banned by rulers
 605. Accidental discoveries
-606. The wheel reaching each culture at a different time
-607. Compass
-608. Printing press
+606. ✅ The wheel reaching each culture at a different time
+607. ✅ Compass
+608. ✅ Printing press
 609. Gunpowder first used for fireworks
-610. Telescope
-611. Steam engine
-612. Vaccines
-613. Electric light
-614. Radio
+610. ✅ Telescope
+611. ✅ Steam engine
+612. ✅ Vaccines
+613. ✅ Electric light
+614. ✅ Radio
 615. Penicillin-like cures
-616. Computers
-617. The internet
+616. ✅ Computers
+617. ✅ The internet
 618. Robots
 619. Artificial intelligence that advises rulers
 620. Gene editing debates
@@ -704,7 +706,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 ## Health and disease
 
-626. Each plague with its own name
+626. ✅ Each plague with its own name
 627. A map that replays how a plague spread
 628. Masks and charms people wear against a plague
 629. Quarantine islands
@@ -743,10 +745,10 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 659. Heretics
 660. Religious tolerance laws
 661. Temples shared by two faiths
-662. Priests who rule
-663. Monks who save old books
+662. ✅ Priests who rule
+663. ✅ Monks who save old books
 664. Gods who merge when cultures mix
-665. Gods who fade away
+665. ✅ Gods who fade away
 666. Nature spirits that survive in villages
 667. Saints who used to be gods
 668. Relics, both real and fake
@@ -760,14 +762,14 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 ## Language
 
-676. Languages with their own sounds
+676. ✅ Languages with their own sounds
 677. Language family tree
 678. Loanwords from conquerors
-679. City names that shift slowly
+679. ✅ City names that shift slowly
 680. Alphabets drawn in pixel glyphs
 681. Undeciphered scripts
 682. A stone that helps decode a lost script
-683. Dialects on the edge of an empire
+683. ✅ Dialects on the edge of an empire
 684. Trade languages in ports
 685. Dead languages used only by priests
 686. Languages saved from dying
@@ -781,7 +783,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 694. Slang in the information age
 695. Road signs in two languages
 696. A phrasebook for each culture
-697. The last speaker of a language
+697. ✅ The last speaker of a language
 698. Poems that only work in one language
 699. Cities with a different name in each language
 700. A toggle for old and new place names
@@ -799,9 +801,9 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 709. Tattoos and face paint
 710. Masks for festivals
 711. Architecture revivals
-712. Cinema
+712. ✅ Cinema
 713. Television
-714. Video games in the information age
+714. ✅ Video games in the information age
 715. Memes
 716. Museums with items from fallen empires
 717. Art thefts
@@ -836,8 +838,8 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 743. Prophecies that rulers force to come true
 744. Campfire stories you can read
 745. Myths used to justify a war
-746. Myths disproved by archaeologists
-747. Myths proved right by archaeologists
+746. ✅ Myths disproved by archaeologists
+747. ✅ Myths proved right by archaeologists
 748. Constellations with stories
 749. Holidays nobody remembers the reason for
 750. A book of all legends of one world
@@ -846,9 +848,9 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 751. Ruins that slowly sink into the ground
 752. Forest growing over lost cities
-753. Ruins reused as quarries
+753. ✅ Ruins reused as quarries
 754. Treasure hunters
-755. Dig sites with found objects
+755. ✅ Dig sites with found objects
 756. Finds that rewrite history
 757. Wrong theories about an old culture
 758. Fake artifacts
@@ -873,13 +875,13 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 ## Disasters
 
 776. Earthquakes with aftershocks
-777. Tsunamis that wipe out a harbor
+777. ✅ Tsunamis that wipe out a harbor
 778. Landslides that bury a village
 779. River floods that also feed the fields
 780. A supervolcano that ends an age
 781. Meteor strikes
-782. Years without a summer
-783. Dam failures
+782. ✅ Years without a summer
+783. ✅ Dam failures
 784. Reactor meltdowns that empty a region
 785. Mine collapses
 786. Ships that sink on their first voyage
@@ -888,7 +890,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 789. Chemical leaks
 790. Solar storms that knock out power
 791. Avalanches in mountain passes
-792. Heat waves
+792. ✅ Heat waves
 793. Sinkholes in old mining towns
 794. Disaster relief sent by a rival
 795. Early warning systems
@@ -902,11 +904,11 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 801. Newspapers with front pages from your world
 802. Radio broadcasts during a world war
-803. A cold war between two superpowers
+803. ✅ A cold war between two superpowers
 804. Spy planes
 805. Hackers
-806. Data leaks
-807. Social media storms
+806. ✅ Data leaks
+807. ✅ Social media storms
 808. Fake news that starts a riot
 809. Viral trends that cross the map in a day
 810. Startups that become giants
@@ -918,12 +920,12 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 816. Undersea internet cables
 817. Container ports
 818. Skyscraper races
-819. Climate summits
-820. Cities protected from rising seas
+819. ✅ Climate summits
+820. ✅ Cities protected from rising seas
 821. Space tourism for the rich
 822. Citizens of two countries
 823. Billionaires with their own rockets
-824. Nuclear disarmament
+824. ✅ Nuclear disarmament
 825. The last person who remembers a world war
 
 ## Fantasy mode
@@ -935,7 +937,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 830. Enchanted forests
 831. Underground dwarf kingdoms
 832. Necromancers with undead armies
-833. Gods who really answer
+833. ✅ Gods who really answer
 834. Portals between continents
 835. Floating islands
 836. Giants who build roads
@@ -958,29 +960,29 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 851. Drop a meteor
 852. Send rain to a dry land
-853. Start a plague
-854. Cure a plague
+853. ✅ Start a plague
+854. ✅ Cure a plague
 855. Bless a newborn ruler
 856. Raise a mountain
 857. Dig a river
-858. Whisper an idea to a scholar
-859. Send an omen
-860. Protect one city for a century
+858. ✅ Whisper an idea to a scholar
+859. ✅ Send an omen
+860. ✅ Protect one city for a century
 861. Give a tribe better land
 862. Wake a volcano
 863. Calm a storm
 864. Force two rulers to meet
 865. Hide a treasure
 866. Reveal a lost library
-867. Pick one people as your favorite
+867. ✅ Pick one people as your favorite
 868. A limited number of nudges per age
-869. A world that remembers you as a god
+869. ✅ A world that remembers you as a god
 870. Religions based on your nudges
 871. A peaceful mode with only kind powers
 872. A chaos mode with random powers
 873. Bets on which civilization will win
 874. Challenges such as keeping one tribe alive
-875. A log of everything you changed
+875. ✅ A log of everything you changed
 
 ## Sound and music
 
@@ -1036,12 +1038,12 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 922. Population as tall columns in 3D
 923. Thick animated borders during war
 924. Shading that follows the sun
-925. A full globe you can spin
+925. ✅ A full globe you can spin
 
 ## Panels and charts
 
 926. Compare two civilizations side by side
-927. A chart of the rise and fall of every empire
+927. ✅ A chart of the rise and fall of every empire
 928. A web of who likes and hates whom
 929. A trade flow diagram
 930. A scoreboard by power
@@ -1049,7 +1051,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 932. A why button that explains each collapse
 933. Cause and effect chains for each event
 934. A glossary of words and names
-935. A page for each city, like an encyclopedia
+935. ✅ A page for each city, like an encyclopedia
 936. A page for each war with its phases
 937. A page for each religion
 938. Links between every page
@@ -1057,7 +1059,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 940. Filters for the history log by place
 941. A short version of the history log
 942. A daily-life tab for each civilization
-943. Two histories of one war side by side
+943. ✅ Two histories of one war side by side
 944. Pin a panel to keep it open
 945. Small charts inside tooltips
 946. Population pyramids
@@ -1068,12 +1070,12 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 
 ## Saving, sharing and settings
 
-951. A desktop icon to start the game
-952. A version that runs without the dev server
+951. ✅ A desktop icon to start the game
+952. ✅ A version that runs without the dev server
 953. A web link friends can open
-954. An installable app version
+954. ✅ An installable app version
 955. Autosave at each age
-956. Several save slots
+956. ✅ Several save slots
 957. Export the history as a book
 958. Export the history as a web page
 959. Export a time-lapse video
@@ -1086,7 +1088,7 @@ Ideas only. None of these is planned or promised. Some are on the "Cut for now" 
 966. Gamepad controls
 967. Bigger text setting
 968. Color-blind friendly civilization colors
-969. Reduced motion setting
+969. ✅ Reduced motion setting
 970. Other languages for the interface
 971. Custom shortcuts
 972. Custom panel layout

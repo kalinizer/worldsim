@@ -1,0 +1,134 @@
+.god { display: flex; flex-direction: column; gap: 10px; font: 500 13px/1.45 var(--sans); }
+.god p { margin: 0; }
+.god small, .god-sheet small { color: var(--text-secondary); font: 500 12px/1.4 var(--sans); }
+.god h3 { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 0; color: var(--brass); font: 600 11px/1.3 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
+.god h3 small { color: var(--text-muted); letter-spacing: 0; text-transform: none; }
+.god h4 { margin: 0; font: 500 17px/1.25 var(--serif); }
+.god-lead { color: var(--text-secondary); }
+.god-sub { color: var(--text-secondary); }
+.god-head { display: flex; flex-direction: column; gap: 6px; }
+.god-meter { display: grid; grid-template-columns: 160px 1fr 40px; align-items: center; gap: 10px; color: var(--text-secondary); }
+.god-meter i, .god-trait i { position: relative; height: 4px; border-radius: 2px; background: var(--border); }
+.god-meter i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--v); border-radius: 2px; background: var(--brass); }
+.god-meter b { text-align: right; font-weight: 500; color: var(--text-primary); }
+.god-word { padding: 6px 10px; border-left: 3px solid var(--war); background: rgb(255 255 255 / 4%); }
+.god-said { padding: 10px 12px; border-left: 3px solid var(--brass); background: rgb(255 255 255 / 4%); font: 400 16px/1.4 var(--serif); }
+.god-none { color: var(--text-muted); }
+.god-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--border); }
+.god-tabs button { padding: 8px 9px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-secondary); cursor: pointer; }
+.god-tabs button[aria-selected="true"] { border-color: var(--brass); color: var(--text-primary); }
+.god-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.god-chip { align-self: flex-start; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--brass); font: 500 12px/1.2 var(--sans); cursor: pointer; }
+.god-chip:hover:not(:disabled) { border-color: var(--brass); }
+.god button:disabled, .god-sheet button:disabled { opacity: 0.5; cursor: default; }
+.god-list { display: flex; flex-direction: column; gap: 2px; max-height: 230px; overflow-y: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
+.god-people { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: rgb(255 255 255 / 3%); text-align: left; cursor: pointer; }
+.god-people b { font: 500 16px/1.2 var(--serif); }
+.god-people small { margin-left: auto; text-align: right; }
+.god-people:hover { background: rgb(255 255 255 / 8%); }
+.god-people[aria-pressed="true"] { border-color: var(--brass); }
+.god-field { display: grid; grid-template-columns: 90px 1fr; gap: 4px 10px; align-items: center; }
+.god-field small { grid-column: 2; }
+.god select, .god input[type="text"] { width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-raised); color: var(--text-primary); font: 500 13px/1.2 var(--sans); }
+.god-check { display: flex; gap: 10px; align-items: flex-start; }
+.god-check input { margin-top: 3px; accent-color: var(--brass); }
+.god-check span { display: flex; flex-direction: column; }
+.god-do { align-self: flex-start; padding: 9px 18px; border: 0; border-radius: 8px; background: var(--brass); color: var(--canvas); font: 600 13px/1.2 var(--sans); cursor: pointer; }
+.god-act { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: rgb(255 255 255 / 3%); text-align: left; cursor: pointer; }
+.god-act:hover { background: rgb(255 255 255 / 8%); }
+.god-act b { font-weight: 600; }
+.god-act small { grid-column: 1 / -1; }
+.god-act.stuck b, .god-act.stuck .god-cost { color: var(--text-muted); }
+.god-act[aria-expanded="true"] small { display: none; }
+.god-cost { color: var(--brass); }
+.god-open { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border: 1px solid var(--brass); border-radius: 8px; }
+.god-open > :not(.god-act) { margin-inline: 10px; }
+.god-open > select { width: auto; }
+.god-target { display: flex; align-items: center; gap: 8px; }
+.god-target span { flex: 1; font: 500 16px/1.2 var(--serif); }
+.god-target .god-chip { flex: none; align-self: center; }
+.god-quote { display: flex; flex-direction: column; min-height: 38px; }
+.god-quote b { font-weight: 600; }
+.god-prayer, .god-law, .god-deed { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 6px; background: rgb(255 255 255 / 3%); }
+.god-prayer p { font: 400 16px/1.35 var(--serif); }
+.god-prayer .god-chip { margin-top: 4px; }
+.god-first { color: var(--text-secondary); font: italic 400 14px/1.35 var(--serif); }
+.god-law ol { display: flex; flex-direction: column; gap: 2px; color: var(--text-secondary); font-size: 12px; }
+.god-link { padding: 0; border: 0; background: none; color: var(--brass); font: inherit; cursor: pointer; text-align: left; }
+.god-link:hover { text-decoration: underline; }
+.god-trait { display: grid; grid-template-columns: 90px 1fr 90px; align-items: center; gap: 10px; color: var(--text-secondary); }
+.god-trait span:last-child { text-align: right; }
+.god-trait i::after { content: ""; position: absolute; top: -4px; left: calc(var(--v) - 5px); width: 10px; height: 12px; border-radius: 3px; background: var(--brass); }
+.god-line { color: var(--text-secondary); }
+.god-other { display: flex; gap: 10px; padding: 10px 12px; border-radius: 6px; background: rgb(255 255 255 / 3%); }
+.god-other .dot { margin-top: 6px; }
+.god-other p { color: var(--text-secondary); }
+.god-other.ended { opacity: 0.55; }
+.god-shelf { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.god-shelf summary { color: var(--text-secondary); cursor: pointer; }
+.god-save-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.god-save { display: flex; flex: 1; flex-direction: column; padding: 6px 8px; border: 0; border-radius: 6px; background: rgb(255 255 255 / 4%); text-align: left; cursor: pointer; }
+.god-save:hover { background: rgb(255 255 255 / 9%); }
+.god-drop { border: 0; background: none; color: var(--text-muted); font-size: 18px; cursor: pointer; }
+.god-here { color: var(--brass); font-size: 12px; }
+.god-code { display: flex; gap: 6px; margin-top: 8px; }
+.god-code .god-chip { align-self: center; }
+.god-deed { border-left: 2px solid var(--brass); }
+.god-deed.failed { border-color: var(--border); }
+.god-echo { display: flex; gap: 8px; padding: 3px 0; border: 0; background: none; color: inherit; font: 500 13px/1.4 var(--sans); text-align: left; cursor: pointer; }
+.god-echo small { flex: none; width: 76px; }
+.god-echo:not(:disabled):hover { text-decoration: underline; }
+.god .god-echo:disabled, .god-sheet .god-echo:disabled { opacity: 1; }
+
+/* The bar in the bottom middle */
+/* It sits above the map buttons, and above the news where those two would meet. */
+.god-bar { position: fixed; bottom: 80px; left: 50%; display: flex; align-items: center; gap: 22px; padding: 10px 16px; transform: translateX(-50%); border-color: color-mix(in srgb, var(--brass) 55%, var(--border)); white-space: nowrap; }
+.god-who, .god-go, .god-skips { display: flex; align-items: center; gap: 10px; }
+.god-skips { gap: 4px; }
+.god-title { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.god-title span:last-child { display: flex; flex-direction: column; }
+.god-title b { font: 500 19px/1.1 var(--serif); }
+.god-title small, .god-skip-label { color: var(--text-secondary); font: 500 12px/1.3 var(--sans); }
+.god-favor { padding-left: 14px; border-left: 1px solid var(--border); color: var(--brass); font: 600 14px/1.2 var(--sans); font-variant-numeric: tabular-nums; }
+.god-skips button, .god-stop, .god-calls { padding: 7px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); font: 500 13px/1.1 var(--sans); cursor: pointer; }
+.god-skips button:hover, .god-stop:hover { border-color: var(--brass); }
+.god-calls { border-color: var(--brass); color: var(--brass); }
+.god-progress { min-width: 110px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.god-legend { position: fixed; right: 24px; bottom: 76px; display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
+.god-legend p { display: flex; align-items: center; gap: 8px; }
+.god-legend b { margin-left: auto; font-weight: 500; color: var(--text-secondary); }
+.civ-open .god-legend { display: none; }
+
+/* The report: clay, scroll, newspaper, screen */
+.god-sheet { position: fixed; top: 112px; left: 50%; z-index: 4; display: flex; flex-direction: column; gap: 12px; width: min(620px, 100vw - 32px); max-height: calc(100vh - 270px); padding: 28px 34px 30px; transform: translateX(-50%); overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 24px 70px rgb(0 0 0 / 55%); font: 400 17px/1.45 var(--serif); scrollbar-width: thin; }
+.god-sheet:focus { outline: none; }
+.god-sheet > .close { position: absolute; top: 14px; right: 16px; border: 0; background: none; font-size: 24px; cursor: pointer; }
+.god-sheet h2 { font: 500 32px/1.12 var(--serif); }
+.god-sheet h3 { margin-top: 8px; font: 600 12px/1.3 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
+.god-kicker { color: var(--brass); font: 600 12px/1.3 var(--sans); letter-spacing: 0.06em; }
+.god-reason { font: italic 400 19px/1.4 var(--serif); }
+.god-sheet ul { display: flex; flex-direction: column; gap: 4px; }
+.god-sheet dl { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 28px; margin: 0; padding: 10px 0; border-block: 1px solid currentColor; }
+.god-change { display: flex; justify-content: space-between; gap: 10px; font: 500 14px/1.6 var(--sans); }
+.god-change dd { margin: 0; }
+.god-change i { font-style: normal; opacity: 0.6; }
+.god-told, .god-without { font: italic 400 15px/1.4 var(--serif); opacity: 0.85; }
+.god-buttons { display: flex; gap: 10px; }
+.god-sheet.clay { border: 0; border-radius: 4px; background: var(--text-secondary); color: var(--canvas); }
+.god-sheet.scroll { border: 0; border-radius: 2px; background: var(--paper); color: var(--canvas); }
+.god-sheet.print { border: 0; border-radius: 0; background: var(--text-primary); color: var(--canvas); }
+.god-sheet.print h2 { padding-bottom: 8px; border-bottom: 4px double currentColor; text-align: center; }
+.god-sheet.ending { border-color: var(--brass); text-align: center; }
+.god-sheet.ending .god-buttons { justify-content: center; }
+.god-sheet.clay small, .god-sheet.scroll small, .god-sheet.print small { color: var(--surface-raised); }
+.god-sheet.clay .god-kicker, .god-sheet.scroll .god-kicker, .god-sheet.print .god-kicker, .god-sheet.clay .god-link, .god-sheet.scroll .god-link, .god-sheet.print .god-link { color: var(--rival); }
+.god-sheet.clay .god-deed, .god-sheet.scroll .god-deed, .god-sheet.print .god-deed { background: rgb(0 0 0 / 6%); border-color: var(--rival); }
+.god-sheet.clay .god-do, .god-sheet.scroll .god-do, .god-sheet.print .god-do { background: var(--canvas); color: var(--paper); }
+
+@media (max-width: 1680px) { .god-bar { bottom: 180px; } .god-sheet { max-height: calc(100vh - 270px); } }
+@media (max-width: 1100px) { .civ-open .god-bar { left: 24px; transform: none; } }
+@media (max-width: 720px) {
+  .god-bar { left: 12px; right: 12px; flex-direction: column; align-items: stretch; gap: 8px; transform: none; }
+  .god-go { flex-wrap: wrap; }
+  .god-sheet dl { grid-template-columns: 1fr; }
+}

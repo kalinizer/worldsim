@@ -593,6 +593,10 @@ impl History {
         let first = self.civ(members[0]).name.clone();
         let count = members.len();
         let text = match self.dice.blocs.below(3) {
+            0 if count == 2 => format!(
+                "*{first}* and *{}* joined against *{name_of}*.",
+                self.civ(members[1]).name
+            ),
             0 => format!(
                 "*{first}* and {} others joined against *{name_of}*.",
                 count - 1

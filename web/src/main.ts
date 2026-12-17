@@ -1,7 +1,9 @@
 import type { FromWorker, HistoryEvent, Lands, Settlement, ToWorker, WorldInfo } from "./contract";
-import { SidePanels, type Feature, type View, type World } from "./feature";
+import { SidePanels, type Feature, type Place, type View, type World } from "./feature";
 import { FEATURES } from "./features";
 import { loadMapFonts } from "./fonts";
+import { GodLink } from "./god-link";
+import { takeLoad } from "./god-saves";
 import { MapView, type MapMode } from "./map/view";
 import { readSeed } from "./seed";
 import { Store } from "./store";
@@ -18,11 +20,13 @@ import { setUpWorldBadge, showClimate } from "./ui/world-badge";
 import { splitYear } from "./year";
 
 type Ready = Extract<FromWorker, { kind: "ready" }>;
+type Frame = Extract<FromWorker, { kind: "frame" }>;
 
 /** The civ panel asks for fresh details this often while the years pass. */
 const DETAIL_MS = 250;
 
-const seed = readSeed(location.search);
+const loaded = takeLoad(sessionStorage);
+const seed = loaded?.seed ?? readSeed(location.search);
 const fonts = loadMapFonts();
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 const send = (message: ToWorker) => worker.postMessage(message);
@@ -46,6 +50,9 @@ let lands: Lands = {
   development: new Uint8Array(0),
 };
 const features: Feature[] = [];
+let god: GodLink | undefined;
+/** Frames that came before the map was there, as happens when a saved game loads. */
+const early: Frame[] = [];
 /** A moment in the past that is shown instead of now, or null. */
 let past: View | null = null;
 let hovered: { id: number; at: { x: number; y: number } } | null = null;
@@ -166,6 +173,9 @@ function startFeatures(message: Ready, view: MapView): void {
         cityRequests.set(++requestId, resolve);
         send({ kind: "getCity", requestId, id });
       }),
+    god: god!,
+    loaded,
+    pickPlace,
   };
   for (const setUp of FEATURES) features.push(setUp(world));
   openCity = (id) => world.openCity(id);
@@ -174,6 +184,25 @@ function startFeatures(message: Ready, view: MapView): void {
 
 let openCity: (id: number) => void = () => {};
 let openPerson: (id: number) => void = () => {};
+
+// ---- Picking a place ----
+
+let picking: ((place: Place | null) => void) | null = null;
+
+function pickPlace(prompt: string): Promise<Place | null> {
+  picking?.(null);
+  element("pick-text").textContent = prompt;
+  element("pick-hint").hidden = false;
+  element("map").classList.add("picking");
+  return new Promise((resolve) => {
+    picking = (place) => {
+      picking = null;
+      element("pick-hint").hidden = true;
+      element("map").classList.remove("picking");
+      resolve(place);
+    };
+  });
+}
 
 // ---- Chronicle ----
 
@@ -247,7 +276,11 @@ async function start(message: Ready): Promise<void> {
       hovered = settlement && { id: settlement.id, at };
       showTooltip();
     },
-    pick: (civ, settlement) => {
+    pick: (civ, settlement, region) => {
+      if (picking) {
+        if (region) picking({ region, civ });
+        return;
+      }
       select(civ);
       if (settlement) openCity(settlement.id);
     },
@@ -256,15 +289,67 @@ async function start(message: Ready): Promise<void> {
   if (map.canGoDeep) setDeep(wantsDeep());
   else element("deep").hidden = true;
   chronicle = new Chronicle(store, ["", ...world.regions.map((region) => region.name)], showEvent, () => openChronicle(false));
+  god = new GodLink(message.setup, world.seed, send);
+  god.acts = loaded?.acts ?? [];
+  const first = await nextFrame();
+  takeIn(first);
   startFeatures(message, map);
   for (const feature of features) feature.frame?.(null, now());
+  // A saved game comes as hundreds of quiet frames. The page takes a breath between them.
+  for (let count = 1, quiet = first.quiet; quiet; count++) {
+    const frame = await nextFrame();
+    takeIn(frame);
+    for (const feature of features) feature.frame?.(frame.changes, now());
+    quiet = frame.quiet;
+    if (count % 25 === 0) {
+      showStatus();
+      await pause(0);
+    }
+  }
+  started = true;
+  showStatus();
   drawMap();
+  whenDrawn(() => send({ kind: "drawn" }));
   speed.enable(true);
 }
 
-function showFrame({ changes, lands: fresh }: Extract<FromWorker, { kind: "frame" }>): void {
-  store.apply(changes);
-  lands = fresh;
+let started = false;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function nextFrame(): Promise<Frame> {
+  for (;;) {
+    const frame = early.shift();
+    if (frame) return frame;
+    await pause(10);
+  }
+}
+
+function takeIn(frame: Frame): void {
+  store.apply(frame.changes);
+  lands = frame.lands;
+  god!.frame = frame.god;
+  god!.skipping = frame.skipping || frame.quiet;
+}
+
+function showFrame(frame: Frame): void {
+  if (!started) {
+    early.push(frame);
+    return;
+  }
+  const { changes } = frame;
+  takeIn(frame);
+  showStatus();
+  for (const feature of features) feature.frame?.(changes, now());
+  if (!past) drawMap();
+  if (map && !past) for (const event of changes.events) if (event.major) map.mark(event);
+  if (hovered) showTooltip();
+  if (selected && performance.now() - askedAt > DETAIL_MS) askForDetail();
+  whenDrawn(() => send({ kind: "drawn" }));
+}
+
+/** Year, ages, climate and news. */
+function showStatus(): void {
   const year = splitYear(store.year);
   element("year").textContent = year.number;
   element("era").textContent = year.era;
@@ -274,12 +359,6 @@ function showFrame({ changes, lands: fresh }: Extract<FromWorker, { kind: "frame
   showClimate(store);
   ticker.update(store, speed.speed === 25);
   chronicle?.update();
-  for (const feature of features) feature.frame?.(changes, now());
-  if (!past) drawMap();
-  if (map && !past) for (const event of changes.events) if (event.major) map.mark(event);
-  if (hovered) showTooltip();
-  if (selected && performance.now() - askedAt > DETAIL_MS) askForDetail();
-  whenDrawn(() => send({ kind: "drawn" }));
 }
 
 /** Calls back once the browser has shown the next picture, or at once when nobody is looking. */
@@ -299,6 +378,7 @@ function whenDrawn(then: () => void): void {
 
 worker.onmessage = (event: MessageEvent<FromWorker>) => {
   const message = event.data;
+  if (god?.receive(message)) return;
   switch (message.kind) {
     case "ready":
       start(message).catch((error: unknown) => showError(`The map could not be drawn: ${String(error)}`));
@@ -326,6 +406,7 @@ element("zoom-in").addEventListener("click", () => map?.zoomBy(1));
 element("zoom-out").addEventListener("click", () => map?.zoomBy(-1));
 element("deep").addEventListener("click", () => setDeep(element("deep").getAttribute("aria-pressed") !== "true"));
 element("recenter").addEventListener("click", () => map?.recenter());
+element("pick-cancel").addEventListener("click", () => picking?.(null));
 element("open-log").addEventListener("click", () => openChronicle(true));
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-mode]")) {
   button.addEventListener("click", () => setMode(button.dataset.mode as MapMode));
@@ -333,10 +414,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-m
 
 window.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.altKey || event.metaKey) return;
-  const typing = event.target instanceof HTMLInputElement;
+  const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
   if (event.key === "Escape") {
     if (event.defaultPrevented) return;
-    if (chronicle?.isOpen) openChronicle(false);
+    if (picking) picking(null);
+    else if (chronicle?.isOpen) openChronicle(false);
     else if (sidePanels.isOpen) sidePanels.close();
     else select(0);
   } else if (typing) {
@@ -353,4 +435,4 @@ window.addEventListener("keydown", (event) => {
 });
 
 setUpWorldBadge(seed);
-send({ kind: "init", seed });
+send(loaded ? { kind: "init", seed, past: { year: loaded.year, acts: loaded.acts } } : { kind: "init", seed });

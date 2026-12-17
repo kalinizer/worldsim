@@ -1,6 +1,6 @@
 // Data formats shared with the Rust core. Holds only what docs/contracts.md says.
 
-export const CONTRACT_VERSION = 3;
+export const CONTRACT_VERSION = 4;
 
 export interface WorldInfo {
   seed: number;
@@ -262,8 +262,258 @@ export interface Relation {
 
 export type Speed = 0 | 1 | 5 | 25;
 
+// ---- The god game ----
+
+/** One request of the player. The numbers are in `core/src/gods/acts.rs`. */
+export interface GodAct {
+  kind: number;
+  target: number;
+  choice: number;
+}
+
+/** An act that was done, with its year. A seed and a list of these are a whole saved game. */
+export interface PastAct extends GodAct {
+  year: number;
+}
+
+export interface Outcome {
+  /** False when nothing happened and nothing was paid. */
+  done: boolean;
+  /** Whether it worked. */
+  took: boolean;
+  text: string;
+}
+
+export interface Quote {
+  cost: number;
+  /** 0 to 100, or null while the odds stay hidden. */
+  odds: number | null;
+  blocked: string;
+  why: string[];
+}
+
+export type Aim = "own" | "realm" | "foreign" | "region" | "law" | "god" | "item";
+
+export interface ActChoice {
+  id: number;
+  label: string;
+  note: string;
+}
+
+export interface ActView {
+  kind: number;
+  name: string;
+  group: string;
+  aim: Aim;
+  note: string;
+  cost: number;
+  blocked: string;
+  choices: ActChoice[];
+}
+
+export interface Prayer extends Omit<GodAct, "kind"> {
+  id: number;
+  year: number;
+  who: string;
+  text: string;
+  act: number;
+  civ: number;
+  region: number;
+}
+
+export interface LawView {
+  id: number;
+  year: number;
+  first: string;
+  now: string;
+  /** Year and wording, oldest first. */
+  readings: [number, string][];
+  kept: number;
+  keepers: number[];
+  /** Year it split a people. */
+  split: number | null;
+}
+
+export interface OtherGod {
+  id: number;
+  name: string;
+  nature: string;
+  note: string;
+  civ: number;
+  believers: number;
+  feeling: string;
+  pact: number;
+  ended: number | null;
+}
+
+export interface Echo {
+  year: number;
+  event: number;
+  text: string;
+}
+
+export interface Deed {
+  id: number;
+  year: number;
+  god: number;
+  act: number;
+  civ: number;
+  region: number;
+  took: boolean;
+  text: string;
+  echoes: Echo[];
+  /** Place in the list of the player's acts, or null when a servant did it. */
+  nth: number | null;
+}
+
+export interface Offer {
+  id: number;
+  god: number;
+  kind: number;
+  text: string;
+  cost: number;
+  until: number;
+}
+
+export interface Chosen {
+  born: number;
+  civ: number;
+  name: string;
+  due: number;
+  fate: string;
+}
+
+export interface Family {
+  house: string;
+  /** Its names come from here, whoever rules the land. */
+  culture: number;
+  region: number;
+  civ: number;
+  rank: number;
+  line: { name: string; trade: string; born: number; note: string; place: string }[];
+  ended: number | null;
+}
+
+export interface MortalLife {
+  name: string;
+  body: number;
+  born: number;
+  region: number;
+  civ: number;
+  notes: [number, string][];
+}
+
+export interface Ending {
+  year: number;
+  kind: string;
+  title: string;
+  text: string;
+  lines: string[];
+}
+
+/** Everything the player's god knows. */
+export interface GodView {
+  year: number;
+  since: number;
+  name: string;
+  /** Culture and the name it gives the god. */
+  names: [number, string][];
+  domain: string;
+  gift: string;
+  flaw: string;
+  mode: number;
+  civ: number;
+  ended: number | null;
+  favor: number;
+  believers: number;
+  fervor: number;
+  spoiled: number;
+  image: number;
+  mood: string;
+  /** Low end, high end, and -100 to 100 between them. */
+  character: [string, string, number][];
+  words: string[];
+  acts: ActView[];
+  prayers: Prayer[];
+  prayerCosts: number[];
+  laws: LawView[];
+  gods: OtherGod[];
+  deeds: Deed[];
+  offers: Offer[];
+  children: Chosen[];
+  family: Family | null;
+  life: MortalLife | null;
+  /** Name, trade, born, died. */
+  lives: [string, string, number, number][];
+  /** Name, civ, until which year. */
+  blessings: [string, number, number][];
+  apostle: { name: string; born: number; civ: number } | null;
+  manner: string;
+  relics: { name: string; made: number; region: number; civ: number; weight: number; past: [number, string][] }[];
+  usurper: { name: string; since: number; civ: number; power: number } | null;
+  /** Year of the disaster, whether it hits the own people, whether they were warned. */
+  omen: [number, boolean, boolean] | null;
+  nextCouncil: number | null;
+  trial: number | null;
+  kindnesses: number;
+  ending: Ending | null;
+}
+
+/** The player's people at one moment. */
+export interface Flock {
+  year: number;
+  civ: number;
+  name: string;
+  people: number;
+  land: number;
+  towns: number;
+  age: number;
+  stage: number;
+  believers: number;
+  laws: number;
+  /** Place among the realms by people, or 0. */
+  rank: number;
+  godRank: number;
+}
+
+export interface Report {
+  before: Flock;
+  after: Flock;
+  flocks: number[];
+  lines: string[];
+  deeds: { id: number; year: number; name: string; took: boolean; text: string; echoes: Echo[]; told: string; nth: number | null }[];
+  others: [number, string][];
+  life: Echo[] | null;
+}
+
+export interface GodSetup {
+  domains: { name: string; note: string }[];
+  gifts: { name: string; note: string }[];
+  flaws: { name: string; note: string }[];
+}
+
+/** What a frame says about the god game. */
+export interface GodFrame {
+  view: GodView;
+  /** Per region: the god most believe in, 1 being the player, 0 for none. */
+  leading: Uint8Array;
+  /** Per region: how strongly, 0 to 255. */
+  strength: Uint8Array;
+}
+
+/** "life" runs until the mortal life is over, "big" until something big happens. */
+export type SkipGoal = "years" | "big" | "life";
+
 export type ToWorker =
-  | { kind: "init"; seed: number }
+  /** With `past`, the world first runs to that year again with the same acts. */
+  | { kind: "init"; seed: number; past?: { year: number; acts: PastAct[] } }
+  | { kind: "act"; requestId: number; act: GodAct }
+  | { kind: "quote"; requestId: number; act: GodAct }
+  /** Runs up to this many years at full speed, then sends "skipped". */
+  | { kind: "skip"; years: number; goal: SkipGoal }
+  | { kind: "stopSkip" }
+  /** Plays the same history without one act and compares. `without` is its place in the list of acts. */
+  | { kind: "whatIf"; requestId: number; without: number }
   | { kind: "setSpeed"; yearsPerSecond: Speed }
   | { kind: "step" }
   /** The last frame is on screen, so the next year may come. */
@@ -281,8 +531,15 @@ export type FromWorker =
       plate: Uint8Array;
       flags: Uint8Array;
       cellRegion: Uint16Array;
+      setup: GodSetup;
     }
-  | { kind: "frame"; changes: Changes; lands: Lands }
+  /** `quiet` frames come fast while a saved game loads. Take them in, but do not draw them. */
+  | { kind: "frame"; changes: Changes; lands: Lands; god: GodFrame | null; quiet: boolean; skipping: boolean }
+  /** `acts` is the whole list so far. */
+  | { kind: "acted"; requestId: number; outcome: Outcome; acts: PastAct[] }
+  | { kind: "quote"; requestId: number; quote: Quote }
+  | { kind: "skipped"; report: Report | null; reason: string }
+  | { kind: "whatIf"; requestId: number; here: Flock | null; there: Flock | null }
   | { kind: "civ"; requestId: number; detail: CivDetail | null }
   | { kind: "city"; requestId: number; detail: CityDetail | null }
   | { kind: "error"; message: string };

@@ -11,6 +11,7 @@ mod effects;
 mod faith;
 mod folk;
 mod genius;
+mod gods;
 mod hash;
 mod history;
 mod learning;
@@ -123,6 +124,55 @@ impl Sim {
     /// Details for one settlement, or "null" if the id was never used.
     pub fn city_detail_json(&self, id: u16) -> String {
         to_json(&self.history.city_detail(id))
+    }
+
+    // ---- The god game. Nothing here changes a world that nobody plays god in. ----
+
+    /// Domains, gifts and flaws to choose from before the game starts.
+    pub fn god_setup_json() -> String {
+        gods::view::setup().to_string()
+    }
+
+    /// One act, between two years. See `gods/acts.rs` for the numbers. Returns the outcome.
+    pub fn act_json(&mut self, kind: u8, target: u32, choice: u32) -> String {
+        to_json(&self.history.divine(kind, target, choice))
+    }
+
+    /// Price, odds and what stands in the way of an act. Changes nothing.
+    pub fn quote_json(&self, kind: u8, target: u32, choice: u32) -> String {
+        to_json(&self.history.quote(kind, target, choice))
+    }
+
+    /// Everything the player's god knows, or "null" when nobody plays.
+    pub fn god_json(&self) -> String {
+        to_json(&self.history.god_view())
+    }
+
+    /// Remembers the present, for the next report.
+    pub fn begin_round(&mut self) {
+        self.history.begin_round();
+    }
+
+    /// What changed since `begin_round`, or "null".
+    pub fn report_json(&self) -> String {
+        to_json(&self.history.god_report())
+    }
+
+    /// A few numbers about the player's people, to compare two histories.
+    pub fn summary_json(&self) -> String {
+        to_json(&self.history.summary())
+    }
+
+    /// Per region: the god most people believe in, 1 being the player, or 0. Null while nobody plays.
+    pub fn region_god_ptr(&self) -> *const u8 {
+        let gods = self.history.gods.as_ref();
+        gods.map_or(std::ptr::null(), |gods| gods.leading.as_ptr())
+    }
+
+    /// Per region: how strongly they believe in it, 0 to 255. Null while nobody plays.
+    pub fn region_belief_ptr(&self) -> *const u8 {
+        let gods = self.history.gods.as_ref();
+        gods.map_or(std::ptr::null(), |gods| gods.strength.as_ptr())
     }
 
     pub fn region_faith_ptr(&self) -> *const u16 {

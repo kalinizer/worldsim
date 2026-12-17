@@ -2,6 +2,7 @@ import type { SetUp } from "../feature";
 import { setUp as alerts } from "./alerts";
 import { setUp as city } from "./city";
 import { setUp as globe } from "./globe";
+import { setUp as god } from "./god";
 import { setUp as graphs } from "./graphs";
 import { setUp as landState } from "./land-state";
 import { setUp as mapModes } from "./map-modes";
@@ -30,4 +31,5 @@ export const FEATURES: readonly SetUp[] = [
   people,
   music,
   alerts,
+  god,
 ];
