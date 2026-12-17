@@ -38,6 +38,7 @@ function open() {
     minWidth: 640,
     minHeight: 480,
     title: "World history sim",
+    icon: fileURLToPath(new URL("icon.png", import.meta.url)),
     backgroundColor: "#2F4B5A",
     show: false,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
