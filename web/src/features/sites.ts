@@ -4,6 +4,7 @@ import type { Feature, View, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
 import type { Prop } from "../map/deep/land";
 import { SMOKE } from "../map/deep/towns";
+import { across } from "../map/round";
 import { pixelTexture } from "../map/view";
 import { paintSprite } from "../sprites/paint";
 import { make, refill } from "../ui/dom";
@@ -132,13 +133,13 @@ export function setUp(world: World): Feature {
     shown = chooseShown(placed, zoom);
     for (const [id, entry] of entries) entry.sprite.visible = live.has(id) && shown.has(id);
     if (smoke()) map.animate(smoke);
-    map.changed();
+    map.relabel();
   }
 
   /** A solid mountain needs more room than its sprite, so it steps aside for a town. */
   function besideTowns(x: number, y: number, id: number): { x: number; y: number } {
     for (const town of view.moment.standing.values()) {
-      const [dx, dy] = [x - town.x, y - town.y];
+      const [dx, dy] = [across(town.x, x, world.info.width), y - town.y];
       const away = Math.hypot(dx, dy);
       const room = town.size >= 5 ? 11.5 : 9;
       if (away >= room) continue;
@@ -147,6 +148,13 @@ export function setUp(world: World): Feature {
     }
     return { x, y };
   }
+
+  // Mountains and monuments are dark, so names keep off them.
+  map.addIcons(() =>
+    [...entries.values()]
+      .filter((entry) => entry.sprite.visible && entry.cells.length === 0)
+      .map(({ box }) => ({ x: box.x, y: box.y, width: box.w, height: box.h })),
+  );
 
   function solids(): Prop[] {
     const props: Prop[] = [];
@@ -195,11 +203,12 @@ export function setUp(world: World): Feature {
       const { box } = entry;
       let away: number;
       if (entry.cells.length > 0) {
-        away = 3 + Math.min(...entry.cells.map((cell) => Math.hypot(cell.x - x, cell.y - y)));
+        away = 3 + Math.min(...entry.cells.map((cell) => Math.hypot(across(cell.x, x, world.info.width), cell.y - y)));
         if (away > 5) continue;
       } else {
-        if (x < box.x - 1 || x > box.x + box.w + 1 || y < box.y - 1 || y > box.y + box.h + 1) continue;
-        away = Math.hypot(box.x + box.w / 2 - x, box.y + box.h / 2 - y);
+        const beside = across(box.x + box.w / 2, x, world.info.width);
+        if (Math.abs(beside) > box.w / 2 + 1 || y < box.y - 1 || y > box.y + box.h + 1) continue;
+        away = Math.hypot(beside, box.y + box.h / 2 - y);
       }
       if (!best || away < best.away) best = { entry, away };
     }

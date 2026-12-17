@@ -54,9 +54,33 @@ test("step moves one year, and speed moves the clock", () => {
   host.handle({ kind: "step" });
   expect(sent.at(-1)).toMatchObject({ kind: "frame", changes: { year: -2998 } });
   host.handle({ kind: "setSpeed", yearsPerSecond: 25 });
-  clock.now += 1_000;
+  host.handle({ kind: "drawn" });
+  for (let beat = 0; beat < 30; beat++) {
+    clock.now += 1_000 / 30;
+    host.beat();
+    host.handle({ kind: "drawn" });
+  }
+  const { changes } = sent.at(-1) as Extract<FromWorker, { kind: "frame" }>;
+  expect(changes.year).toBeGreaterThanOrEqual(-2974);
+  expect(changes.year).toBeLessThanOrEqual(-2973);
+});
+
+test("years wait for the map, one at a time", () => {
+  const { host, sent, clock } = startHost(42);
+  host.handle({ kind: "setSpeed", yearsPerSecond: 25 });
+  const years = () => sent.flatMap((message) => (message.kind === "frame" ? [message.changes.year] : []));
+  clock.now = 1_000;
   host.beat();
-  expect(sent.at(-1)).toMatchObject({ kind: "frame", changes: { year: -2973 } });
+  host.beat();
+  expect(years()).toEqual([-2999]);
+  host.handle({ kind: "drawn" });
+  expect(years()).toEqual([-2999, -2998]);
+  host.beat();
+  expect(years()).toEqual([-2999, -2998]);
+  // A page that fell asleep does not stop history.
+  clock.now += 2_000;
+  host.beat();
+  expect(years()).toEqual([-2999, -2998, -2997]);
 });
 
 test("asking for an unknown civ answers null", () => {

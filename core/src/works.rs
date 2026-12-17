@@ -14,6 +14,7 @@ use crate::{
     faith::faith_ref,
     hash::StateHasher,
     history::History,
+    plates::across,
 };
 
 /// Longest step between two points of a wall, in cells. Under the 60 the page can bear.
@@ -726,11 +727,13 @@ impl History {
         if border.len() < 4 {
             return;
         }
+        let first = f64::from(self.world.regions[border[0] as usize].x);
         let spots: Vec<(i32, i32)> = border
             .iter()
             .map(|&r| {
                 let land = &self.world.regions[r as usize];
-                (i32::from(land.x), i32::from(land.y))
+                let x = f64::from(land.x);
+                ((first + across(first, x)) as i32, i32::from(land.y))
             })
             .collect();
         let mut line = chain(&spots);
@@ -742,7 +745,7 @@ impl History {
         let region = border[spots.iter().position(|&s| s == middle).unwrap_or(0)];
         let points = line
             .iter()
-            .flat_map(|&(x, y)| [x as u16, y as u16])
+            .flat_map(|&(x, y)| [x.rem_euclid(W) as u16, y as u16])
             .collect();
         let template = *self.dice.works.pick(WALLS);
         let name = fill(template, &self.world.regions[region as usize].name);
@@ -785,7 +788,7 @@ impl History {
             if let Some(line) = self.plan_canal(region) {
                 let points = line
                     .iter()
-                    .flat_map(|&(x, y)| [x as u16, y as u16])
+                    .flat_map(|&(x, y)| [x.rem_euclid(W) as u16, y as u16])
                     .collect();
                 let template = if self.dice.works.chance(0.5) {
                     "The Grand Canal of {}"
@@ -802,9 +805,8 @@ impl History {
     }
 
     fn water_at(&self, x: i32, y: i32) -> bool {
-        (0..W).contains(&x)
-            && (0..H).contains(&y)
-            && self.world.biome[(y * W + x) as usize] <= biome::OCEAN_SHALLOW
+        (0..H).contains(&y)
+            && self.world.biome[(y * W + x.rem_euclid(W)) as usize] <= biome::OCEAN_SHALLOW
     }
 
     /// The first water along one of 16 directions, as x, y and steps.
@@ -814,7 +816,7 @@ impl History {
         for step in 1..=most {
             let x = from.0 + libm::round(dx * f64::from(step)) as i32;
             let y = from.1 + libm::round(dy * f64::from(step)) as i32;
-            if !(0..W).contains(&x) || !(0..H).contains(&y) {
+            if !(0..H).contains(&y) {
                 return None;
             }
             if self.water_at(x, y) {
@@ -840,6 +842,8 @@ impl History {
 
     /// Steps by water from one cell to another, or None if farther than the budget.
     fn water_distance(&self, from: (i32, i32), to: (i32, i32)) -> Option<i32> {
+        let around = |spot: (i32, i32)| (spot.0.rem_euclid(W), spot.1);
+        let (from, to) = (around(from), around(to));
         let mut seen = vec![false; (W * H) as usize];
         let mut queue = VecDeque::from([(from, 0)]);
         seen[(from.1 * W + from.0) as usize] = true;
@@ -853,7 +857,7 @@ impl History {
                 return None;
             }
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let next = (at.0 + dx, at.1 + dy);
+                let next = around((at.0 + dx, at.1 + dy));
                 if self.water_at(next.0, next.1) && !seen[(next.1 * W + next.0) as usize] {
                     seen[(next.1 * W + next.0) as usize] = true;
                     queue.push_back((next, steps + 1));

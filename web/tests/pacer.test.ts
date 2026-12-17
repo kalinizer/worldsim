@@ -11,10 +11,10 @@ function simulate(speed: Speed, seconds: number, msPerYear = 0): number {
   const end = now + seconds * 1_000;
   while (now < end) {
     now = Math.max(now, Math.min(now + 33, end));
-    pacer.run(() => now, 25, () => {
+    if (pacer.due(now)) {
       years += 1;
       now += msPerYear;
-    });
+    }
   }
   return years;
 }
@@ -38,10 +38,8 @@ test("slow ticks lower the speed instead of building up a backlog", () => {
 
 test("time spent paused is not caught up later", () => {
   const pacer = new Pacer();
-  let years = 0;
   pacer.setSpeed(0, 0);
-  pacer.run(() => 60_000, 25, () => (years += 1));
+  expect(pacer.due(60_000)).toBe(false);
   pacer.setSpeed(25, 60_000);
-  pacer.run(() => 60_010, 25, () => (years += 1));
-  expect(years).toBe(0);
+  expect(pacer.due(60_010)).toBe(false);
 });

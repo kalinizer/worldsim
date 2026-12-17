@@ -1,3 +1,4 @@
+import { across, wrap } from "../map/round";
 /** Night and city lights, as plain functions and one painter that needs no browser. */
 
 export type Setting = "auto" | "always" | "off";
@@ -125,7 +126,7 @@ export function regionStep(development: number, age: number, fallout: boolean): 
 /** Whether this cell of a region with this step is lit. (cx, cy) is the settlement. */
 export function cellLit(x: number, y: number, width: number, step: number, cx: number, cy: number): boolean {
   if (step < 0) return false;
-  const dx = x - cx;
+  const dx = across(cx, x, width);
   const dy = y - cy;
   if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) return true;
   const near = 1 / (1 + (dx * dx + dy * dy) / (16 + 2 * step) ** 2);
@@ -204,7 +205,7 @@ export class LightPaint {
     for (let a = 0; a < n; a++) {
       const near: [number, number][] = [];
       for (let b = 0; b < n; b++) {
-        const away = Math.hypot(centers[a]!.x - centers[b]!.x, centers[a]!.y - centers[b]!.y);
+        const away = Math.hypot(across(centers[a]!.x, centers[b]!.x, width), centers[a]!.y - centers[b]!.y);
         if (b !== a && away <= LINE_REACH) near.push([away, b]);
       }
       near.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
@@ -244,8 +245,8 @@ export class LightPaint {
     const a = this.#centers[Math.floor(key / 65536)]!;
     const b = this.#centers[key % 65536]!;
     const out: number[] = [];
-    bresenham(a.x, a.y, b.x, b.y).forEach(([x, y], i) => {
-      const cell = y! * this.#width + x!;
+    bresenham(a.x, a.y, a.x + across(a.x, b.x, this.#width), b.y).forEach(([x, y], i) => {
+      const cell = y! * this.#width + wrap(x!, this.#width);
       // Dotted: two of three cells, and a few holes, so it reads as a road of villages.
       if (this.#land[cell] && i % 3 !== 2 && unit(cell + 77) < 0.8) out.push(cell);
     });

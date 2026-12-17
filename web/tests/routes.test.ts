@@ -80,9 +80,9 @@ test("routes appear and disappear with the year, and partial changes are noticed
 
 test("hovering picks the nearest line where several overlap", () => {
   const paths = new Map([[1, trace([0, 10, 20, 10])], [2, trace([0, 12, 20, 12])]]);
-  expect(nearest(paths, 5, 10.5, 3)).toBe(1);
-  expect(nearest(paths, 5, 12.6, 3)).toBe(2);
-  expect(nearest(paths, 5, 30, 3)).toBeNull();
+  expect(nearest(paths, 5, 10.5, 3, 960)).toBe(1);
+  expect(nearest(paths, 5, 12.6, 3, 960)).toBe(2);
+  expect(nearest(paths, 5, 30, 3, 960)).toBeNull();
 });
 
 test("vehicle sprites paint with the palette and fit in 8 by 8", () => {

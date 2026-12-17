@@ -1,3 +1,5 @@
+import { across, wrap } from "./round";
+
 export const ZOOMS = [1, 2, 4, 8] as const;
 /** With the land in 3D there are closer looks. */
 export const DEEP_ZOOMS = [1, 2, 4, 8, 16, 32, 64] as const;
@@ -41,7 +43,8 @@ export interface Eye {
 export class Camera {
   /** The zoom the user asked for. */
   zoom: number = 2;
-  /** Map position shown in the middle of the view, in cells. */
+  /** Map position shown in the middle of the view, in cells. The map repeats without end to the east and west,
+   * and x always lies on the first copy. */
   center: Point;
   readonly map: { readonly width: number; readonly height: number };
   #view = { width: 1, height: 1 };
@@ -87,7 +90,7 @@ export class Camera {
     this.#clamp();
   }
 
-  /** Screen position of the map's top left corner on the flat map, always a whole pixel. */
+  /** Screen position of the top left corner of the map's first copy on the flat map, always a whole pixel. */
   get offset(): Point {
     return {
       x: Math.round(this.#view.width / 2 - this.center.x * this.zoom),
@@ -107,7 +110,28 @@ export class Camera {
     return { x, y, z: rise * (this.#ground?.swell(x, y) ?? 0), away, sin: Math.sin(lean), cos: Math.cos(lean), scale, rise };
   }
 
+  /** Where every copy of the flat map starts on screen, as far as `margin` pixels of it can be seen. */
+  copies(margin = 0): number[] {
+    const round = this.map.width * this.zoom;
+    const found: number[] = [];
+    for (let x = this.offset.x - Math.ceil((this.offset.x + margin) / round) * round; x < this.#view.width + margin; x += round) {
+      if (x + round > -margin) found.push(x + 0);
+    }
+    return found;
+  }
+
+  /** The copy of an x that is closest to the middle of the view. It may lie beyond the edge of the map. */
+  nearest(x: number): number {
+    return this.center.x + across(this.center.x, x, this.map.width);
+  }
+
   toMap(screen: Point): Point {
+    const { x, y } = this.#under(screen);
+    return { x: wrap(x, this.map.width), y };
+  }
+
+  /** The spot under a screen position, on whichever copy of the map that is. */
+  #under(screen: Point): Point {
     if (this.deep) return this.#castRay(screen);
     const { x, y } = this.offset;
     return { x: (screen.x - x) / this.zoom, y: (screen.y - y) / this.zoom };
@@ -117,7 +141,7 @@ export class Camera {
   toScreen(map: Point, lift = 0): Point {
     if (!this.deep) {
       const { x, y } = this.offset;
-      return { x: x + map.x * this.zoom, y: y + map.y * this.zoom };
+      return { x: x + this.nearest(map.x) * this.zoom, y: y + map.y * this.zoom };
     }
     const eye = this.eye;
     const z = this.#ground!.at(map.x, map.y) * eye.rise + lift - eye.z;
@@ -125,16 +149,16 @@ export class Camera {
     const depth = Math.max(0.01, eye.away - back * eye.sin - z * eye.cos);
     const size = (eye.away / depth) * eye.scale;
     return {
-      x: this.#view.width / 2 + (map.x - eye.x) * size,
+      x: this.#view.width / 2 + across(eye.x, map.x, this.map.width) * size,
       y: this.#view.height / 2 + (back * eye.cos - z * eye.sin) * size,
     };
   }
 
-  /** The part of the map that can be seen, in cells. */
+  /** The part of the map that can be seen, in cells. Left and right may lie beyond the edge. */
   get bounds(): { left: number; top: number; right: number; bottom: number } {
     const { width, height } = this.#view;
     const corners = [[0, 0], [width, 0], [0, height], [width, height]].map(([x, y]) =>
-      this.deep ? this.#onPlane({ x: x!, y: y! }, 0) : this.toMap({ x: x!, y: y! }),
+      this.deep ? this.#onPlane({ x: x!, y: y! }, 0) : this.#under({ x: x!, y: y! }),
     );
     const xs = corners.map((corner) => corner.x);
     const ys = corners.map((corner) => corner.y);
@@ -160,7 +184,7 @@ export class Camera {
     const next = levels[levels.indexOf(this.zoom) + direction];
     if (!next) return false;
     const at = anchor ?? { x: this.#view.width / 2, y: this.#view.height / 2 };
-    const held = this.toMap(at);
+    const held = this.#under(at);
     const wasDeep = this.deep;
     this.zoom = next;
     if (this.#ground && (wasDeep || next > FLAT)) {
@@ -187,8 +211,8 @@ export class Camera {
     if (this.#hold) {
       // The land under the pointer stays there. Two rounds are enough, because the steps are small.
       for (let round = 0; round < 2; round++) {
-        const now = this.deep ? this.#castRay(this.#hold.at) : this.toMap(this.#hold.at);
-        this.center = { x: this.center.x + this.#hold.map.x - now.x, y: this.center.y + this.#hold.map.y - now.y };
+        const now = this.#under(this.#hold.at);
+        this.center = { x: this.center.x + across(now.x, this.#hold.map.x, this.map.width), y: this.center.y + this.#hold.map.y - now.y };
         this.#clamp();
       }
     }
@@ -252,7 +276,8 @@ export class Camera {
     return { x: from.x + way.x * below, y: from.y + way.y * below };
   }
 
-  /** Keeps the map covering the view, or centered when it is smaller than the view. */
+  /** Keeps the map from the top to the bottom of the view, or centered when it is lower than the view.
+   * To the east and west it has no end. */
   #clamp(): void {
     const scale = this.scale;
     const fit = (value: number, map: number, view: number) => {
@@ -260,7 +285,7 @@ export class Camera {
       return half * 2 >= map ? map / 2 : Math.min(Math.max(value, half), map - half);
     };
     this.center = {
-      x: fit(this.center.x, this.map.width, this.#view.width),
+      x: wrap(this.center.x, this.map.width),
       y: fit(this.center.y, this.map.height, this.#view.height),
     };
   }

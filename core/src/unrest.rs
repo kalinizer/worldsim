@@ -8,6 +8,7 @@ use crate::{
 
 impl History {
     pub fn face_unrest(&mut self) {
+        self.lose_loose_land();
         for id in self.realms() {
             if !self.is_alive(id) {
                 continue;
@@ -125,7 +126,50 @@ impl History {
         id
     }
 
-    /// The realm ends. Its larger towns may each carry on alone, and the rest goes wild.
+    /// The heirs of a fallen realm lose its far lands one by one, over a lifetime or two.
+    fn lose_loose_land(&mut self) {
+        let due: Vec<(u16, u16)> = self
+            .loose
+            .iter()
+            .filter(|&(_, &(_, year))| year <= self.year)
+            .map(|(&region, &(heir, _))| (region, heir))
+            .collect();
+        for (region, heir) in due {
+            self.loose.remove(&region);
+            let town = self.settled[region as usize];
+            let lost = self.owner[region as usize] == heir
+                && !(town != 0 && self.civ(heir).capital == town);
+            // An heir that has found its feet keeps what it has.
+            if !lost || self.dice.unrest.chance(0.6 * self.civ(heir).stability) {
+                continue;
+            }
+            self.owner[region as usize] = 0;
+            if town != 0 {
+                let knowledge = self.civ(heir).knowledge;
+                self.let_go(town, knowledge);
+            }
+        }
+    }
+
+    /// A town left without a ruler becomes a free tribe again, or is abandoned.
+    fn let_go(&mut self, town: u16, knowledge: f64) {
+        if !self.dice.unrest.chance(0.5) {
+            self.end_settlement(town);
+            return;
+        }
+        let region = self.settlements[town as usize].region;
+        let culture = self.world.regions[region as usize].culture;
+        let name = self.namer.people(culture);
+        let mut tribe = Civ::new_tribe(name, culture, region, self.year, &mut self.dice.unrest);
+        tribe.knowledge = (knowledge * 0.6).min(0.5);
+        tribe.capital = town;
+        let tribe = self.add_civ(tribe);
+        self.settlements[town as usize].civ = tribe;
+        self.settlements[town as usize].size = size::VILLAGE;
+    }
+
+    /// The realm ends. Its larger towns may each carry on alone. They take all of its land, but
+    /// what lies far from them slips away again over the next decades.
     pub fn collapse(&mut self, id: u16) {
         self.end_wars_of(id);
         let land = self.regions_of(id);
@@ -155,16 +199,18 @@ impl History {
         }
 
         let mut shares: Vec<Vec<u16>> = vec![Vec::new(); seats.len()];
+        let mut far: Vec<(f64, u16, usize)> = Vec::new();
         for &region in &land {
             let mut nearest: Option<(f64, usize)> = None;
             for (index, &seat) in seats.iter().enumerate() {
                 let away = self.distance(self.settlements[seat as usize].region, region);
-                if away < 52.0 && nearest.is_none_or(|(least, _)| away < least) {
+                if nearest.is_none_or(|(least, _)| away < least) {
                     nearest = Some((away, index));
                 }
             }
             match nearest {
-                Some((_, index)) => shares[index].push(region),
+                Some((away, index)) if away < 52.0 => shares[index].push(region),
+                Some((away, index)) => far.push((away, region, index)),
                 None => self.owner[region as usize] = 0,
             }
             self.people[region as usize] *= 0.90;
@@ -175,6 +221,13 @@ impl History {
             let kept = self.dice.unrest.range(0.88, 0.98);
             heirs.push(self.raise_realm(id, seats[index], share, kept));
         }
+        for (away, region, index) in far {
+            self.give(region, heirs[index]);
+            // The furthest land goes first.
+            let holds = (70.0 - 0.35 * (away - 52.0)).max(12.0) * self.dice.unrest.range(0.1, 1.3);
+            self.loose
+                .insert(region, (heirs[index], self.year + 1 + holds as i32));
+        }
 
         // Towns left without a ruler become free tribes again, or are abandoned.
         for &(_, town) in &towns {
@@ -182,19 +235,8 @@ impl History {
             if self.owner[region as usize] != 0 {
                 continue;
             }
-            if self.dice.unrest.chance(0.5) {
-                let culture = self.world.regions[region as usize].culture;
-                let name = self.namer.people(culture);
-                let mut tribe =
-                    Civ::new_tribe(name, culture, region, self.year, &mut self.dice.unrest);
-                tribe.knowledge = (self.civ(id).knowledge * 0.6).min(0.5);
-                tribe.capital = town;
-                let tribe = self.add_civ(tribe);
-                self.settlements[town as usize].civ = tribe;
-                self.settlements[town as usize].size = size::VILLAGE;
-            } else {
-                self.end_settlement(town);
-            }
+            let knowledge = self.civ(id).knowledge;
+            self.let_go(town, knowledge);
         }
 
         let (old, home) = (self.civ(id).name.clone(), self.civ(id).home);

@@ -1,5 +1,6 @@
 import type { Changes, HistoryEvent, Lands } from "../contract";
 import type { Feature, View, World } from "../feature";
+import { across } from "../map/round";
 import { make } from "../ui/dom";
 import { eventText } from "../ui/text";
 import { formatYear } from "../year";
@@ -188,12 +189,14 @@ export function setUp(world: World): Feature {
       return;
     }
     const from = { ...map.camera.center };
+    // The short way, even if that leads across the edge of the map.
+    const goal = { x: from.x + across(from.x, spot.x, map.camera.map.width), y: spot.y };
     let began = -1;
     map.animate((now) => {
       if (id !== glideId) return false;
       if (began < 0) began = now;
       const t = Math.min(1, (now - began) / GLIDE_MS);
-      const at = glideAt(from, spot, t);
+      const at = glideAt(from, goal, t);
       map.centerOn(at.x, at.y);
       return t < 1;
     });

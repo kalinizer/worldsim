@@ -7,6 +7,7 @@
     "core": "cd .. && wasm-pack build core --target web --out-dir ../web/src/core-pkg",
     "dev": "vite",
     "build": "tsc && vite build",
+    "app": "npm run build && electron43 --ozone-platform=x11 ../app",
     "typecheck": "tsc",
     "test": "vitest run"
   },

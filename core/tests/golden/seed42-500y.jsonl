@@ -1,54 +1,59 @@
-{"id":1,"year":-2968,"type":1,"civs":[5],"region":1108,"major":false,"epoch":false,"text":"*Warimanka* clans settled the Chanripampa plain."}
-{"id":2,"year":-2950,"type":1,"civs":[35,14],"region":1009,"major":false,"epoch":false,"text":"A quarrel split the *Batorugol*. The *Khalalab* left for Hadriyun."}
-{"id":3,"year":-2947,"type":1,"civs":[20],"region":747,"major":false,"epoch":false,"text":"The *Makou* gave up wandering and built huts at *Orapu*."}
-{"id":4,"year":-2946,"type":1,"civs":[25],"region":363,"major":false,"epoch":false,"text":"The *Pelala* gave up wandering and built huts at *Anoupu*."}
-{"id":5,"year":-2944,"type":1,"civs":[26],"region":569,"major":false,"epoch":false,"text":"The *Batorgol* gave up wandering and built huts at *Ogotolgoi*."}
-{"id":6,"year":-2937,"type":1,"civs":[36,17],"region":1115,"major":false,"epoch":false,"text":"*Rashunab* hunters left the *Safiralami* to follow the herds to Rasharah."}
-{"id":7,"year":-2935,"type":1,"civs":[6],"region":463,"major":false,"epoch":false,"text":"The *Tikinai* gave up wandering and built huts at *Tikinapu*."}
-{"id":8,"year":-2929,"type":1,"civs":[37,21],"region":629,"major":false,"epoch":false,"text":"A quarrel split the *Tuskokonta*. The *Kionawanee* left for Kionawee."}
-{"id":9,"year":-2924,"type":1,"civs":[4],"region":1118,"major":false,"epoch":false,"text":"The *Qasimiymi* gave up wandering and built huts at *Zahruniq*."}
-{"id":10,"year":-2923,"type":6,"civs":[27],"region":58,"major":false,"epoch":false,"text":"Frost came early to the north of *Tasharush*, and harvests thinned."}
-{"id":11,"year":-2923,"type":1,"civs":[11],"region":493,"major":false,"epoch":false,"text":"The *Tamimaru* gave up wandering and built huts at *Dararmar*."}
-{"id":12,"year":-2919,"type":1,"civs":[17],"region":1095,"major":false,"epoch":false,"text":"The *Safiralami* gave up wandering and built huts at *Sahlunmah*."}
-{"id":13,"year":-2917,"type":1,"civs":[38,30],"region":1088,"major":false,"epoch":false,"text":"A quarrel split the *Yanallacha*. The *Halund* left for Eldheim."}
-{"id":14,"year":-2903,"type":1,"civs":[19],"region":1195,"major":false,"epoch":false,"text":"The first fields were sown at *Farisadan* by the *Skarur*."}
-{"id":15,"year":-2900,"type":1,"civs":[36],"region":1115,"major":false,"epoch":false,"text":"The first fields were sown at *Rasharah* by the *Rashunab*."}
-{"id":16,"year":-2899,"type":1,"civs":[14],"region":901,"major":false,"epoch":false,"text":"The first fields were sown at *Sukhtadai* by the *Batorugol*."}
-{"id":17,"year":-2892,"type":1,"civs":[35],"region":1009,"major":false,"epoch":false,"text":"The *Khalalab* gave up wandering and built huts at *Hadriyun*."}
-{"id":18,"year":-2869,"type":1,"civs":[39,13],"region":51,"major":false,"epoch":false,"text":"The *Kionakopa* parted from the *Tawawan* and set out for Chenoakochee."}
-{"id":19,"year":-2856,"type":1,"civs":[40,37],"region":915,"major":false,"epoch":false,"text":"A quarrel split the *Kionawanee*. The *Chaconiki* left for Pawaniquah."}
-{"id":20,"year":-2850,"type":1,"civs":[41,34],"region":666,"major":false,"epoch":false,"text":"A quarrel split the *Lola*. The *Haniru* left for Naluhani."}
-{"id":21,"year":-2843,"type":1,"civs":[37],"region":783,"major":false,"epoch":false,"text":"*Kionawanee* clans settled the Tuskoloosa shore."}
-{"id":22,"year":-2842,"type":1,"civs":[42,12],"region":568,"major":false,"epoch":false,"text":"The *Uyanrait* parted from the *Temush* and set out for Batororda."}
-{"id":23,"year":-2823,"type":1,"civs":[18],"region":1214,"major":false,"epoch":false,"text":"*Bahrami* clans settled the Rashiq plain."}
-{"id":24,"year":-2820,"type":1,"civs":[29],"region":195,"major":false,"epoch":false,"text":"The *Tashabush* gave up wandering and built huts at *Nuraban*."}
-{"id":25,"year":-2813,"type":1,"civs":[43,22],"region":804,"major":false,"epoch":false,"text":"*Yathunami* hunters left the *Uyanjin* to follow the herds to Wadilrah."}
-{"id":26,"year":-2811,"type":1,"civs":[3],"region":821,"major":false,"epoch":false,"text":"The first fields were sown at *Tuskoquah* by the *Pawakonta*."}
-{"id":27,"year":-2798,"type":1,"civs":[15],"region":382,"major":false,"epoch":false,"text":"The *Burugol* gave up wandering and built huts at *Jargakhan*."}
-{"id":28,"year":-2794,"type":1,"civs":[27],"region":65,"major":false,"epoch":false,"text":"*Tasharush* clans settled the Zinkand shore."}
-{"id":29,"year":-2792,"type":1,"civs":[44,16],"region":361,"major":false,"epoch":false,"text":"A quarrel split the *Kaini*. The *Tikirani* left for Kaihani."}
-{"id":30,"year":-2789,"type":1,"civs":[45,27],"region":163,"major":false,"epoch":false,"text":"The *Loraa* parted from the *Tasharush* and set out for Lonati."}
-{"id":31,"year":-2779,"type":1,"civs":[39],"region":51,"major":false,"epoch":false,"text":"*Kionakopa* clans settled the Chenoakochee river valley."}
-{"id":32,"year":-2773,"type":1,"civs":[33],"region":412,"major":false,"epoch":false,"text":"The first fields were sown at *Rarapu* by the *Manolaru*."}
-{"id":33,"year":-2766,"type":1,"civs":[30],"region":1161,"major":false,"epoch":false,"text":"The *Yanallacha* gave up wandering and built huts at *Rumitambo*."}
-{"id":34,"year":-2763,"type":1,"civs":[41],"region":617,"major":false,"epoch":false,"text":"The *Haniru* gave up wandering and built huts at *Sefapu*."}
-{"id":35,"year":-2759,"type":6,"civs":[27],"region":65,"major":false,"epoch":false,"text":"The climate eased, and *Tasharush* saw ordinary winters again."}
-{"id":36,"year":-2758,"type":1,"civs":[46,14],"region":744,"major":false,"epoch":false,"text":"*Khentagai* hunters left the *Batorugol* to follow the herds to Gantolgoi."}
-{"id":37,"year":-2720,"type":1,"civs":[40],"region":935,"major":false,"epoch":false,"text":"*Chaconiki* clans settled the Mohanahanna river valley."}
-{"id":38,"year":-2708,"type":1,"civs":[12],"region":481,"major":false,"epoch":false,"text":"*Temush* clans settled the Ashartal river valley."}
-{"id":39,"year":-2708,"type":1,"civs":[44],"region":361,"major":false,"epoch":false,"text":"*Tikirani* clans settled the Kaihani shore."}
-{"id":40,"year":-2701,"type":1,"civs":[16],"region":129,"major":false,"epoch":false,"text":"The *Kaini* gave up wandering and built huts at *Nalukonui*."}
-{"id":41,"year":-2689,"type":1,"civs":[22],"region":818,"major":false,"epoch":false,"text":"The first fields were sown at *Batortolgoi* by the *Uyanjin*."}
-{"id":42,"year":-2684,"type":1,"civs":[8],"region":503,"major":false,"epoch":false,"text":"The first fields were sown at *Kaiumea* by the *Tikiua*."}
-{"id":43,"year":-2663,"type":1,"civs":[2],"region":105,"major":false,"epoch":false,"text":"The first fields were sown at *Tamubad* by the *Ulimush*."}
-{"id":44,"year":-2660,"type":7,"civs":[30],"region":1161,"major":false,"epoch":false,"text":"*Rumitambo* became *Tupallamarka* in the speech of the *Rumiqa*."}
-{"id":45,"year":-2655,"type":7,"civs":[2],"region":105,"major":false,"epoch":false,"text":"Young *Orula* families set out from Tamubad to find Haninamea."}
-{"id":46,"year":-2635,"type":1,"civs":[38],"region":1087,"major":false,"epoch":false,"text":"The first fields were sown at *Waririwasi* by the *Halund*."}
-{"id":47,"year":-2631,"type":1,"civs":[7],"region":736,"major":false,"epoch":false,"text":"*Bahralab* clans settled the Tariqsif plain."}
-{"id":48,"year":-2611,"type":1,"civs":[46],"region":806,"major":false,"epoch":false,"text":"*Khentagai* clans settled the Khentarda plain."}
-{"id":49,"year":-2560,"type":1,"civs":[14],"region":901,"major":true,"epoch":false,"text":"The clans around *Sukhtadai* swore loyalty to the chief of *Batorugol*."}
-{"id":50,"year":-2557,"type":1,"civs":[47,23],"region":63,"major":false,"epoch":false,"text":"A quarrel split the *Hanirai*. The *Sefalaru* left for Raramea."}
-{"id":51,"year":-2543,"type":1,"civs":[31],"region":199,"major":false,"epoch":false,"text":"The first fields were sown at *Ozkand* by the *Ozid*."}
-{"id":52,"year":-2525,"type":7,"civs":[25],"region":363,"major":false,"epoch":false,"text":"*Anoupu* became *Loupu* in the speech of the *Orula*."}
-{"id":53,"year":-2511,"type":1,"civs":[43],"region":729,"major":false,"epoch":false,"text":"The *Yathunami* gave up wandering and built huts at *Ogogutolgoi*."}
-{"year":-2499,"stateHash":"6c5f5987e3aefb64"}
+{"id":1,"year":-2950,"type":1,"civs":[35,24],"region":895,"major":false,"epoch":false,"text":"A quarrel split the *Temugugai*. The *Taralithra* left for Chandraligiri."}
+{"id":2,"year":-2946,"type":1,"civs":[36,4],"region":1043,"major":false,"epoch":false,"text":"A quarrel split the *Ndolalitswa*. The *Thanivalo* left for Sukovachai."}
+{"id":3,"year":-2940,"type":1,"civs":[2],"region":1238,"major":false,"epoch":false,"text":"The first fields were sown at *Ndolangoro* by the *Chilitswa*."}
+{"id":4,"year":-2936,"type":1,"civs":[34],"region":1247,"major":false,"epoch":false,"text":"The *Tumaa* gave up wandering and built huts at *Keokonui*."}
+{"id":5,"year":-2931,"type":1,"civs":[37,33],"region":558,"major":false,"epoch":false,"text":"A quarrel split the *Pachakacha*. The *Tikirai* left for Keokoti."}
+{"id":6,"year":-2930,"type":1,"civs":[38,36],"region":874,"major":false,"epoch":false,"text":"A quarrel split the *Thanivalo*. The *Yanallacha* left for Antatambo."}
+{"id":7,"year":-2926,"type":1,"civs":[30],"region":544,"major":false,"epoch":false,"text":"The *Jargadur* gave up wandering and built huts at *Lysolmor*."}
+{"id":8,"year":-2923,"type":6,"civs":[7],"region":10,"major":false,"epoch":false,"text":"Frost came early to the north of *Feijiashu*, and harvests thinned."}
+{"id":9,"year":-2922,"type":1,"civs":[24],"region":990,"major":false,"epoch":false,"text":"*Temugugai* clans settled the Ratnaligiri plain."}
+{"id":10,"year":-2918,"type":1,"civs":[39,6],"region":995,"major":false,"epoch":false,"text":"A quarrel split the *Sinchirinka*. The *Urqucha* left for Wariribamba."}
+{"id":11,"year":-2909,"type":1,"civs":[13],"region":1138,"major":false,"epoch":false,"text":"*Nakhothamon* clans settled the Phraniburi river valley."}
+{"id":12,"year":-2908,"type":1,"civs":[40,10],"region":114,"major":false,"epoch":false,"text":"The *Tumanau* parted from the *Rongxishu* and set out for Anohani."}
+{"id":13,"year":-2908,"type":1,"civs":[41,11],"region":697,"major":false,"epoch":false,"text":"*Manolaru* hunters left the *Tankola* to follow the herds to Maklaloa."}
+{"id":14,"year":-2900,"type":1,"civs":[16],"region":933,"major":false,"epoch":false,"text":"The first fields were sown at *Taramakota* by the *Hemathra*."}
+{"id":15,"year":-2899,"type":1,"civs":[11],"region":553,"major":false,"epoch":false,"text":"The *Tankola* gave up wandering and built huts at *Manokoti*."}
+{"id":16,"year":-2889,"type":1,"civs":[21],"region":881,"major":false,"epoch":false,"text":"The *Manokola* gave up wandering and built huts at *Rananui*."}
+{"id":17,"year":-2877,"type":1,"civs":[42,6],"region":930,"major":false,"epoch":false,"text":"The *Wamanri* parted from the *Sinchirinka* and set out for Pacharillacta."}
+{"id":18,"year":-2876,"type":1,"civs":[27],"region":557,"major":false,"epoch":false,"text":"The first fields were sown at *Haninahani* by the *Kaikola*."}
+{"id":19,"year":-2876,"type":1,"civs":[38],"region":809,"major":false,"epoch":false,"text":"The first fields were sown at *Yanallacocha* by the *Yanallacha*."}
+{"id":20,"year":-2873,"type":1,"civs":[26],"region":663,"major":false,"epoch":false,"text":"The first fields were sown at *Illamatambo* by the *Pachakamara*."}
+{"id":21,"year":-2872,"type":1,"civs":[10],"region":19,"major":false,"epoch":false,"text":"*Rongxishu* clans settled the Zhenshan river delta."}
+{"id":22,"year":-2864,"type":1,"civs":[36],"region":954,"major":false,"epoch":false,"text":"*Thanivalo* clans settled the Intitambo shore."}
+{"id":23,"year":-2859,"type":1,"civs":[43,1],"region":135,"major":false,"epoch":false,"text":"A quarrel split the *Brynolyr*. The *Gwenyth* left for Wynveth."}
+{"id":24,"year":-2858,"type":1,"civs":[23],"region":56,"major":false,"epoch":false,"text":"*Feinmin* clans settled the Yunjiazhou plain."}
+{"id":25,"year":-2857,"type":1,"civs":[22],"region":1023,"major":false,"epoch":false,"text":"The first fields were sown at *Peluti* by the *Haniuru*."}
+{"id":26,"year":-2837,"type":1,"civs":[35],"region":885,"major":false,"epoch":false,"text":"The *Taralithra* gave up wandering and built huts at *Gajananagar*."}
+{"id":27,"year":-2837,"type":1,"civs":[42],"region":930,"major":false,"epoch":false,"text":"The *Wamanri* gave up wandering and built huts at *Pacharillacta*."}
+{"id":28,"year":-2826,"type":1,"civs":[33],"region":407,"major":false,"epoch":false,"text":"The *Pachakacha* gave up wandering and built huts at *Antaribamba*."}
+{"id":29,"year":-2810,"type":7,"civs":[10],"region":19,"major":false,"epoch":false,"text":"Some of the *Yunximin* grew too many for Zhenshan and left for Qingjiakou."}
+{"id":30,"year":-2809,"type":1,"civs":[8],"region":425,"major":false,"epoch":false,"text":"*Uyanagol* clans settled the Sukhkhan river valley."}
+{"id":31,"year":-2809,"type":1,"civs":[37],"region":569,"major":false,"epoch":false,"text":"*Tikirai* clans settled the Tumauloa river valley."}
+{"id":32,"year":-2795,"type":1,"civs":[3],"region":280,"major":false,"epoch":false,"text":"The *Brynisa* gave up wandering and built huts at *Bryniryn*."}
+{"id":33,"year":-2795,"type":1,"civs":[20],"region":287,"major":false,"epoch":false,"text":"*Rhosyr* clans settled the Gwenymor shore."}
+{"id":34,"year":-2792,"type":1,"civs":[41],"region":752,"major":false,"epoch":false,"text":"*Manolaru* clans settled the Kailanui plain."}
+{"id":35,"year":-2784,"type":1,"civs":[6],"region":1027,"major":false,"epoch":false,"text":"The *Sinchirinka* gave up wandering and built huts at *Sriniphum*."}
+{"id":36,"year":-2771,"type":1,"civs":[9],"region":332,"major":false,"epoch":false,"text":"The *Kainau* gave up wandering and built huts at *Manolapu*."}
+{"id":37,"year":-2769,"type":1,"civs":[43],"region":32,"major":false,"epoch":false,"text":"*Gwenyth* clans settled the Elanimor shore."}
+{"id":38,"year":-2768,"type":1,"civs":[12],"region":417,"major":false,"epoch":false,"text":"The *Keokoru* gave up wandering and built huts at *Anounui*."}
+{"id":39,"year":-2759,"type":6,"civs":[7],"region":10,"major":false,"epoch":false,"text":"The climate eased, and *Feijiashu* saw ordinary winters again."}
+{"id":40,"year":-2757,"type":1,"civs":[44,17],"region":441,"major":false,"epoch":false,"text":"*Aelolian* hunters left the *Altanujin* to follow the herds to Gwenlin."}
+{"id":41,"year":-2751,"type":1,"civs":[45,44],"region":622,"major":false,"epoch":false,"text":"*Batorguguz* hunters left the *Aelolian* to follow the herds to Erderda."}
+{"id":42,"year":-2749,"type":1,"civs":[1],"region":48,"major":false,"epoch":false,"text":"*Brynolyr* clans settled the Yunxikou shore."}
+{"id":43,"year":-2735,"type":1,"civs":[29],"region":393,"major":false,"epoch":false,"text":"*Chandralidesh* clans settled the Hemanagiri river valley."}
+{"id":44,"year":-2732,"type":1,"civs":[15],"region":428,"major":false,"epoch":false,"text":"The *Tanala* gave up wandering and built huts at *Makrapu*."}
+{"id":45,"year":-2706,"type":1,"civs":[31],"region":1230,"major":false,"epoch":false,"text":"The first fields were sown at *Malavawat* by the *Thaniralay*."}
+{"id":46,"year":-2698,"type":1,"civs":[14],"region":1277,"major":false,"epoch":false,"text":"*Baguniam* clans settled the Battavawat shore."}
+{"id":47,"year":-2695,"type":1,"civs":[46,15],"region":657,"major":false,"epoch":false,"text":"A quarrel split the *Tanala*. The *Waikoi* left for Kainui."}
+{"id":48,"year":-2694,"type":1,"civs":[40],"region":92,"major":false,"epoch":false,"text":"The first fields were sown at *Tikirarua* by the *Tumanau*."}
+{"id":49,"year":-2645,"type":1,"civs":[45],"region":846,"major":false,"epoch":false,"text":"The first fields were sown at *Sukhtatolgoi* by the *Batorguguz*."}
+{"id":50,"year":-2603,"type":1,"civs":[7],"region":13,"major":false,"epoch":false,"text":"The first fields were sown at *Qingjiakou* by the *Feijiashu*."}
+{"id":51,"year":-2585,"type":7,"civs":[3],"region":83,"major":false,"epoch":false,"text":"Far from their kin, the *Xunhelin* around Gwenalin became the *Xunhelen*."}
+{"id":52,"year":-2584,"type":1,"civs":[13],"region":1138,"major":true,"epoch":false,"text":"The clans around *Phraniburi* swore loyalty to the chief of *Nakhothamon*."}
+{"id":53,"year":-2582,"type":1,"civs":[47,44],"region":726,"major":false,"epoch":false,"text":"*Dalanagol* hunters left the *Aelolian* to follow the herds to Khentadai."}
+{"id":54,"year":-2577,"type":3,"civs":[13],"region":1138,"major":true,"epoch":false,"text":"*Nakhothamon* was the first to irrigate their fields."}
+{"id":55,"year":-2562,"type":7,"civs":[42],"region":930,"major":false,"epoch":false,"text":"The *Sukomer* called *Pacharillacta* by a new name, *Pacharillact*."}
+{"id":56,"year":-2523,"type":1,"civs":[47],"region":767,"major":false,"epoch":false,"text":"*Dalanagol* clans settled the Dalanakhot plain."}
+{"id":57,"year":-2515,"type":1,"civs":[44],"region":499,"major":false,"epoch":false,"text":"The first fields were sown at *Aelerwen* by the *Aelolian*."}
+{"id":58,"year":-2513,"type":1,"civs":[46],"region":524,"major":false,"epoch":false,"text":"*Waikoi* clans settled the Nalunanui river valley."}
+{"year":-2499,"stateHash":"aeebc204b844db54"}

@@ -8,6 +8,7 @@ use crate::{
     effects::Effect,
     hash::StateHasher,
     history::History,
+    plates::across,
     records::hash_records,
     rng::Rng,
 };
@@ -498,7 +499,7 @@ impl History {
             &self.world.regions[rb as usize],
         );
         let (dx, dy) = (
-            i32::from(ha.x) - i32::from(hb.x),
+            across(f64::from(hb.x), f64::from(ha.x)) as i32,
             i32::from(ha.y) - i32::from(hb.y),
         );
         let (first, second) = if dy.abs() >= dx.abs() {

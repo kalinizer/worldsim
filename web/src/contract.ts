@@ -266,6 +266,8 @@ export type ToWorker =
   | { kind: "init"; seed: number }
   | { kind: "setSpeed"; yearsPerSecond: Speed }
   | { kind: "step" }
+  /** The last frame is on screen, so the next year may come. */
+  | { kind: "drawn" }
   | { kind: "getCiv"; requestId: number; id: number }
   | { kind: "getCity"; requestId: number; id: number };
 

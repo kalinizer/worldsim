@@ -4,6 +4,7 @@ import { scatter } from "../map/deep/heights";
 import { FALL } from "../map/deep/models";
 import type { Prop } from "../map/deep/land";
 import { SKY } from "../map/deep/towns";
+import { within, wrap } from "../map/round";
 import { pixelTexture } from "../map/view";
 import { SUMMER, seasonAt, seasonName, type Season } from "../map/season";
 import { SeasonPaint } from "./weather-paint";
@@ -76,7 +77,9 @@ export function setUp(world: World): Feature {
     map.changed();
   }
 
-  const count = Math.ceil((width + 2 * SPREAD) / SPREAD) * Math.ceil(height / SPREAD);
+  // The clouds drift around the world, so their rows have to close.
+  const row = Math.round(width / SPREAD);
+  const count = row * Math.ceil(height / SPREAD);
   function sky(): Prop[] {
     const current = season();
     map.setSeason(current);
@@ -85,15 +88,13 @@ export function setUp(world: World): Feature {
     const time = still.matches ? 0 : seconds();
     // From close by one looks through the clouds and sees their shadows and the rain.
     const solid = Math.min(0.85, Math.max(0, (17 - scale) / 9));
-    const across = Math.ceil((width + 2 * SPREAD) / SPREAD);
     const props: Prop[] = [];
     for (let n = 0; n < count; n++) {
       if (scatter(n, 401) > 0.62) continue;
-      const round = width + 2 * SPREAD;
-      const x = (((n % across) + scatter(n, 402)) * SPREAD + time * (0.55 + 0.3 * scatter(n, 403))) % round - SPREAD;
-      const y = (Math.floor(n / across) + scatter(n, 404)) * SPREAD;
-      if (x < bounds.left - 16 || x > bounds.right + 16 || y < bounds.top - 10 || y > bounds.bottom + 24) continue;
-      const cell = Math.min(height - 1, Math.max(0, Math.floor(y))) * width + Math.min(width - 1, Math.max(0, Math.floor(x)));
+      const x = wrap(((n % row) + scatter(n, 402)) * (width / row) + time * (0.55 + 0.3 * scatter(n, 403)), width);
+      const y = (Math.floor(n / row) + scatter(n, 404)) * SPREAD;
+      if (!within(x, bounds.left - 16, bounds.right + 16, width) || y < bounds.top - 10 || y > bounds.bottom + 24) continue;
+      const cell = Math.min(height - 1, Math.max(0, Math.floor(y))) * width + Math.floor(x);
       const biome = cells.biome[cell]!;
       const size = 0.8 + 0.8 * scatter(n, 405);
       // Clouds rain in turns, and never over deserts.

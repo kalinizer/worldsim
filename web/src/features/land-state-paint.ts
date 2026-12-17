@@ -187,8 +187,8 @@ export class LandPaint {
       } else if (r < 24) {
         put(this.fireA, i, WAR, 245);
         put(this.fireB, i, WAR, 140);
-        const side = i + 1;
-        if (this.cellRegion[side] === region && this.biome[side]! >= 2 && i % this.width < this.width - 1) {
+        const side = (i + 1) % this.width === 0 ? i + 1 - this.width : i + 1;
+        if (this.cellRegion[side] === region && this.biome[side]! >= 2) {
           put(this.fireA, side, WAR, 170);
           put(this.fireB, side, WAR, 245);
         }

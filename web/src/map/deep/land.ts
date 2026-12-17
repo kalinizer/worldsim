@@ -1,4 +1,5 @@
 import type { Camera } from "../camera";
+import { within, wrap } from "../round";
 import type { Season } from "../season";
 import { Heights, scatter } from "./heights";
 import { buildShape } from "./kit";
@@ -160,7 +161,7 @@ export class DeepLand {
       for (let i = 0; i + 1 < cells.length; i += stride) {
         const [[x0, y0], [x1, y1]] = [spot(i), spot(i + 1)];
         const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
-        const square = Math.floor(y / SQUARE) * across + Math.floor(x / SQUARE);
+        const square = Math.floor(y / SQUARE) * across + Math.floor(wrap(x, this.#cells.width) / SQUARE);
         let things = squares.get(square);
         if (!things) squares.set(square, (things = new Map()));
         const long = Math.hypot(x1 - x0, y1 - y0) + 0.12;
@@ -183,8 +184,8 @@ export class DeepLand {
   /** True on land that is not a river. */
   readonly #dry = (x: number, y: number): boolean => {
     const { width, height, biome, flags } = this.#cells;
-    if (x < 1 || y < 1 || x >= width - 1 || y >= height - 1) return false;
-    const i = Math.floor(y) * width + Math.floor(x);
+    if (y < 1 || y >= height - 1) return false;
+    const i = Math.floor(y) * width + Math.floor(wrap(x, width));
     return biome[i]! >= 2 && (flags[i]! & 1) === 0 && this.heights.at(x, y) > 0.12;
   };
 
@@ -199,8 +200,9 @@ export class DeepLand {
       const inner = [2, 4, 6.5, 7, 7, 8.5, 9, 9][look.size]!;
       const outer = inner * 1.7;
       for (let y = Math.max(0, Math.floor(look.y - outer)); y < Math.min(height, look.y + outer); y++) {
-        for (let x = Math.max(0, Math.floor(look.x - outer)); x < Math.min(width, look.x + outer); x++) {
-          const away = Math.hypot(x + 0.5 - look.x, y + 0.5 - look.y);
+        for (let column = Math.floor(look.x - outer); column < look.x + outer; column++) {
+          const x = wrap(column, width);
+          const away = Math.hypot(column + 0.5 - look.x, y + 0.5 - look.y);
           const cut = away < inner ? 255 : 255 * Math.max(0, 1 - (away - inner) / (outer - inner)) ** 1.5;
           this.#clear[y * width + x] = Math.max(this.#clear[y * width + x]!, cut);
         }
@@ -218,12 +220,13 @@ export class DeepLand {
     const gl = this.#gl;
     const eye = camera.eye;
     const bounds = camera.bounds;
+    const round = this.#cells.width;
     const pixel = Math.max(1, Math.round(canvas.height / LINES), eye.scale < 6 ? 1 : 2 * Math.round(picture.density));
     const low = { width: Math.ceil(canvas.width / pixel), height: Math.ceil(canvas.height / pixel) };
 
     // Everything that needs uploads comes first, before the state is set.
     if (this.#townsChanged) this.#clearWoods();
-    const seen = [...this.#towns.values()].filter(({ look: { x, y } }) => x > bounds.left - 12 && x < bounds.right + 12 && y > bounds.top - 14 && y < bounds.bottom + 16);
+    const seen = [...this.#towns.values()].filter(({ look: { x, y } }) => within(x, bounds.left - 12, bounds.right + 12, round) && y > bounds.top - 14 && y < bounds.bottom + 16);
     const far = eye.scale < FAR;
     const townKey = `${far} ${seen.map(({ look }) => look.id).join()}`;
     if (this.#townsChanged || townKey !== this.#townKey) {
@@ -249,7 +252,7 @@ export class DeepLand {
     }
     const moving: Things = new Map();
     for (const prop of picture.props) {
-      if (prop.x < bounds.left - 8 || prop.x > bounds.right + 8 || prop.y < bounds.top - 10 || prop.y > bounds.bottom + 14) continue;
+      if (!within(prop.x, bounds.left - 8, bounds.right + 8, round) || prop.y < bounds.top - 10 || prop.y > bounds.bottom + 14) continue;
       if (!this.#meshes.has(prop.model)) {
         const mesh = prop.carve ? carve(prop.carve.grid, prop.carve.unit, prop.carve.thick) : buildShape(prop.model);
         if (!mesh) continue;
@@ -331,38 +334,42 @@ export class DeepLand {
     bind(this.#thing);
     gl.bindVertexArray(this.#shapes);
     const set = this.#thing;
-    set.set("uGrow", 1);
-    const lying = (model: string) => LYING.has(model);
-    set.set("uGrow", eye.scale < FAR ? 1.5 : 1);
-    for (const batch of this.#squaresIn(bounds, (square) => this.#ways.get(square))) this.#drawBatch(batch, USE.lie, lying, GROUND_ORDER);
-    set.set("uGrow", 1);
-    this.#drawBatch(this.#townBatch, USE.lie, lying, GROUND_ORDER);
-    const near = eye.scale > 5;
-    // Far out, fewer and larger trees give the same green.
-    const full = Math.min(1, Math.max(0.2, eye.scale / 15));
-    const grow = Math.min(1.7, Math.max(1, 1 / Math.sqrt(full)));
-    const share = picture.bare ? full * 0.14 : full;
-    const standing = (model: string) => !LYING.has(model);
-    const dark = (model: string) => standing(model) && !NO_SHADOW.has(model);
-    if (near) {
-      gl.enable(gl.POLYGON_OFFSET_FILL);
-      gl.polygonOffset(-1, -2);
-      set.set("uLeafy", 0);
-      this.#drawBatch(this.#townBatch, USE.shadow, dark);
-      this.#drawBatch(this.#propBatch, USE.shadow, dark);
+    // Windows wider than half the world around also show things on the next copy of the map.
+    const wide = Math.max(eye.x - bounds.left, bounds.right - eye.x) + 12 > round / 2;
+    for (const side of wide ? [-1, 0, 1] : [0]) {
+      set.set("uSide", side);
+      const lying = (model: string) => LYING.has(model);
+      set.set("uGrow", eye.scale < FAR ? 1.5 : 1);
+      for (const batch of this.#squaresIn(bounds, (square) => this.#ways.get(square))) this.#drawBatch(batch, USE.lie, lying, GROUND_ORDER);
+      set.set("uGrow", 1);
+      this.#drawBatch(this.#townBatch, USE.lie, lying, GROUND_ORDER);
+      const near = eye.scale > 5;
+      // Far out, fewer and larger trees give the same green.
+      const full = Math.min(1, Math.max(0.2, eye.scale / 15));
+      const grow = Math.min(1.7, Math.max(1, 1 / Math.sqrt(full)));
+      const share = picture.bare ? full * 0.14 : full;
+      const standing = (model: string) => !LYING.has(model);
+      const dark = (model: string) => standing(model) && !NO_SHADOW.has(model);
+      if (near) {
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(-1, -2);
+        set.set("uLeafy", 0);
+        this.#drawBatch(this.#townBatch, USE.shadow, dark);
+        this.#drawBatch(this.#propBatch, USE.shadow, dark);
+        set.set("uGrow", grow);
+        for (const batch of plants) this.#drawBatch(batch, USE.plantShadow, () => true, [], share);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+      }
       set.set("uGrow", grow);
-      for (const batch of plants) this.#drawBatch(batch, USE.plantShadow, () => true, [], share);
-      gl.disable(gl.POLYGON_OFFSET_FILL);
+      for (const [leafy, wanted] of [[1, (model: string) => LEAFY.has(model)], [0, (model: string) => !LEAFY.has(model)]] as const) {
+        set.set("uLeafy", leafy);
+        for (const batch of plants) this.#drawBatch(batch, USE.plant, wanted, [], share);
+      }
+      set.set("uGrow", far ? 1 : Math.min(1.5, Math.max(1, 12 / eye.scale)));
+      this.#drawBatch(this.#townBatch, USE.stand, standing);
+      set.set("uGrow", Math.min(2.2, Math.max(1, 13 / eye.scale)));
+      this.#drawBatch(this.#propBatch, USE.stand, standing);
     }
-    set.set("uGrow", grow);
-    for (const [leafy, wanted] of [[1, (model: string) => LEAFY.has(model)], [0, (model: string) => !LEAFY.has(model)]] as const) {
-      set.set("uLeafy", leafy);
-      for (const batch of plants) this.#drawBatch(batch, USE.plant, wanted, [], share);
-    }
-    set.set("uGrow", far ? 1 : Math.min(1.5, Math.max(1, 12 / eye.scale)));
-    this.#drawBatch(this.#townBatch, USE.stand, standing);
-    set.set("uGrow", Math.min(2.2, Math.max(1, 13 / eye.scale)));
-    this.#drawBatch(this.#propBatch, USE.stand, standing);
 
     // Blow it up onto the canvas.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -438,7 +445,8 @@ export class DeepLand {
     const across = Math.ceil(width / SQUARE);
     const found: Batch[] = [];
     for (let y = Math.max(0, Math.floor((bounds.top - 2) / SQUARE)); y * SQUARE < Math.min(height, bounds.bottom + 14); y++) {
-      for (let x = Math.max(0, Math.floor((bounds.left - 2) / SQUARE)); x * SQUARE < Math.min(width, bounds.right + 2); x++) {
+      for (let x = 0; x < across; x++) {
+        if (!within((x + 1) * SQUARE, bounds.left - 2, bounds.right + 2 + SQUARE, width)) continue;
         const batch = get(y * across + x, x * SQUARE, y * SQUARE);
         if (batch) found.push(batch);
       }

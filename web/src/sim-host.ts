@@ -4,8 +4,8 @@ import { Pacer } from "./pacer";
 
 type Post = (message: FromWorker, transfer: ArrayBuffer[]) => void;
 
-/** Time spent on ticks per beat. Beats come every 33 ms, so messages still get through. */
-const TICK_BUDGET_MS = 25;
+/** A page that stops answering, such as one the browser put to sleep, does not stop history. */
+const PATIENCE_MS = 1_500;
 
 /** Runs the core and answers messages. Kept apart from the worker so tests can use it. */
 export class SimHost {
@@ -15,6 +15,8 @@ export class SimHost {
   #pacer = new Pacer();
   #sim: Sim | null = null;
   #regionSlots = 0;
+  /** When the last frame went out, or null once the page has drawn it. */
+  #undrawn: number | null = null;
 
   constructor(memory: WebAssembly.Memory, post: Post, clock: () => number) {
     this.#memory = memory;
@@ -33,6 +35,10 @@ export class SimHost {
       case "setSpeed":
         this.#pacer.setSpeed(message.yearsPerSecond, this.#clock());
         break;
+      case "drawn":
+        this.#undrawn = null;
+        this.beat();
+        break;
       case "step":
         sim.tick();
         this.#sendFrame(sim);
@@ -50,12 +56,14 @@ export class SimHost {
     }
   }
 
-  /** One beat of the clock: run the years that are due and report them together. */
+  /** One beat of the clock: run the next year if it is due and the page has drawn the last one. */
   beat(): void {
     const sim = this.#sim;
-    if (!sim) return;
-    const years = this.#pacer.run(this.#clock, TICK_BUDGET_MS, () => sim.tick());
-    if (years > 0) this.#sendFrame(sim);
+    const now = this.#clock();
+    if (!sim || (this.#undrawn !== null && now - this.#undrawn < PATIENCE_MS)) return;
+    if (!this.#pacer.due(now)) return;
+    sim.tick();
+    this.#sendFrame(sim);
   }
 
   #start(seed: number): void {
@@ -98,6 +106,7 @@ export class SimHost {
       state: this.#copyU8(sim.region_state_ptr(), slots),
       development: this.#copyU8(sim.region_development_ptr(), slots),
     };
+    this.#undrawn = this.#clock();
     this.#post({ kind: "frame", changes, lands }, Object.values(lands).map((array) => array.buffer));
   }
 

@@ -230,9 +230,23 @@ The history targets are the same as for version 2.
 | Event text repeats | Several templates per event, picked with the seeded generator. |
 | Scope grows | Anything in the list below waits until after M6. |
 
+## Version 4: a round world and its own window
+
+Branch `v4/round-world`, finished 2026-12-17.
+
+- **Every year is drawn.** The simulation runs one year, then waits until the page has drawn it. Before, a slow machine showed up to 17 years in one picture. On a machine without a graphics card, 25 years per second now becomes as many as it can draw.
+- **Realms crumble.** When an empire falls, its far lands slip away over about 1 to 90 years instead of all in one.
+- **No edge.** The core's map closes up in the east and west: land, weather, realms, roads and wars cross it. The page repeats the map without end.
+- **Smoother climate.** Winds turn gradually from one latitude to the next, so forests no longer end in straight lines.
+- **Its own window.** `npm run app` in `web/` starts the game with the installed Electron 43 (`app/main.js`). It loads only its own files.
+
+Checked: all core tests, golden run (updated on purpose), 60 worlds with every target above 90%, 237 unit tests, 58 browser tests on a real graphics card.
+
+Next: the god game, proposed in `docs/god-mode.md`.
+
 ## Not built
 
-Saving and loading, editing the world, phone layouts and a wrapping world map. The "Cut for now" list in `VISION.md` stays out of version 2 as well.
+Saving and loading, editing the world and phone layouts. The "Cut for now" list in `VISION.md` stays out of version 2 as well.
 
 Saving is less of a loss than it sounds: the same seed on the same version always replays the same history.
 

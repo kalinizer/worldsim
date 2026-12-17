@@ -26,7 +26,7 @@ export class SeasonPaint {
         const kind = biome[cell]!;
         if (kind < FIRST_LAND_BIOME || kind === JUNGLE || kind === DESERT || kind === SNOW) continue;
         // Neighbors in groups of 3 x 3 change at about the same time, so snow lies in patches.
-        const order = 0.55 * swirl(x / 16, y / 16) + 0.25 * swirl(x / 3 + 900, y / 3) + 0.2 * scatter(cell, 5);
+        const order = 0.55 * swirl(x / 16, y / 16, width / 16) + 0.25 * swirl(x / 3 + 900, y / 3, width / 3) + 0.2 * scatter(cell, 5);
         row.push({ cell, biome: kind, rise: 13 * (Math.max(0, elevation[cell]! - 100) / 155) ** 1.6, order });
       }
       this.#cells.push(row);

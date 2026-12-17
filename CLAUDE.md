@@ -2,7 +2,7 @@
 
 A zero-player world history simulator. You press start and watch a generated world go from wandering tribes to the space age, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
 
-Versions 1, 2 and 3 are finished. Together they cover everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut. Version 3 added cultures with their own buildings, seasons, drifting plates, realms that plan, and the globe.
+Versions 1 to 4 are finished. Together they cover everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut. Version 3 added cultures with their own buildings, seasons, drifting plates, realms that plan, and the globe. Version 4 made the map go around without an edge and added the app window.
 
 ## Read first
 
@@ -17,6 +17,7 @@ Versions 1, 2 and 3 are finished. Together they cover everything in `VISION.md` 
 
 - `core/`: Rust simulation, compiled to WebAssembly with wasm-bindgen and wasm-pack. No browser code here.
 - `web/`: TypeScript + Vite. PixiJS draws the map, plain HTML/CSS draws the UI panels.
+- `app/`: a small Electron program that shows the built page in its own window. No game code here.
 - The core runs inside a Web Worker. The main thread only renders and handles input.
 - Dev machine: CachyOS, 16 GB RAM, hard disk. Keep dependencies few and builds small.
 
@@ -32,6 +33,7 @@ wasm-pack build core --target web --out-dir ../web/src/core-pkg
 # web
 cd web && npm install
 npm run dev          # local dev server
+npm run app          # the game in its own window (needs electron43)
 npm test             # Vitest
 npx playwright test  # end-to-end and screenshots
 

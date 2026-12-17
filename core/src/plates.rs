@@ -46,8 +46,8 @@ pub struct Plates {
     warp: Noise,
 }
 
-/// The world is round, so east and west meet.
-fn across(from: f64, to: f64) -> f64 {
+/// How far `to` lies east of `from`, the short way round. The world is round, so east and west meet.
+pub fn across(from: f64, to: f64) -> f64 {
     let d = to - from;
     if d > W / 2.0 {
         d - W
@@ -104,10 +104,7 @@ impl Plates {
         };
         // The plate slides over the hot spot, so the older cones have drifted along with it.
         for _ in 0..2 + rng.below(3) {
-            let (x, y) = (
-                110.0 + (W - 220.0) * rng.fraction(),
-                90.0 + (H - 180.0) * rng.fraction(),
-            );
+            let (x, y) = (W * rng.fraction(), 90.0 + (H - 180.0) * rng.fraction());
             let plate = &plates.list[usize::from(plates.at(x, y).plate) - 1];
             let (dx, dy) = (plate.dx, plate.dy);
             for age in 0..4 + rng.below(4) {
@@ -123,8 +120,8 @@ impl Plates {
 
     pub fn at(&self, x: f64, y: f64) -> Crust {
         // Borders wind like coasts do.
-        let wx = x + 34.0 * self.warp.layered(x / 95.0, y / 95.0, 4);
-        let wy = y + 34.0 * self.warp.layered(x / 95.0 + 37.0, y / 95.0 + 71.0, 4);
+        let wx = x + 34.0 * self.warp.rolled(x, y, 95.0, (0.0, 0.0), 4);
+        let wy = y + 34.0 * self.warp.rolled(x, y, 95.0, (37.0, 71.0), 4);
         let (mut first, mut second) = ((f64::MAX, 0), (f64::MAX, 0));
         for (index, plate) in self.list.iter().enumerate() {
             let d = across(wx, plate.x).powi(2) + (plate.y - wy).powi(2);
@@ -149,12 +146,23 @@ impl Plates {
         }
     }
 
+    /// Turns the world, so that `seam` becomes the edge of the map.
+    pub fn turn(&mut self, seam: f64) {
+        let turned = |x: f64| (x - seam).rem_euclid(W);
+        for plate in &mut self.list {
+            plate.x = turned(plate.x);
+        }
+        for cone in &mut self.cones {
+            cone.0 = turned(cone.0);
+        }
+    }
+
     /// How much the cones of the hot spots lift this spot, 0 to 1.
     pub fn cone(&self, x: f64, y: f64) -> f64 {
         self.cones
             .iter()
             .map(|&(cx, cy, r)| {
-                let d = ((cx - x).powi(2) + (cy - y).powi(2)).sqrt();
+                let d = (across(x, cx).powi(2) + (cy - y).powi(2)).sqrt();
                 (1.0 - d / (r * 1.6)).max(0.0)
             })
             .fold(0.0, f64::max)

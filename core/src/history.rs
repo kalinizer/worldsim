@@ -11,6 +11,7 @@ use crate::{
     effects::Effect,
     hash::StateHasher,
     names::Namer,
+    plates::across,
     records::{Sent, hash_records, nobody, nowhere},
     rng::{Rng, Stream},
     worldgen::World,
@@ -143,6 +144,8 @@ pub struct History {
     pub drought: Vec<u8>,
     /// Damage from war, 0 to 1.
     pub ruin: Vec<f64>,
+    /// Land of fallen realms that its heirs cannot hold for long: the heir and the year it is lost.
+    pub loose: BTreeMap<u16, (u16, i32)>,
     /// Living settlement in each region, or 0.
     pub settled: Vec<u16>,
     /// Main faith, set by faith.rs.
@@ -247,6 +250,7 @@ impl History {
             knowledge: vec![0.0; slots],
             drought: vec![0; slots],
             ruin: vec![0.0; slots],
+            loose: BTreeMap::new(),
             settled: vec![0; slots],
             faith_of: vec![0; slots],
             folk_of: vec![0; slots],
@@ -573,7 +577,10 @@ impl History {
         }
         near.iter().all(|&other| {
             let spot = &self.world.regions[other as usize];
-            let (dx, dy) = (i32::from(spot.x) - x, i32::from(spot.y) - y);
+            let (dx, dy) = (
+                across(f64::from(x), f64::from(spot.x)) as i32,
+                i32::from(spot.y) - y,
+            );
             self.settled[other as usize] == 0
                 || dx * dx + dy * dy >= SETTLEMENT_GAP * SETTLEMENT_GAP
         })
@@ -610,7 +617,7 @@ impl History {
             &self.world.regions[b as usize],
         );
         let (dx, dy) = (
-            f64::from(a.x) - f64::from(b.x),
+            across(f64::from(a.x), f64::from(b.x)),
             f64::from(a.y) - f64::from(b.y),
         );
         (dx * dx + dy * dy).sqrt()
@@ -877,6 +884,11 @@ impl History {
             hasher.u16(self.folk_of[region]);
             hasher.bytes(&[self.state[region], self.development[region]]);
             hasher.f64(self.food[region]);
+        }
+        for (&region, &(heir, year)) in &self.loose {
+            hasher.u16(region);
+            hasher.u16(heir);
+            hasher.i32(year);
         }
         for civ in &self.civs {
             hasher.str(&civ.name);

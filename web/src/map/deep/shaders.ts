@@ -28,15 +28,23 @@ float hash(ivec2 p) {
   uint n = (u.x ^ u.y ^ (u.x >> 15)) * 1597334673u;
   return float(n ^ (n >> 16)) * (1.0 / 4294967295.0);
 }
-float noise(vec2 p) {
+/** The world goes once around, so everything repeats after one width. */
+int wrapped(int x, int round) { return (x + 8 * round) % round; }
+ivec2 cellAt(vec2 p) { return ivec2(wrapped(int(floor(p.x)), int(uMap.x)), clamp(int(floor(p.y)), 0, int(uMap.y) - 1)); }
+/** Smooth noise at a spot of the map, with \`size\` waves per cell. They close up around the world. */
+float noise(vec2 at, vec2 size, vec2 shift) {
+  int round = int(uMap.x * size.x + 0.5);
+  vec2 p = vec2(at.x * float(round) / uMap.x, at.y * size.y) + shift;
   ivec2 i = ivec2(floor(p));
+  int x0 = wrapped(i.x, round), x1 = wrapped(i.x + 1, round);
   vec2 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + ivec2(1, 0)), f.x), mix(hash(i + ivec2(0, 1)), hash(i + ivec2(1, 1)), f.x), f.y);
+  return mix(mix(hash(ivec2(x0, i.y)), hash(ivec2(x1, i.y)), f.x), mix(hash(ivec2(x0, i.y + 1)), hash(ivec2(x1, i.y + 1)), f.x), f.y);
 }
-float corner(ivec2 p) { return texelFetch(uHeight, clamp(p, ivec2(0), ivec2(uMap)), 0).r; }
+float noise(vec2 at, float size, float shift) { return noise(at, vec2(size), vec2(shift)); }
+float corner(ivec2 p) { return texelFetch(uHeight, ivec2(wrapped(p.x, int(uMap.x)), clamp(p.y, 0, int(uMap.y))), 0).r; }
 float ground(vec2 p) {
-  if (p.x < 0.0 || p.y < 0.0 || p.x > uMap.x || p.y > uMap.y) return 0.0;
+  if (p.y < 0.0 || p.y > uMap.y) return 0.0;
   ivec2 i = ivec2(floor(p));
   vec2 f = fract(p);
   return mix(mix(corner(i), corner(i + ivec2(1, 0)), f.x), mix(corner(i + ivec2(0, 1)), corner(i + ivec2(1, 1)), f.x), f.y) * uRise;
@@ -113,18 +121,18 @@ const vec3 SHALLOW[3] = vec3[3](${TERRAIN[1]!.map(paint).join(",")});
 const vec3 ROCK[3] = vec3[3](${TERRAIN[9]!.map(paint).join(",")});
 const vec3 SNOW = ${paint(TERRAIN[8]![1])};
 
-uint kindAt(ivec2 cell) { return texelFetch(uKind, clamp(cell, ivec2(0), ivec2(uMap) - 1), 0).r; }
+uint kindAt(ivec2 cell) { return texelFetch(uKind, cellAt(vec2(cell)), 0).r; }
 
 void main() {
   vec2 p = vAt.xy;
-  if (p.x < 0.0 || p.y < 0.0 || p.x > uMap.x || p.y > uMap.y) {
+  if (p.y < 0.0 || p.y > uMap.y) {
     outColor = vec4(haze(DEEP[1], vDepth), 0.0);
     return;
   }
   ivec2 small = ivec2(floor(p * uTexels));
   vec2 q = (vec2(small) + 0.5) / uTexels;
   // Borders and coasts wander a little, so they do not look like stairs.
-  vec2 bend = vec2(noise(q * 1.3 + 17.0), noise(q * 1.3 + 91.0)) - 0.5;
+  vec2 bend = vec2(noise(q, 1.3, 17.0), noise(q, 1.3, 91.0)) - 0.5;
   vec2 g = q + bend * 0.95 * uRise - 0.5;
   ivec2 at = ivec2(floor(g));
   vec2 f = fract(g);
@@ -143,10 +151,10 @@ void main() {
   for (int i = 0; i < 4; i++) {
     if (((kinds[i] & 15u) >= 2u) == dry && weights[i] > most) { best = i; most = weights[i]; }
   }
-  ivec2 cell = clamp(cells[max(best, 0)], ivec2(0), ivec2(uMap) - 1);
+  ivec2 cell = cellAt(vec2(cells[max(best, 0)]));
   uint biome = kinds[max(best, 0)] & 15u;
   vec3 flatMap = texelFetch(uDrape, cell, 0).rgb;
-  float speck = hash(small);
+  float speck = hash(ivec2(wrapped(small.x, int(uMap.x * uTexels)), small.y));
   vec3 color;
   bool stream = dry && river > 0.38;
   bool wet = !dry || stream;
@@ -154,7 +162,7 @@ void main() {
   if (wet) {
     // Waves are patches of a lighter and a darker shade that drift.
     float drift = floor(uTime * 5.0) / 5.0;
-    float wave = noise(q * vec2(0.9, 1.7) + vec2(drift * 0.35, drift * 0.16)) * 0.6 + noise(q * vec2(2.3, 4.1) - vec2(drift * 0.5, 0.0)) * 0.4;
+    float wave = noise(q, vec2(0.9, 1.7), vec2(drift * 0.35, drift * 0.16)) * 0.6 + noise(q, vec2(2.3, 4.1), vec2(-drift * 0.5, 0.0)) * 0.4;
     bool deep = biome == 0u && !dry;
     vec3 base = deep ? DEEP[1] : SHALLOW[1];
     color = base;
@@ -165,9 +173,9 @@ void main() {
     if (!stream && max(other.r, max(other.g, other.b)) > 0.02) color = mix(color, flatMap, 0.75);
     // Rivers and bays freeze over in hard winters.
     float ice = biome == 0u ? 0.0 : seasonAt(q, 0.0).x;
-    if (ice > 0.55 && ice > 0.55 + noise(q * 0.5 + 3.0) * (stream ? 0.4 : 0.9)) color = mix(color, SNOWY, stream ? 0.6 : 0.42);
+    if (ice > 0.55 && ice > 0.55 + noise(q, 0.5, 3.0) * (stream ? 0.4 : 0.9)) color = mix(color, SNOWY, stream ? 0.6 : 0.42);
     if (!dry) {
-      float beach = 0.36 + 0.1 * sin(drift * 1.6 + noise(q * 0.4) * 9.0);
+      float beach = 0.36 + 0.1 * sin(drift * 1.6 + noise(q, 0.4, 0.0) * 9.0);
       if (land > beach) color = FOAM;
       else if (land > beach - 0.12 && speck > 0.5) color = FOAM;
     }
@@ -176,15 +184,15 @@ void main() {
     vec3 normal = normalize(vec3(ground(q - e.xy) - ground(q + e.xy), ground(q - e.yx) - ground(q + e.yx), 1.6));
     float height = vAt.z / max(uRise, 0.01);
     color = flatMap;
-    float patch_ = noise(q * 0.55 + 40.0);
+    float patch_ = noise(q, 0.55, 40.0);
     float grain = speck > 0.88 ? 1.08 : speck < 0.12 ? 0.92 : 1.0;
-    if (biome == 6u) grain = fract(q.y * 1.1 + noise(q * 0.7) * 2.2) < 0.22 ? 0.93 : speck > 0.95 ? 1.06 : 1.0;
-    if (biome == 9u) grain = fract(height * 1.3 + noise(q) * 0.5) < 0.3 ? 0.9 : grain;
+    if (biome == 6u) grain = fract(q.y * 1.1 + noise(q, 0.7, 0.0) * 2.2) < 0.22 ? 0.93 : speck > 0.95 ? 1.06 : 1.0;
+    if (biome == 9u) grain = fract(height * 1.3 + noise(q, 1.0, 0.0) * 0.5) < 0.3 ? 0.9 : grain;
     if (biome == 2u || biome == 3u) grain *= patch_ > 0.66 ? 1.05 : patch_ < 0.3 ? 0.95 : 1.0;
     color *= mix(1.0, grain, uRise);
     // Bare rock on steep slopes, snow on high peaks.
     if (normal.z < 0.72 && biome != 8u) color = mix(color, ROCK[speck > 0.6 ? 2 : 1], 0.6 * uRise);
-    float snowline = 8.6 + noise(q * 0.6) * 2.6;
+    float snowline = 8.6 + noise(q, 0.6, 0.0) * 2.6;
     float shine = light(normal, 0.3, 1.2);
     if (biome == 9u && height > snowline && normal.z > 0.4) {
       color = mix(color, SNOW, 0.85 * uRise);
@@ -192,7 +200,7 @@ void main() {
     }
     color *= mix(1.0, biome == 8u ? min(shine, 1.04) : shine, uRise);
     vec3 year = seasonAt(q, height);
-    float cover = year.x < 0.04 ? 1.0 : noise(q * 0.06 + 7.0) * 0.45 + noise(q * 0.42 + 7.0) * 0.3 + speck * 0.25;
+    float cover = year.x < 0.04 ? 1.0 : noise(q, 0.06, 7.0) * 0.45 + noise(q, 0.42, 7.0) * 0.3 + speck * 0.25;
     if (biome == 2u || biome == 4u) {
       color = mix(color, AUTUMN, 0.3 * year.y * (0.5 + 0.5 * smoothstep(0.25, 0.65, patch_)));
       color = mix(color, SPRING, 0.22 * year.z);
@@ -225,6 +233,7 @@ uniform sampler2D uClear;
 uniform int uUse;
 uniform float uGrow;
 uniform float uLeafy;
+uniform float uSide;
 uniform usampler2D uKind;
 const vec3 LEAVES[4] = vec3[4](${[2, 3, 1, 3].map((civ) => paint(rgb(CIV_COLORS[civ]![0]))).join(",")});
 const vec3 BLOSSOM = mix(${paint(rgb(CIV_COLORS[10][0]))}, ${paint(rgb(PAPER))}, 0.45);
@@ -239,7 +248,9 @@ flat out float vSnow;
 out float vDepth;
 out vec2 vAt;
 void main() {
-  ivec2 home = clamp(ivec2(floor(aPlace.xy)), ivec2(0), ivec2(uMap) - 1);
+  ivec2 home = cellAt(aPlace.xy);
+  // Everything is drawn on the copy of the map closest to the middle of the view, or on the one beside it.
+  vec2 place = vec2(aPlace.x + uMap.x * (floor((uLook.x - aPlace.x) / uMap.x + 0.5) + uSide), aPlace.y);
   bool plant = uUse >= 3;
   if (plant && aForm.w < texelFetch(uClear, home, 0).r) {
     gl_Position = vec4(0.0, 0.0, 9.0, 1.0);
@@ -250,7 +261,7 @@ void main() {
   vec2 local = aSpot.xy * size * uGrow;
   local = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
   float tall = aSpot.z * aForm.y * uGrow;
-  vec3 p = vec3(aPlace.xy + local, 0.0);
+  vec3 p = vec3(place + local, 0.0);
   bool shade = uUse == 2 || uUse == 4;
   if (shade) {
     p.xy -= SUN.xy / SUN.z * max(tall + aPlace.z, 0.0) * 0.85 * uRise;
@@ -339,7 +350,7 @@ void main() {
   float id = vId;
   if (uUse == 2 || uUse == 4) {
     // A shadow repaints the ground, so two shadows are never darker than one.
-    ivec2 cell = clamp(ivec2(floor(vAt)), ivec2(0), ivec2(uMap) - 1);
+    ivec2 cell = cellAt(vAt);
     color = texelFetch(uDrape, cell, 0).rgb;
     uint biome = texelFetch(uKind, cell, 0).r & 15u;
     if (biome >= 2u && biome != 5u && biome != 6u) color = mix(color, SNOWY, 0.7 * step(0.5, vSnow));

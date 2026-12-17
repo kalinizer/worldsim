@@ -22,19 +22,21 @@ export function paintTerrain({ width, height, biome, elevation, flags }: Terrain
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
+      // The world goes once around.
+      const west = x > 0 ? i - 1 : i - 1 + width;
       const shades = TERRAIN[biome[i]!]!;
       let color: Rgb = shades[1];
       if (!isLand(i)) {
         const touchesLand =
-          (x > 0 && isLand(i - 1)) ||
-          (x + 1 < width && isLand(i + 1)) ||
+          isLand(west) ||
+          isLand(x + 1 < width ? i + 1 : i + 1 - width) ||
           (y > 0 && isLand(i - width)) ||
           (y + 1 < height && isLand(i + width));
         if (touchesLand && !plain) color = FOAM;
       } else if (flags[i]! & RIVER_FLAG) {
         color = WATER;
-      } else if (!plain && x > 0 && y > 0 && isLand(i - width - 1)) {
-        const rise = elevation[i]! - elevation[i - width - 1]!;
+      } else if (!plain && y > 0 && isLand(west - width)) {
+        const rise = elevation[i]! - elevation[west - width]!;
         if (rise >= SLOPE) color = shades[2];
         else if (rise <= -SLOPE) color = shades[0];
       }

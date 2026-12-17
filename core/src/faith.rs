@@ -11,6 +11,7 @@ use crate::{
     hash::StateHasher,
     history::History,
     names::CULTURES,
+    plates::across,
     records::hash_records,
     rng::Rng,
 };
@@ -489,17 +490,17 @@ impl History {
         let own: Vec<usize> = (1..self.world.regions.len())
             .filter(|&r| self.world.regions[r].culture == culture)
             .collect();
-        let mean = |pick: fn(&crate::worldgen::Region) -> u16| {
-            own.iter()
-                .map(|&r| f64::from(pick(&self.world.regions[r])))
-                .sum::<f64>()
-                / own.len().max(1) as f64
-        };
-        let (mx, my) = (mean(|r| r.x), mean(|r| r.y));
-        let far = |r: usize| {
+        let first = own
+            .first()
+            .map_or(0.0, |&r| f64::from(self.world.regions[r].x));
+        let spot = |r: usize| {
             let land = &self.world.regions[r];
-            (f64::from(land.x) - mx).powi(2) + (f64::from(land.y) - my).powi(2)
+            (across(first, f64::from(land.x)), f64::from(land.y))
         };
+        let count = own.len().max(1) as f64;
+        let mx = own.iter().map(|&r| spot(r).0).sum::<f64>() / count;
+        let my = own.iter().map(|&r| spot(r).1).sum::<f64>() / count;
+        let far = |r: usize| (spot(r).0 - mx).powi(2) + (spot(r).1 - my).powi(2);
         own.iter()
             .copied()
             .min_by(|&a, &b| far(a).total_cmp(&far(b)))

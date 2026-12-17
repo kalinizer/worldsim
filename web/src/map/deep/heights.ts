@@ -1,4 +1,5 @@
 import { FIRST_LAND_BIOME } from "../palette";
+import { wrap } from "../round";
 
 /** Height of the highest peaks, in cells. */
 export const TOP = 13;
@@ -18,12 +19,13 @@ export function scatter(a: number, b: number): number {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
-/** Smooth ups and downs between 0 and 1. */
-export function swirl(x: number, y: number): number {
+/** Smooth ups and downs between 0 and 1. With `round`, a whole number, they repeat after that many steps in x. */
+export function swirl(x: number, y: number, round = 0): number {
   const [x0, y0] = [Math.floor(x), Math.floor(y)];
   const ease = (t: number) => t * t * (3 - 2 * t);
   const [fx, fy] = [ease(x - x0), ease(y - y0)];
-  const row = (gy: number) => scatter(x0 * 7919 + gy, 3) * (1 - fx) + scatter((x0 + 1) * 7919 + gy, 3) * fx;
+  const [a, b] = round ? [wrap(x0, round), wrap(x0 + 1, round)] : [x0, x0 + 1];
+  const row = (gy: number) => scatter(a * 7919 + gy, 3) * (1 - fx) + scatter(b * 7919 + gy, 3) * fx;
   return row(y0) * (1 - fy) + row(y0 + 1) * fy;
 }
 
@@ -55,7 +57,7 @@ export class Heights {
       if (!land(i)) continue;
       const part = Math.max(0, elevation[i]! - 100) / 155;
       let rise = 0.5 + TOP * part ** 1.6;
-      if (biome[i] === MOUNTAIN) rise *= 0.62 + 0.7 * swirl((i % width) / 5, Math.floor(i / width) / 5) + 0.22 * scatter(i, 7);
+      if (biome[i] === MOUNTAIN) rise *= 0.62 + 0.7 * swirl((i % width) / 5, Math.floor(i / width) / 5, width / 5) + 0.22 * scatter(i, 7);
       raw[i] = rise * (BEACH[shore[i]! - 1] ?? 1);
     }
     wearDown(raw, width, height);
@@ -65,7 +67,7 @@ export class Heights {
       for (let x = 0; x <= width; x++) {
         let [sum, wet, river] = [0, false, false];
         for (const [cx, cy] of [[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]] as const) {
-          const i = Math.min(height - 1, Math.max(0, cy)) * width + Math.min(width - 1, Math.max(0, cx));
+          const i = Math.min(height - 1, Math.max(0, cy)) * width + wrap(cx, width);
           if (!land(i)) wet = true;
           if (flags[i]! & RIVER_FLAG) river = true;
           sum += raw[i]!;
@@ -83,8 +85,8 @@ export class Heights {
         let [sum, count] = [0, 0];
         for (let y = (gy - 1) * COARSE; y < (gy + 1) * COARSE; y += 3) {
           for (let x = (gx - 1) * COARSE; x < (gx + 1) * COARSE; x += 3) {
-            if (x < 0 || y < 0 || x >= width || y >= height) continue;
-            sum += raw[y * width + x]!;
+            if (y < 0 || y >= height) continue;
+            sum += raw[y * width + wrap(x, width)]!;
             count++;
           }
         }
@@ -94,12 +96,12 @@ export class Heights {
   }
 
   at(x: number, y: number): number {
-    return bilinear(this.corners, this.width + 1, x, y);
+    return bilinear(this.corners, this.width + 1, wrap(x, this.width), y);
   }
 
   /** The height of the country around a spot. */
   swell(x: number, y: number): number {
-    return bilinear(this.#coarse, this.#across, x / COARSE, y / COARSE);
+    return bilinear(this.#coarse, this.#across, wrap(x, this.width) / COARSE, y / COARSE);
   }
 }
 
@@ -113,13 +115,13 @@ function wearDown(raw: Float32Array, width: number, height: number): void {
     const [first, last] = way > 0 ? [0, raw.length] : [raw.length - 1, -1];
     for (let i = first; i !== last; i += way) {
       const [x, y] = [i % width, Math.floor(i / width)];
-      const [left, right] = [x > 0, x + 1 < width];
+      const [left, right] = [x > 0 ? -1 : width - 1, x + 1 < width ? 1 : 1 - width];
       const behind = y - way;
-      if (way > 0 ? left : right) lower(i, i - way, STEEPEST);
+      lower(i, i + (way > 0 ? left : right), STEEPEST);
       if (behind < 0 || behind >= height) continue;
       lower(i, behind * width + x, STEEPEST);
-      if (left) lower(i, behind * width + x - 1, slant);
-      if (right) lower(i, behind * width + x + 1, slant);
+      lower(i, behind * width + x + left, slant);
+      lower(i, behind * width + x + right, slant);
     }
   }
 }
@@ -142,7 +144,7 @@ function stepsFromSea(width: number, height: number, land: (i: number) => boolea
     for (let i = 0; i < steps.length; i++) {
       if (steps[i] !== far) continue;
       const x = i % width;
-      const near = (x > 0 && steps[i - 1] === round - 1) || (x + 1 < width && steps[i + 1] === round - 1) ||
+      const near = steps[x > 0 ? i - 1 : i - 1 + width] === round - 1 || steps[x + 1 < width ? i + 1 : i + 1 - width] === round - 1 ||
         (i >= width && steps[i - width] === round - 1) || (i + width < steps.length && steps[i + width] === round - 1);
       if (near) steps[i] = round;
     }

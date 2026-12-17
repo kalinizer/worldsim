@@ -1,6 +1,10 @@
 import type { Speed } from "./contract";
 
-/** Decides how many years are due. Time lost to slow ticks is dropped, years never are. */
+/** This many years may wait for their turn, so one slow picture does not slow the clock. */
+const MOST_OWED = 2;
+
+/** Decides when the next year is due. Years come one at a time, so each one is seen on the map.
+ * A page that cannot keep up gets a slower clock, never a leap. */
 export class Pacer {
   #speed: Speed = 0;
   #owed = 0;
@@ -12,23 +16,12 @@ export class Pacer {
     this.#last = now;
   }
 
-  /** Call regularly. `runYear` is called once per due year, until `budgetMs` is used up. */
-  run(clock: () => number, budgetMs: number, runYear: () => void): number {
-    const start = clock();
-    this.#owed += ((start - this.#last) / 1000) * this.#speed;
-    this.#last = start;
-
-    let years = 0;
-    while (this.#owed >= 1) {
-      runYear();
-      years += 1;
-      this.#owed -= 1;
-      if (clock() - start >= budgetMs) {
-        // Running late: slow down instead of building up a backlog.
-        this.#owed %= 1;
-        break;
-      }
-    }
-    return years;
+  /** Call regularly. Returns whether a year is due now. */
+  due(now: number): boolean {
+    this.#owed = Math.min(MOST_OWED, this.#owed + ((now - this.#last) / 1000) * this.#speed);
+    this.#last = now;
+    if (this.#owed < 1) return false;
+    this.#owed -= 1;
+    return true;
   }
 }

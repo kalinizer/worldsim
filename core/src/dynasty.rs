@@ -12,6 +12,7 @@ use crate::{
     effects::Effect,
     hash::StateHasher,
     history::History,
+    plates::across,
 };
 
 /// No more events than this in one world, spread over the whole history.
@@ -247,7 +248,9 @@ impl History {
             }
             let land = &self.world.regions[region];
             scan.regions[owner] += 1;
-            scan.sum_x[owner] += f64::from(land.x);
+            // Counted from the home of the realm, which may lie across the map edge.
+            let home = f64::from(self.world.regions[self.civs[owner].home as usize].x);
+            scan.sum_x[owner] += home + across(home, f64::from(land.x));
             scan.sum_y[owner] += f64::from(land.y);
             if self.state[region] & land_state::PLAGUE != 0 {
                 scan.plague[owner] += 1;
