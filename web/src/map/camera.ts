@@ -74,6 +74,14 @@ export class Camera {
     return this.deep ? this.#scale : this.zoom;
   }
 
+  /** Back to the flat map at once. */
+  flatten(): void {
+    this.zoom = Math.min(this.zoom, FLAT);
+    this.#scale = this.zoom;
+    this.#hold = null;
+    this.#clamp();
+  }
+
   resize(width: number, height: number): void {
     this.#view = { width, height };
     this.#clamp();

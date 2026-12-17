@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **2** (changed 2026-12-16 for all eight ages)
+Contract version: **3** (changed 2026-12-17 for cultures, plates and the plans of realms)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 

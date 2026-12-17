@@ -7,6 +7,7 @@ import { CORNER_BYTES, carve, type Mesh } from "./mesh";
 import { MODELS } from "./models";
 import { PAIRS, SHADE } from "./palette-pairs";
 import { plantSquare } from "./plants";
+import { Program, plainUploads, textureOf } from "./program";
 import { LAND_FRAGMENT, LAND_VERTEX, LAST_FRAGMENT, LAST_VERTEX, THING_FRAGMENT, THING_VERTEX } from "./shaders";
 import { SMOKE, THING, planTown, put, type Placing, type Things, type TownLook, type TownPlan } from "./towns";
 
@@ -108,12 +109,12 @@ export class DeepLand {
     this.#clear = new Uint8Array(width * height);
     const kinds = Uint8Array.from(cells.biome, (biome, i) => biome | ((cells.flags[i]! & 1) << 4));
     const pairs = new Uint8Array(PAIRS.flatMap(([main, dark]) => [...main, 255, ...dark, 255]));
-    this.#unpack();
+    plainUploads(gl);
     this.#textures = {
-      height: this.#texture(gl.R32F, width + 1, height + 1, gl.RED, gl.FLOAT, this.heights.corners),
-      kind: this.#texture(gl.R8UI, width, height, gl.RED_INTEGER, gl.UNSIGNED_BYTE, kinds),
-      pairs: this.#texture(gl.RGBA8, 2, PAIRS.length, gl.RGBA, gl.UNSIGNED_BYTE, pairs),
-      clear: this.#texture(gl.R8, width, height, gl.RED, gl.UNSIGNED_BYTE, this.#clear),
+      height: textureOf(gl, gl.R32F, width + 1, height + 1, gl.RED, gl.FLOAT, this.heights.corners),
+      kind: textureOf(gl, gl.R8UI, width, height, gl.RED_INTEGER, gl.UNSIGNED_BYTE, kinds),
+      pairs: textureOf(gl, gl.RGBA8, 2, PAIRS.length, gl.RGBA, gl.UNSIGNED_BYTE, pairs),
+      clear: textureOf(gl, gl.R8, width, height, gl.RED, gl.UNSIGNED_BYTE, this.#clear),
     };
     this.#townBatch = { buffer: gl.createBuffer(), ranges: [] };
     this.#propBatch = { buffer: gl.createBuffer(), ranges: [] };
@@ -206,7 +207,7 @@ export class DeepLand {
       }
     }
     const gl = this.#gl;
-    this.#unpack();
+    plainUploads(gl);
     gl.bindTexture(gl.TEXTURE_2D, this.#textures.clear);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RED, gl.UNSIGNED_BYTE, this.#clear);
   }
@@ -530,83 +531,12 @@ export class DeepLand {
     if (target.color) gl.deleteTexture(target.color);
     if (target.depth) gl.deleteTexture(target.depth);
     target.frame ??= gl.createFramebuffer();
-    target.color = this.#texture(gl.RGBA8, width, height, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    target.depth = this.#texture(gl.DEPTH_COMPONENT24, width, height, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    target.color = textureOf(gl, gl.RGBA8, width, height, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    target.depth = textureOf(gl, gl.DEPTH_COMPONENT24, width, height, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.color, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, target.depth, 0);
     target.width = width;
     target.height = height;
-  }
-
-  /** The flat map leaves its own settings for uploads behind. */
-  #unpack(): void {
-    const gl = this.#gl;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    for (const slot of [0, 1, 2, 3, 4, 5]) gl.bindSampler(slot, null);
-  }
-
-  #texture(inner: number, width: number, height: number, format: number, type: number, data: ArrayBufferView<ArrayBuffer> | null): WebGLTexture {
-    const gl = this.#gl;
-    this.#unpack();
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, inner, width, height, 0, format, type, data);
-    for (const which of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, which, gl.NEAREST);
-    for (const which of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, which, gl.CLAMP_TO_EDGE);
-    return texture;
-  }
-}
-
-/** A shader pair and its settings. */
-class Program {
-  readonly handle: WebGLProgram;
-  readonly #gl: WebGL2RenderingContext;
-  readonly #places = new Map<string, WebGLUniformLocation | null>();
-
-  constructor(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
-    this.#gl = gl;
-    this.handle = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
-      const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`The 3D map could not start: ${gl.getShaderInfoLog(shader)}`);
-      gl.attachShader(this.handle, shader);
-    }
-    gl.linkProgram(this.handle);
-    if (!gl.getProgramParameter(this.handle, gl.LINK_STATUS)) throw new Error(`The 3D map could not start: ${gl.getProgramInfoLog(this.handle)}`);
-  }
-
-  #place(name: string): WebGLUniformLocation | null {
-    let place = this.#places.get(name);
-    if (place === undefined) this.#places.set(name, (place = this.#gl.getUniformLocation(this.handle, name)));
-    return place;
-  }
-
-  set(name: string, ...values: number[]): void {
-    const place = this.#place(name);
-    const gl = this.#gl;
-    if (values.length === 1) gl.uniform1f(place, values[0]!);
-    else if (values.length === 2) gl.uniform2f(place, values[0]!, values[1]!);
-    else if (values.length === 3) gl.uniform3f(place, values[0]!, values[1]!, values[2]!);
-    else gl.uniform4f(place, values[0]!, values[1]!, values[2]!, values[3]!);
-  }
-
-  whole(name: string, value: number): void {
-    this.#gl.uniform1i(this.#place(name), value);
-  }
-
-  texture(name: string, slot: number, texture: WebGLTexture): void {
-    const place = this.#place(name);
-    if (!place) return;
-    const gl = this.#gl;
-    gl.activeTexture(gl.TEXTURE0 + slot);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.bindSampler(slot, null);
-    gl.uniform1i(place, slot);
   }
 }

@@ -100,7 +100,7 @@ export function setUp(world: World): Feature {
       const settlement = document.getElementById("tooltip");
       if (settlement && !settlement.hidden) return;
       const scale = map.scale;
-      const { x, y } = map.camera.toMap({ x: event.clientX * scale, y: event.clientY * scale });
+      const { x, y } = map.toMap({ x: event.clientX * scale, y: event.clientY * scale });
       if (x < 0 || y < 0 || x >= width || y >= height) return;
       const region = cells.cellRegion[Math.floor(y) * width + Math.floor(x)]!;
       const bits = state[region] ?? 0;

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import type { Civ, Faith, Lands } from "../src/contract";
+import type { Civ, Faith, Lands, Plate } from "../src/contract";
+import { PULL, PUSH, SLIDE, meeting, paintPlates } from "../src/features/plates-paint";
 import { devStep, fillPaint, legendFor, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
 import { makePaint, RegionPainter, type RegionPaint } from "../src/features/map-modes-paint";
 
@@ -99,4 +100,19 @@ test("empty data shows a friendly note", () => {
   expect(legend.rows).toEqual([]);
   expect(legend.note).toMatch(/No faith/);
   expect(legendFor("development", sources([0, 0, 0, 0], [0, 0, 0, 0])).rows).toHaveLength(6);
+});
+
+test("plates push, pull or slide, around the back of the world too", () => {
+  const plate = (id: number, x: number, dx: number, dy = 0): Plate => ({ id, x, y: 10, dx, dy });
+  expect(meeting(plate(1, 10, 1), plate(2, 30, 0), 100)).toBe(PUSH);
+  expect(meeting(plate(1, 10, -1), plate(2, 30, 0), 100)).toBe(PULL);
+  expect(meeting(plate(1, 10, 0, 1), plate(2, 30, 0, -1), 100)).toBe(SLIDE);
+  // 95 is only 15 cells west of 10.
+  expect(meeting(plate(1, 10, -1), plate(2, 95, 0), 100)).toBe(PUSH);
+  expect(meeting(plate(2, 95, 0), plate(1, 10, -1), 100)).toBe(PUSH);
+  const cells = Uint8Array.from({ length: 100 * 20 }, (_, i) => (i % 100 < 50 ? 1 : 2));
+  const pixels = paintPlates(100, 20, cells, [plate(1, 25, 1), plate(2, 75, 0.5)]);
+  const at = (x: number, y: number) => [...pixels.slice((y * 100 + x) * 4, (y * 100 + x) * 4 + 4)];
+  expect(at(49, 3)).toEqual([0xd2, 0x57, 0x3f, 255]);
+  expect(at(10, 3)[3]).toBe(77);
 });

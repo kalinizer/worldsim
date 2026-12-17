@@ -234,7 +234,7 @@ export function setUp(world: World): Feature {
     const [clientX, clientY] = [event.clientX, event.clientY];
     timer = window.setTimeout(() => {
       if (document.getElementById("tooltip")?.hidden === false) return;
-      const spot = map.camera.toMap({ x: clientX * map.scale, y: clientY * map.scale });
+      const spot = map.toMap({ x: clientX * map.scale, y: clientY * map.scale });
       const id = nearest(new Map(open.map((r) => [r.id, pathOf(r)])), spot.x, spot.y, Math.max(1.5, 6 / map.camera.zoom));
       const route = id === null ? undefined : store.routes.get(id);
       if (!route) return;

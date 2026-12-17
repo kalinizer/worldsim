@@ -1,11 +1,12 @@
 import type { Civ, Faith, Folk, Lands } from "../contract";
 import { CIV_COLORS } from "../map/palette";
 import { type RegionPaint } from "./map-modes-paint";
+import { EDGE_COLORS, PULL, PUSH, SLIDE } from "./plates-paint";
 
-export const MODES = ["religion", "peoples", "wealth", "development"] as const;
+export const MODES = ["religion", "peoples", "wealth", "development", "plates"] as const;
 export type ModeName = (typeof MODES)[number];
 export const MODE_LABEL: Record<ModeName, string> = {
-  religion: "Religion", peoples: "Peoples", wealth: "Wealth", development: "Development",
+  religion: "Religion", peoples: "Peoples", wealth: "Wealth", development: "Development", plates: "Plates",
 };
 
 const pack = (hex: string) => parseInt(hex.slice(1), 16);
@@ -130,6 +131,15 @@ const BIGGEST = 8;
 
 export function legendFor(mode: ModeName, s: Sources): Legend {
   const title = MODE_LABEL[mode];
+  if (mode === "plates") {
+    const row = (label: string, color: string, detail: string): LegendRow => ({ group: 0, label, color, share: null, detail });
+    const rows = [
+      row("Push together", EDGE_COLORS[PUSH], "mountains"),
+      row("Pull apart", EDGE_COLORS[PULL], "rifts"),
+      row("Slide past", EDGE_COLORS[SLIDE], "quakes"),
+    ];
+    return { mode, title: "Drifting plates", rows, more: null, note: null };
+  }
   if (mode === "religion" || mode === "peoples") {
     const array = mode === "religion" ? s.lands.faith : s.lands.folk;
     const names = mode === "religion" ? s.faiths : s.folks;
