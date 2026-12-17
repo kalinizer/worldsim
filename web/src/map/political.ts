@@ -34,9 +34,9 @@ export class PoliticalLayer {
     this.#neighbors = Array.from({ length: regionCount + 1 }, () => new Set<number>());
     cellRegion.forEach((region, i) => {
       this.#cells[next[region]!++] = i;
-      for (const n of [i + 1, i + width]) {
+      for (const n of [(i + 1) % width === 0 ? i + 1 - width : i + 1, i + width]) {
         const other = cellRegion[n];
-        if (region && other && other !== region && (n !== i + 1 || n % width !== 0)) {
+        if (region && other && other !== region) {
           this.#neighbors[region]!.add(other);
           this.#neighbors[other]!.add(region);
         }
@@ -115,8 +115,8 @@ export class PoliticalLayer {
     const differs = (n: number) =>
       this.#land[n] ? this.#owner[this.#region[n]!] !== owner : withCoast;
     return (
-      (x > 0 && differs(i - 1)) ||
-      (x + 1 < this.#width && differs(i + 1)) ||
+      differs(x > 0 ? i - 1 : i - 1 + this.#width) ||
+      differs(x + 1 < this.#width ? i + 1 : i + 1 - this.#width) ||
       (i >= this.#width && differs(i - this.#width)) ||
       (i + this.#width < this.#region.length && differs(i + this.#width))
     );

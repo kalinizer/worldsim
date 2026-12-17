@@ -279,6 +279,22 @@ function showFrame({ changes, lands: fresh }: Extract<FromWorker, { kind: "frame
   if (map && !past) for (const event of changes.events) if (event.major) map.mark(event);
   if (hovered) showTooltip();
   if (selected && performance.now() - askedAt > DETAIL_MS) askForDetail();
+  whenDrawn(() => send({ kind: "drawn" }));
+}
+
+/** Calls back once the browser has shown the next picture, or at once when nobody is looking. */
+function whenDrawn(then: () => void): void {
+  if (document.hidden) return then();
+  let waiting = true;
+  const done = () => {
+    if (!waiting) return;
+    waiting = false;
+    document.removeEventListener("visibilitychange", done);
+    then();
+  };
+  document.addEventListener("visibilitychange", done);
+  // The map draws in this frame. The one after it only comes when that picture is out.
+  requestAnimationFrame(() => requestAnimationFrame(done));
 }
 
 worker.onmessage = (event: MessageEvent<FromWorker>) => {

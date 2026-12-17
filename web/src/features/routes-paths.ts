@@ -1,5 +1,6 @@
 import type { Route } from "../contract";
 import { COAST_FOAM, rgb } from "../map/palette";
+import { across, unrolled, wrap } from "../map/round";
 
 export type Cell = readonly [number, number];
 
@@ -36,8 +37,10 @@ export function bresenham(x0: number, y0: number, x1: number, y1: number): Cell[
   }
 }
 
-/** The cells a route runs over, from its first point to its last, with no gaps and no repeats. */
-export function trace(points: readonly number[]): Cell[] {
+/** The cells a route runs over, from its first point to its last, with no gaps and no repeats.
+ * On a world of that width a route across the edge runs on past it. */
+export function trace(way: readonly number[], width = 0): Cell[] {
+  const points = width ? unrolled(way, width) : way;
   const cells: Cell[] = [];
   const count = Math.floor(points.length / 2);
   if (count === 1) return [[Math.round(points[0]!), Math.round(points[1]!)]];
@@ -71,8 +74,8 @@ export function lineKey(routes: readonly Route[]): string {
 export function paintLines(routes: readonly Route[], paths: ReadonlyMap<number, Cell[]>, width: number, height: number) {
   const pixels = new Uint8Array(width * height * 4);
   const put = (x: number, y: number, color: readonly number[]): void => {
-    if (x < 0 || y < 0 || x >= width || y >= height) return;
-    pixels.set([...color, 255], (y * width + x) * 4);
+    if (y < 0 || y >= height) return;
+    pixels.set([...color, 255], (y * width + wrap(x, width)) * 4);
   };
   for (const kind of [0, 1, 2, 3]) {
     for (const route of routes) {
@@ -111,12 +114,12 @@ export function travel(steps: number, kind: number, seconds: number, id: number,
 }
 
 /** The route nearest to a spot on the map, if one passes within `radius` cells. */
-export function nearest(paths: ReadonlyMap<number, Cell[]>, x: number, y: number, radius: number): number | null {
+export function nearest(paths: ReadonlyMap<number, Cell[]>, x: number, y: number, radius: number, width: number): number | null {
   let best: number | null = null;
   let least = radius * radius;
   for (const [id, path] of paths) {
     for (const [px, py] of path) {
-      const distance = (px + 0.5 - x) ** 2 + (py + 0.5 - y) ** 2;
+      const distance = across(x, px + 0.5, width) ** 2 + (py + 0.5 - y) ** 2;
       if (distance < least || (distance === least && best !== null && id < best)) {
         least = distance;
         best = id;

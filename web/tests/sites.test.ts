@@ -37,7 +37,7 @@ test("looks are picked by name, then by id and year, and never change", () => {
   expect(lookOf(site(4, SITE.satellite))).toBeNull();
 });
 
-test("offsets keep sprites inside the map and stay the same", () => {
+test("offsets stay the same and keep the foot of a sprite on the map", () => {
   const land = { biome: new Uint8Array(MAP_W * MAP_H).fill(2) };
   const town = [{ x: 0, y: 0 }];
   for (const [x, y] of [[0, 0], [959, 539], [3, 530], [500, 2]] as const) {
@@ -45,8 +45,9 @@ test("offsets keep sprites inside the map and stay the same", () => {
       const s = site(id, SITE.wonder, { x, y });
       const at = anchorOf(s, { w: 16, h: 16 }, land, [{ x, y }]);
       expect(at).toEqual(anchorOf(s, { w: 16, h: 16 }, land, [{ x, y }]));
-      expect(at.x - 8).toBeGreaterThanOrEqual(0);
-      expect(at.x + 8).toBeLessThanOrEqual(MAP_W);
+      // Near the edge a sprite reaches into the other side of the map.
+      expect(at.x).toBeGreaterThanOrEqual(0);
+      expect(at.x).toBeLessThan(MAP_W);
       expect(at.y - 16).toBeGreaterThanOrEqual(0);
       expect(at.y).toBeLessThan(MAP_H);
     }

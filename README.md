@@ -26,13 +26,24 @@ npm run dev
 
 Then open http://localhost:5173. Run `npm run core` again whenever something in `core/` changes.
 
+### In its own window
+
+With Electron 43 installed (on Arch: the `electron43` package), this starts the game as a program of its own, always with the graphics card:
+
+```bash
+cd web
+npm run app
+```
+
+F11 switches to the whole screen. The window remembers its size.
+
 ## Use it
 
 | Do this | To |
 |---|---|
 | Space | Pause or play |
 | Speed buttons | Run 1, 5 or 25 years per second. All 5,500 years take under 4 minutes at the fastest speed. |
-| Drag, scroll | Move and zoom the map. Past 2x the land turns 3D. Zoom all the way out for the globe. |
+| Drag, scroll | Move and zoom the map. East and west have no end. Past 2x the land turns 3D. Zoom all the way out for the globe. |
 | E | Globe or flat map. Drag the globe to spin it. |
 | 3D button | Keep the map flat at every zoom, or allow 3D again |
 | Click a realm | See its people, history, rulers and neighbors |
@@ -56,6 +67,7 @@ The same seed always gives the same history, on every computer. Add `?seed=9127`
 
 - `core/` holds the simulation, written in Rust and compiled to WebAssembly. It owns everything that happens.
 - `web/` holds the page: PixiJS draws the flat map, `web/src/map/deep/` draws the land in 3D, `web/src/map/globe.ts` draws the globe, and plain HTML draws the panels. The core runs in a Web Worker, so the page stays smooth.
+- `app/` holds the small Electron program around the page.
 - `docs/contracts.md` describes the data that crosses between the two.
 - `docs/art-direction.md` holds the colors, type and sprite rules.
 - `docs/build-plan.md` holds the milestones and targets.

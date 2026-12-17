@@ -1,6 +1,10 @@
 //! Smooth gradient noise. Uses only basic float math, so it is the same everywhere.
 
-use crate::rng::Rng;
+use crate::{contract::WIDTH, rng::Rng};
+
+const ROUND: f64 = WIDTH as f64;
+/// Over this many cells at the east edge the noise turns into what comes before the west edge.
+const SEAM: f64 = 110.0;
 
 const GRADIENTS: [(f64, f64); 8] = [
     (1.0, 0.0),
@@ -53,6 +57,19 @@ impl Noise {
             sx,
         );
         mix(top, bottom, sy) * 1.5
+    }
+
+    /// Layers of noise for a spot of the map, `size` cells wide, that close up around the world.
+    pub fn rolled(&self, x: f64, y: f64, size: f64, shift: (f64, f64), layers: u32) -> f64 {
+        let at = |x: f64| self.layered(x / size + shift.0, y / size + shift.1, layers);
+        let x = x.rem_euclid(ROUND);
+        let beyond = smooth_step(ROUND - SEAM, ROUND, x);
+        if beyond == 0.0 {
+            return at(x);
+        }
+        // Halfway through, two noises would cancel out, so they are made as strong as one.
+        let both = (beyond * beyond + (1.0 - beyond) * (1.0 - beyond)).sqrt();
+        mix(at(x), at(x - ROUND), beyond) / both
     }
 
     /// Several layers, each twice as fine and half as strong. Roughly -1 to 1.

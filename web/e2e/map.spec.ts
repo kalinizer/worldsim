@@ -47,7 +47,7 @@ test("map pixels are never blended", async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(1400, 400, { steps: 4 });
   await page.mouse.up();
-  const rows = await readPixels(page, { x: 1040, y: 200, width: 560, height: 400 });
+  const rows = await readPixels(page, { x: 580, y: 200, width: 560, height: 500 });
   const colors = new Set(rows.flat());
   expect(colors.size).toBeGreaterThan(3);
   expect([...colors].filter((color) => !palette.has(color))).toEqual([]);
@@ -55,6 +55,29 @@ test("map pixels are never blended", async ({ page }) => {
   const steps = new Set<number>();
   for (const row of rows) row.forEach((color, x) => x > 0 && color !== row[x - 1] && steps.add(x % 8));
   expect(steps.size).toBe(1);
+});
+
+test("dragging around the whole world ends at the same picture", async ({ page }) => {
+  await open(page);
+  await page.locator("#deep").click();
+  const clip = { x: 520, y: 200, width: 1000, height: 640 };
+  const before = await readPixels(page, clip);
+  // The map is 1920 pixels wide at 2x: four pulls of 480 to the east.
+  const pull = async () => {
+    await page.mouse.move(700, 500);
+    await page.mouse.down();
+    await page.mouse.move(1180, 500, { steps: 4 });
+    await page.mouse.up();
+    await page.mouse.move(1700, 900);
+    await page.waitForTimeout(200);
+  };
+  await pull();
+  const apart = await readPixels(page, clip);
+  expect(apart).not.toEqual(before);
+  // The same land, 480 pixels further, across what used to be the edge.
+  expect(apart.map((row) => row.slice(480))).toEqual(before.map((row) => row.slice(0, 520)));
+  for (let i = 0; i < 3; i++) await pull();
+  expect(await readPixels(page, clip)).toEqual(before);
 });
 
 test("another seed can be visited from the world badge", async ({ page }) => {
@@ -68,7 +91,7 @@ test("another seed can be visited from the world badge", async ({ page }) => {
   await expect(page.locator("#seed")).toHaveText("Seed 9127");
 });
 
-// This browser draws without a graphics card, so this only catches big slowdowns.
+// Only catches big slowdowns.
 // The real target, 60 fps, is checked by hand. See docs/build-plan.md.
 test("panning does not stall", async ({ page }) => {
   await open(page);
@@ -87,5 +110,5 @@ test("panning does not stall", async ({ page }) => {
   await page.mouse.up();
   const count = await frames;
   test.info().annotations.push({ type: "frames per second", description: String(count) });
-  expect(count).toBeGreaterThan(5);
+  expect(count).toBeGreaterThan(process.env.SOFT ? 5 : 30);
 });

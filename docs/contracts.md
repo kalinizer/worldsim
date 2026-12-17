@@ -257,7 +257,7 @@ interface Route {
   kind: number;
   from: number;
   to: number;
-  /** x, y, x, y and so on, in cells. */
+  /** x, y, x, y and so on, in cells. The world is round: from 958 the next point can be 3. Always draw the short way. */
   points: number[];
   traffic: number;
   openedYear: number;
@@ -368,6 +368,7 @@ type ToWorker =
   | { kind: "init"; seed: number }
   | { kind: "setSpeed"; yearsPerSecond: 0 | 1 | 5 | 25 }
   | { kind: "step" }                        // one year, while paused
+  | { kind: "drawn" }                       // the last frame is on screen
   | { kind: "getCiv"; requestId: number; id: number }
   | { kind: "getCity"; requestId: number; id: number };
 ```
@@ -388,8 +389,9 @@ type FromWorker =
 ```
 
 - After `ready`, the worker sends one `frame` for the starting state and stays paused.
-- It sends at most 30 frames per second. A frame may cover several years, and then holds all their events.
-- If ticks run late, the worker slows down. It never skips a year.
+- While the clock runs, every frame holds exactly one year, at most 30 per second.
+- The worker waits for `drawn` before it runs the next year, so the map and the year always match. A slow page gets a slower clock. After 1.5 seconds without an answer the worker goes on by itself.
+- A hidden page answers at once, so history goes on in the background.
 - The main thread keeps the full event list and the latest record of every civ and settlement, including dead ones.
 
 ## Determinism rules

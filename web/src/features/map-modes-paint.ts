@@ -1,3 +1,4 @@
+import { across } from "../map/round";
 /** One value per region for each thing the painter shows. Index 0 is the sea and stays empty. */
 export interface RegionPaint {
   /** What the region belongs to: a faith, a folk or a step. 0 is none. Highlight and borders go by it. */
@@ -57,13 +58,16 @@ export class RegionPainter {
     this.#cells = new Uint32Array(cellRegion.length);
     this.#neighbors = Array.from({ length: regionCount + 1 }, () => new Set<number>());
     const sum = new Float64Array((regionCount + 1) * 2);
+    const first = new Uint16Array(regionCount + 1);
     cellRegion.forEach((region, i) => {
       this.#cells[next[region]!++] = i;
-      sum[region * 2]! += i % width;
+      first[region] ||= (i % width) + 1;
+      // A region across the edge of the map is measured from its first cell.
+      sum[region * 2]! += across(first[region]! - 1, i % width, width);
       sum[region * 2 + 1]! += Math.floor(i / width);
-      for (const n of [i + 1, i + width]) {
+      for (const n of [(i + 1) % width === 0 ? i + 1 - width : i + 1, i + width]) {
         const other = cellRegion[n];
-        if (region && other && other !== region && (n !== i + 1 || n % width !== 0)) {
+        if (region && other && other !== region) {
           this.#neighbors[region]!.add(other);
           this.#neighbors[other]!.add(region);
         }
@@ -74,11 +78,11 @@ export class RegionPainter {
     for (let r = 1; r <= regionCount; r++) {
       const count = this.sizeOf(r);
       if (count === 0) continue;
-      const [cx, cy] = [sum[r * 2]! / count, sum[r * 2 + 1]! / count];
+      const [cx, cy] = [first[r]! - 1 + sum[r * 2]! / count, sum[r * 2 + 1]! / count];
       let best = Infinity;
       for (let at = this.#start[r]!; at < this.#start[r + 1]!; at++) {
         const i = this.#cells[at]!;
-        const d = (i % width - cx) ** 2 + (Math.floor(i / width) - cy) ** 2;
+        const d = across(cx, i % width, width) ** 2 + (Math.floor(i / width) - cy) ** 2;
         if (d < best) [best, this.#anchor[r]] = [d, i];
       }
     }
@@ -134,7 +138,7 @@ export class RegionPainter {
         if (p.borders && g && this.#differs(i, x, (n) => p.group[this.#region[n]!] !== g)) [color, a] = [base, 255];
         else if (owner && this.#differs(i, x, (n) => p.owner[this.#region[n]!] !== owner)) [color, a] = [INK, CIV_LINE];
         if (p.mark[region]) {
-          const d = Math.abs(x - ax) + Math.abs(y - ay);
+          const d = Math.abs(across(ax, x, this.#width)) + Math.abs(y - ay);
           if (d <= 2) [color, a] = [d === 0 ? INK : PAPER, 255];
         }
       }
@@ -150,6 +154,6 @@ export class RegionPainter {
   #differs(i: number, x: number, other: (n: number) => boolean): boolean {
     const w = this.#width;
     const near = (n: number) => this.#land[n] === 1 && other(n);
-    return (x > 0 && near(i - 1)) || (x + 1 < w && near(i + 1)) || (i >= w && near(i - w)) || (i + w < this.#region.length && near(i + w));
+    return near(x > 0 ? i - 1 : i - 1 + w) || near(x + 1 < w ? i + 1 : i + 1 - w) || (i >= w && near(i - w)) || (i + w < this.#region.length && near(i + w));
   }
 }

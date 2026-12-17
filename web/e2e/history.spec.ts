@@ -92,7 +92,7 @@ test("clicking a realm opens its panel, and the map does not stall at full speed
       }),
   );
   test.info().annotations.push({ type: "frames per second", description: String(frames) });
-  expect(frames).toBeGreaterThan(3); // No graphics card here: about 5 alone, less beside another test. With one it is 60.
+  expect(frames).toBeGreaterThan(process.env.SOFT ? 3 : 30); // About 60 with a graphics card, about 5 without.
   await page.getByRole("button", { name: "Pause" }).click();
 
   const panel = page.locator("#civ-panel");

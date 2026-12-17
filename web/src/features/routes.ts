@@ -3,6 +3,7 @@ import { ROUTE, type Route } from "../contract";
 import type { Feature, View, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
 import type { Prop } from "../map/deep/land";
+import { within, wrap } from "../map/round";
 import { pixelTexture } from "../map/view";
 import { paintSprite } from "../sprites/paint";
 import { formatYear } from "../year";
@@ -69,7 +70,7 @@ export function setUp(world: World): Feature {
 
   const pathOf = (route: Route): Cell[] => {
     let path = paths.get(route.id);
-    if (!path) paths.set(route.id, (path = trace(route.points)));
+    if (!path) paths.set(route.id, (path = trace(route.points, info.width)));
     return path;
   };
 
@@ -122,7 +123,7 @@ export function setUp(world: World): Feature {
       const path = pathOf(vehicle.route);
       const { at, forward } = travel(path.length - 1, vehicle.route.kind, clock, vehicle.route.id, vehicle.index, vehicle.count);
       const [x, y] = path[at] ?? path[0]!;
-      const inside = everything || (x > left - 12 && x < right + 12 && y > top - 12 && y < bottom + 12);
+      const inside = everything || (within(x, left - 12, right + 12, info.width) && y > top - 12 && y < bottom + 12);
       vehicle.sprites[0]!.visible = inside;
       if (!inside) {
         for (const sprite of vehicle.sprites) sprite.visible = false;
@@ -141,7 +142,7 @@ export function setUp(world: World): Feature {
           vehicle.shown[car] = key;
         }
         sprite.visible = true;
-        sprite.position.set(place[0] - (sprite.texture.width >> 1), place[1] - (sprite.texture.height >> 1));
+        sprite.position.set(wrap(place[0], info.width) - (sprite.texture.width >> 1), place[1] - (sprite.texture.height >> 1));
       });
     }
   }
@@ -235,7 +236,7 @@ export function setUp(world: World): Feature {
     timer = window.setTimeout(() => {
       if (document.getElementById("tooltip")?.hidden === false) return;
       const spot = map.toMap({ x: clientX * map.scale, y: clientY * map.scale });
-      const id = nearest(new Map(open.map((r) => [r.id, pathOf(r)])), spot.x, spot.y, Math.max(1.5, 6 / map.camera.zoom));
+      const id = nearest(new Map(open.map((r) => [r.id, pathOf(r)])), spot.x, spot.y, Math.max(1.5, 6 / map.camera.zoom), info.width);
       const route = id === null ? undefined : store.routes.get(id);
       if (!route) return;
       const name = (settlement: number): string => store.settlements.get(settlement)?.name ?? "somewhere";

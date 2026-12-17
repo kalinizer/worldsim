@@ -14,7 +14,7 @@ async function open(page: Page): Promise<string[]> {
 
 async function zoomTo(page: Page, zoom: number): Promise<void> {
   const map = page.locator("#map");
-  await page.mouse.move(1290, 410);
+  await page.mouse.move(1136, 490);
   while (Number(await map.getAttribute("data-zoom")) < zoom) {
     const before = await map.getAttribute("data-zoom");
     await page.mouse.wheel(0, -100);

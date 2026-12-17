@@ -1,4 +1,4 @@
-import { Application, BufferImageSource, Container, RenderTexture, Sprite, Text, Texture, type TextStyleOptions, type WebGLRenderer } from "pixi.js";
+import { Application, BufferImageSource, Container, Matrix, RenderTexture, Sprite, Text, Texture, type TextStyleOptions, type WebGLRenderer } from "pixi.js";
 import { AGE, type Civ, type HistoryEvent, type Lands, type MapLabel, type RegionInfo, type Settlement, type WorldInfo } from "../contract";
 import { MARKERS, ageGroup, settlementGrid, variantOf, withFlag } from "../sprites/grids";
 import { townSprite } from "../sprites/draw";
@@ -11,6 +11,7 @@ import { SHADE } from "./deep/palette-pairs";
 import { Globe } from "./globe";
 import { fitBoxes, overlap, turnedBox, type Box } from "./labels";
 import { CIV_COLORS, COAST_FOAM, EVENT_COLORS, LABEL_INK, OCEAN_DEEP, PAPER } from "./palette";
+import { across } from "./round";
 import { SUMMER, type Season } from "./season";
 import { PoliticalLayer } from "./political";
 import { paintTerrain, type TerrainLayers } from "./terrain";
@@ -58,6 +59,8 @@ const CLICK_SLOP = 5;
 const LABEL_REACH = 60;
 /** How far each settlement size spreads in 3D, in cells. */
 const TOWN_REACH = [1.6, 2.6, 4, 4.8, 5, 6, 6.6, 7] as const;
+/** How far names and towns may reach over the edge of the map, in page pixels. */
+const NAME_REACH = 260;
 /** A realm name stays put unless another place is better by this many cells. */
 const LABEL_SLACK = 12;
 
@@ -75,6 +78,11 @@ export class MapView {
   readonly #tint: Sprite;
   /** Everything measured in cells. Scaled by the zoom level. */
   readonly #world = new Container();
+  /** The land, and what stands on it. Two parts, so that towns at the edge reach into the next copy of the map. */
+  readonly #base = new Container();
+  readonly #top = new Container();
+  /** What a feature drew that names should stay off, in cells. */
+  readonly #icons: (() => Iterable<Box>)[] = [];
   readonly #townLayer = new Container({ sortableChildren: true });
   readonly #markerLayer = new Container();
   readonly #layers: Record<LayerName, Container> = {
@@ -161,17 +169,9 @@ export class MapView {
     this.#globe = gl instanceof WebGL2RenderingContext ? new Globe(gl, world, layers.elevation, layers.biome) : null;
     app.renderer.resetState();
     this.#tint = new Sprite(pixelTexture(this.#political.pixels, world.width, world.height, true));
-    this.#world.addChild(
-      this.#flatLand,
-      this.#plainLand,
-      this.#layers.land,
-      this.#tint,
-      this.#layers.ground,
-      this.#townLayer,
-      this.#layers.air,
-      this.#layers.sky,
-      this.#markerLayer,
-    );
+    this.#base.addChild(this.#flatLand, this.#plainLand, this.#layers.land, this.#tint);
+    this.#top.addChild(this.#layers.ground, this.#townLayer, this.#layers.air, this.#layers.sky, this.#markerLayer);
+    this.#world.addChild(this.#base, this.#top);
     app.stage.addChild(this.#world, this.#text);
     for (const label of world.labels) this.#addPlace(label);
     this.#listen();
@@ -277,6 +277,17 @@ export class MapView {
   /** The time of the year in the 3D view. */
   setSeason(season: Season): void {
     this.#season = season;
+  }
+
+  /** Names on the flat map stay off these places, or get a pale edge where they cannot. */
+  addIcons(list: () => Iterable<Box>): void {
+    this.#icons.push(list);
+  }
+
+  /** Names have to find their places again before the next frame. */
+  relabel(): void {
+    this.#labelsMoved = true;
+    this.changed();
   }
 
   layer(name: LayerName): Container {
@@ -437,11 +448,15 @@ export class MapView {
     const { zoom, offset } = this.camera;
     this.#showLayers("all");
     this.#tint.alpha = 1;
-    this.#world.position.set(offset.x, offset.y);
-    this.#world.scale.set(zoom);
-    this.#text.position.set(offset.x, offset.y);
     if (this.#labelsMoved) this.#arrangeLabels();
-    this.#app.render();
+    // The map repeats to the east and west. First the land of every copy, then what stands on it, then the names.
+    const { renderer } = this.#app;
+    const lands = this.camera.copies();
+    const near = this.camera.copies(Math.max(NAME_REACH * this.#scale, 60 * zoom));
+    const at = new Matrix();
+    lands.forEach((x, i) => renderer.render({ container: this.#base, transform: at.set(zoom, 0, 0, zoom, x, offset.y), clear: i === 0 }));
+    for (const x of near) renderer.render({ container: this.#top, transform: at.set(zoom, 0, 0, zoom, x, offset.y), clear: false });
+    for (const x of near) renderer.render({ container: this.#text, transform: at.set(1, 0, 0, 1, x, offset.y), clear: false });
   }
 
   /** Which parts of the flat map to draw. In 3D it is painted on the land in two pictures: what lies
@@ -502,6 +517,10 @@ export class MapView {
       this.#world.position.set(0, 0);
       this.#world.scale.set(1);
       renderer.render({ container: this.#world, target: this.#drape, clear: true, clearColor: [0, 0, 0, 0] });
+      // Towns at the edge of the map reach into the other side.
+      for (const x of [-this.camera.map.width, this.camera.map.width]) {
+        renderer.render({ container: this.#top, target: this.#drape, transform: new Matrix(1, 0, 0, 1, x, 0), clear: false });
+      }
     }
     const lamps = [...this.#towns.values()]
       .map(({ settlement }) => settlement)
@@ -542,7 +561,10 @@ export class MapView {
   #arrangeLabels(): void {
     this.#labelsMoved = false;
     const zoom = this.camera.zoom;
+    const round = this.camera.map.width * zoom;
     const items: { text: Text; box: Box }[] = [];
+    const icons = this.#icons.flatMap((list) => [...list()]).map(({ x, y, width, height }) => ({ x: x * zoom, y: y * zoom, width: width * zoom, height: height * zoom }));
+    const onIcon = (box: Box) => icons.reduce((sum, icon) => sum + overlap(box, icon, round), 0);
 
     const sprites = [...this.#towns.values()].map((town) => {
       const { x, y } = town.settlement;
@@ -555,14 +577,14 @@ export class MapView {
       const { text } = label;
       text.visible = false;
       if (this.#mode === "terrain") continue;
-      const box = this.#findRoom(label, [...names, ...sprites.map((sprite) => sprite.box)]);
+      const box = this.#findRoom(label, [...names, ...sprites.map((sprite) => sprite.box), ...icons]);
       text.position.set(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2));
       names.push(box);
       items.push({ text, box });
     }
     // A town under a realm name is left out, unless it is a capital.
     for (const { town, box } of sprites) {
-      town.sprite.visible = town.capital || !names.some((name) => overlap(name, box) > 0);
+      town.sprite.visible = town.capital || !names.some((name) => overlap(name, box, round) > 0);
     }
 
     const towns = [...this.#towns.values()].sort(
@@ -578,8 +600,15 @@ export class MapView {
       // Far out, only capitals are worth a name.
       if (zoom === 1 && !capital) continue;
       const [x, y] = [settlement.x * zoom, (settlement.y + 1) * zoom + 2 * this.#scale];
-      text.position.set(x, y);
-      items.push({ text, box: { x: x - text.width / 2, y, width: text.width, height: text.height } });
+      const [w, h] = [text.width, text.height];
+      const beside = 9 * zoom + w / 2;
+      const middle = (settlement.y - 4) * zoom - h / 2;
+      // Below the town, unless a mountain or a monument stands there. Then above it or to a side.
+      const spots = [[x, y], [x, (settlement.y - (capital ? 23 : 11)) * zoom - h], [x + beside, middle], [x - beside, middle]] as const;
+      const boxes = spots.map(([cx, top]) => ({ x: cx - w / 2, y: top, width: w, height: h }));
+      const box = boxes.reduce((best, next) => (onIcon(next) < onIcon(best) ? next : best));
+      text.position.set(Math.round(box.x + w / 2), Math.round(box.y));
+      items.push({ text, box });
     }
 
     for (const { text, at, sea } of this.#places) {
@@ -590,14 +619,18 @@ export class MapView {
         this.#halo(text, false);
         continue;
       }
-      const box = turnedBox(x, y, text.width / 1.2, text.height / 1.4, text.angle);
-      if (!sprites.some((sprite) => sprite.town.sprite.visible && overlap(sprite.box, box) > 0)) items.push({ text, box });
+      // The name of a range moves up or down to where it covers the least of its peaks.
+      const line = Math.round(text.height / 2);
+      const places = [0, -1, 1, -2, 2, -3, 3].map((step) => turnedBox(x, y + step * line, text.width / 1.2, text.height / 1.4, text.angle));
+      const box = places.reduce((best, next) => (onIcon(next) < onIcon(best) ? next : best));
+      text.position.set(x, Math.round(box.y + box.height / 2));
+      if (!sprites.some((sprite) => sprite.town.sprite.visible && overlap(sprite.box, box, round) > 0)) items.push({ text, box });
     }
 
-    const fits = fitBoxes(items.map((item) => item.box));
+    const fits = fitBoxes(items.map((item) => item.box), 3, round);
     items.forEach((item, index) => {
       item.text.visible = fits[index]!;
-      if (fits[index]) this.#halo(item.text, false);
+      if (fits[index]) this.#halo(item.text, onIcon(item.box) > 0);
     });
   }
 
@@ -665,10 +698,10 @@ export class MapView {
     let best: { cost: number; region: number; box: Box } | null = null;
     for (const region of label.land) {
       const spot = this.#regions[region - 1]!;
-      const away = Math.hypot(spot.x - label.middle.x, spot.y - label.middle.y);
+      const away = Math.hypot(across(label.middle.x, spot.x, this.camera.map.width), spot.y - label.middle.y);
       if (away > LABEL_REACH && best) continue;
       const box = turnedBox(spot.x * zoom, spot.y * zoom, width, height, 0);
-      const covered = taken.reduce((sum, other) => sum + overlap(box, other), 0) / (width * height);
+      const covered = taken.reduce((sum, other) => sum + overlap(box, other, this.camera.map.width * zoom), 0) / (width * height);
       const cost = away + covered * 150 - (region === label.region ? LABEL_SLACK : 0);
       if (!best || cost < best.cost) best = { cost, region, box };
     }
@@ -708,10 +741,12 @@ export class MapView {
       return;
     }
     let [x, y, total] = [0, 0, 0];
+    // Measured from one region, because the realm may lie across the edge of the map.
+    const first = this.#regions[land[0]! - 1]!.x;
     for (const region of land) {
       const spot = this.#regions[region - 1]!;
       const size = this.#political.sizeOf(region);
-      x += spot.x * size;
+      x += (first + across(first, spot.x, this.camera.map.width)) * size;
       y += spot.y * size;
       total += size;
     }
@@ -814,7 +849,7 @@ export class MapView {
     let best: { away: number; settlement: Settlement } | null = null;
     for (const { settlement, sprite } of this.#towns.values()) {
       if (!sprite.visible && !this.#onGlobe) continue;
-      const [dx, dy] = [Math.abs(settlement.x - x), settlement.y - 7 - y];
+      const [dx, dy] = [Math.abs(across(settlement.x, x, this.camera.map.width)), settlement.y - 7 - y];
       if (dx > 9 || Math.abs(dy) > 9) continue;
       const away = Math.hypot(dx, dy);
       if (!best || away < best.away) best = { away, settlement };

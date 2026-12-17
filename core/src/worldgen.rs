@@ -6,7 +6,7 @@ use crate::{
     contract::{CELLS, HEIGHT, LabelKind, MapLabel, WIDTH, biome},
     names::{CULTURES, HOMELANDS, Namer, PER_WORLD},
     noise::{Noise, mix, smooth_step},
-    plates::{Crust, Plate, Plates},
+    plates::{Crust, Plate, Plates, across},
     rng::Rng,
 };
 
@@ -83,8 +83,8 @@ struct Shape {
 
 impl Shape {
     fn draw(rng: &mut Rng) -> Shape {
-        let plates = Plates::draw(rng);
-        let crust: Vec<Crust> = (0..CELLS)
+        let mut plates = Plates::draw(rng);
+        let mut crust: Vec<Crust> = (0..CELLS)
             .map(|i| plates.at((i % W) as f64, (i / W) as f64))
             .collect();
         let (coast, warp, hills, ridges, ranges) = (
@@ -101,22 +101,22 @@ impl Shape {
         for y in 0..H {
             for x in 0..W {
                 let (fx, fy) = (x as f64, y as f64);
-                let wx = fx + 46.0 * warp.layered(fx / 130.0, fy / 130.0, 3);
-                let wy = fy + 46.0 * warp.layered(fx / 130.0 + 91.0, fy / 130.0 + 17.0, 3);
+                let wx = fx + 46.0 * warp.rolled(fx, fy, 130.0, (0.0, 0.0), 3);
+                let wy = fy + 46.0 * warp.rolled(fx, fy, 130.0, (91.0, 17.0), 3);
                 let mut base = -0.6f64;
                 for c in &continents {
-                    let (dx, dy) = ((wx - c.x) / c.rx, (wy - c.y) / c.ry);
+                    let (dx, dy) = (across(c.x, wx) / c.rx, (wy - c.y) / c.ry);
                     base = base.max(1.0 - (dx * dx + dy * dy).sqrt());
                 }
-                let edge = fx.min(W as f64 - 1.0 - fx).min(fy.min(H as f64 - 1.0 - fy));
-                // The sea closes in unevenly, so coasts never run along the map edge.
-                let edge = edge + 55.0 * warp.layered(fx / 70.0 + 5.0, fy / 70.0 + 63.0, 4);
+                // The sea closes in on the poles unevenly, so coasts never run along the map edge.
+                let edge = fy.min(H as f64 - 1.0 - fy);
+                let edge = edge + 55.0 * warp.rolled(fx, fy, 70.0, (5.0, 63.0), 4);
                 let sink = 1.8 * (1.0 - smooth_step(12.0, 85.0, edge));
                 let here = crust[y * W + x];
                 // Arcs of islands come in groups with open sea between them.
-                let group = smooth_step(-0.1, 0.3, ranges.layered(fx / 34.0, fy / 34.0, 2));
+                let group = smooth_step(-0.1, 0.3, ranges.rolled(fx, fy, 34.0, (0.0, 0.0), 2));
                 raw[y * W + x] = base
-                    + 0.75 * coast.layered(fx / 105.0, fy / 105.0, 6)
+                    + 0.75 * coast.rolled(fx, fy, 105.0, (0.0, 0.0), 6)
                     + here.lift()
                     + 0.85 * here.arc() * group
                     + 1.15 * plates.cone(fx, fy)
@@ -129,6 +129,16 @@ impl Shape {
         let (_, sea_level, _) = sorted.select_nth_unstable_by(cut, f64::total_cmp);
         let sea_level = *sea_level;
 
+        // Turn the world until the edge of the map crosses as little land as it can.
+        let seam = quietest_column(&raw, sea_level);
+        for row in raw.chunks_mut(W) {
+            row.rotate_left(seam);
+        }
+        for row in crust.chunks_mut(W) {
+            row.rotate_left(seam);
+        }
+        plates.turn(seam as f64);
+
         let mut height = vec![0.0f64; CELLS];
         for y in 0..H {
             for x in 0..W {
@@ -139,22 +149,22 @@ impl Shape {
                 let (fx, fy) = (x as f64, y as f64);
                 let inland = smooth_step(0.0, 0.32, above);
                 // Ridged noise gives long thin lines. A second, wider layer picks where they rise.
-                let line = 1.0 - ridges.layered(fx / 150.0, fy / 150.0, 4).abs() * 2.6;
-                let place = smooth_step(-0.05, 0.35, ranges.layered(fx / 210.0, fy / 210.0, 2));
+                let line = 1.0 - ridges.rolled(fx, fy, 150.0, (0.0, 0.0), 4).abs() * 2.6;
+                let place = smooth_step(-0.05, 0.35, ranges.rolled(fx, fy, 210.0, (0.0, 0.0), 2));
                 let old = smooth_step(0.62, 0.99, line) * place * inland;
                 // Young ranges stand where plates meet. Land on both sides makes the highest ones.
                 let here = crust[y * W + x];
                 let beyond = |d: f64| {
-                    let bx = (fx + here.nx * (here.gap + d)).clamp(0.0, W as f64 - 1.0);
+                    let bx = (fx + here.nx * (here.gap + d)).rem_euclid(W as f64);
                     let by = (fy + here.ny * (here.gap + d)).clamp(0.0, H as f64 - 1.0);
-                    raw[by as usize * W + bx as usize] > sea_level
+                    raw[by as usize * W + (bx as usize).min(W - 1)] > sea_level
                 };
                 let rough = 0.62 + 0.38 * smooth_step(0.1, 0.8, line);
                 let near = smooth_step(0.0, 0.14, above);
                 let young = here.fold(beyond(14.0) && beyond(30.0)) * rough * near;
                 let cone = smooth_step(0.15, 0.8, plates.cone(fx, fy));
                 let mountain = (0.72 * old).max(young).max(0.9 * cone);
-                let hill = 0.5 + 0.5 * hills.layered(fx / 48.0, fy / 48.0, 4);
+                let hill = 0.5 + 0.5 * hills.rolled(fx, fy, 48.0, (0.0, 0.0), 4);
                 let h = (0.02 + 0.22 * inland * hill + 0.12 * inland) * (1.0 - 0.6 * here.rift())
                     + 0.66 * mountain;
                 height[y * W + x] = h.clamp(0.01, 1.0);
@@ -198,25 +208,26 @@ impl Shape {
         );
         let mut temperature = vec![0.0f64; CELLS];
         let mut moisture = vec![0.0f64; CELLS];
+        let shade = rain_shadows(&height);
         for y in 0..H {
             let latitude = latitude(y as f64);
-            let shade = rain_shadow(&height[y * W..(y + 1) * W], latitude);
+            let shade = &shade[y * W..(y + 1) * W];
             let dry_belt = 1.0 - ((latitude - 0.36) / 0.17).powi(2);
             let wet_belt = 1.0 - (latitude / 0.20).powi(2);
-            for x in 0..W {
+            for (x, shade) in shade.iter().enumerate() {
                 let i = y * W + x;
                 let (fx, fy) = (x as f64, y as f64);
                 temperature[i] = 1.07 - 1.16 * latitude - 0.45 * (height[i] - 0.2).max(0.0)
-                    + 0.13 * heat.layered(fx / 120.0, fy / 120.0, 3)
-                    + 0.035 * speckle.layered(fx / 7.0, fy / 7.0, 2);
+                    + 0.13 * heat.rolled(fx, fy, 120.0, (0.0, 0.0), 3)
+                    + 0.035 * speckle.rolled(fx, fy, 7.0, (0.0, 0.0), 2);
                 let near_sea = 1.0 - smooth_step(0.0, 70.0, to_water[i]);
                 moisture[i] = 0.40
                     + 0.18 * near_sea
-                    + 0.62 * rain.layered(fx / 125.0, fy / 125.0, 4)
+                    + 0.62 * rain.rolled(fx, fy, 125.0, (0.0, 0.0), 4)
                     + 0.26 * wet_belt.max(0.0)
                     - 0.34 * dry_belt.max(0.0)
-                    + shade[x]
-                    + 0.05 * speckle.layered(fx / 7.0 + 50.0, fy / 7.0 + 50.0, 2);
+                    + shade
+                    + 0.05 * speckle.rolled(fx, fy, 7.0, (50.0, 50.0), 2);
             }
         }
 
@@ -224,7 +235,7 @@ impl Shape {
         let bumpy: Vec<f64> = (0..CELLS)
             .map(|i| {
                 let (fx, fy) = ((i % W) as f64, (i / W) as f64);
-                let bump = 0.5 + 0.5 * speckle.layered(fx / 13.0 + 9.0, fy / 13.0 + 9.0, 3);
+                let bump = 0.5 + 0.5 * speckle.rolled(fx, fy, 13.0, (9.0, 9.0), 3);
                 if is_land(i) {
                     height[i] + 0.10 * bump.max(0.0)
                 } else {
@@ -240,7 +251,7 @@ impl Shape {
         for i in 0..CELLS {
             if !is_land(i) {
                 let (fx, fy) = ((i % W) as f64, (i / W) as f64);
-                let reach = 11.0 + 9.0 * shelf.layered(fx / 60.0, fy / 60.0, 3);
+                let reach = 11.0 + 9.0 * shelf.rolled(fx, fy, 60.0, (0.0, 0.0), 3);
                 if to_land[i] < reach {
                     biomes[i] = biome::OCEAN_SHALLOW;
                 }
@@ -290,25 +301,76 @@ impl Shape {
     }
 }
 
+/// The column of the map with the least land around it.
+fn quietest_column(raw: &[f64], sea_level: f64) -> usize {
+    const AROUND: usize = 12;
+    let land: Vec<usize> = (0..W)
+        .map(|x| (0..H).filter(|y| raw[y * W + x] > sea_level).count())
+        .collect();
+    (0..W)
+        .min_by_key(|&x| {
+            // Columns further away count a little, so the sea is as wide as possible there.
+            let near: usize = (0..2 * AROUND)
+                .map(|d| land[(x + W + d - AROUND) % W])
+                .sum();
+            let wide: usize = (0..120).map(|d| land[(x + W + d - 60) % W]).sum();
+            (4 * near + wide, x)
+        })
+        .unwrap_or(0)
+}
+
 /// 0 at the equator, in the middle of the map, to 1 at both poles.
 pub fn latitude(y: f64) -> f64 {
     (y / H as f64 - 0.5).abs() * 2.0
 }
 
+/// What the wind does to the rain everywhere. It spreads a little to the north and south, or the
+/// dry land behind a mountain would end in a straight line.
+fn rain_shadows(height: &[f64]) -> Vec<f64> {
+    const SPREAD: usize = 14;
+    let rows: Vec<Vec<f64>> = (0..H)
+        .map(|y| rain_shadow(&height[y * W..(y + 1) * W], latitude(y as f64)))
+        .collect();
+    let mut out = vec![0.0; CELLS];
+    for y in 0..H {
+        let near = y.saturating_sub(SPREAD)..(y + SPREAD + 1).min(H);
+        let weight = |other: usize| (SPREAD + 1 - other.abs_diff(y)) as f64;
+        let total: f64 = near.clone().map(weight).sum();
+        for other in near {
+            let part = weight(other) / total;
+            for (sum, rain) in out[y * W..(y + 1) * W].iter_mut().zip(&rows[other]) {
+                *sum += rain * part;
+            }
+        }
+    }
+    out
+}
+
 /// How much wetter or drier mountains make each cell of a row. Wind from the sea drops its
 /// rain on the near side, and the far side stays dry. It blows from the east near the
-/// equator and the poles, and from the west between them.
+/// equator and the poles, and from the west between them, and turns slowly from one to the other.
 fn rain_shadow(heights: &[f64], latitude: f64) -> Vec<f64> {
-    let from_west = (0.33..0.67).contains(&latitude);
+    let west = smooth_step(0.25, 0.41, latitude) * (1.0 - smooth_step(0.59, 0.75, latitude));
+    let blow = |from_west| one_wind(heights, from_west);
+    match west {
+        w if w <= 0.0 => blow(false),
+        w if w >= 1.0 => blow(true),
+        w => blow(true)
+            .iter()
+            .zip(blow(false))
+            .map(|(a, b)| a * w + b * (1.0 - w))
+            .collect(),
+    }
+}
+
+fn one_wind(heights: &[f64], from_west: bool) -> Vec<f64> {
     let mut rain = vec![0.0; W];
     let mut dry: f64 = 0.0;
-    for step in 0..W {
+    // The wind goes around the world twice, so what it brings over the edge counts too.
+    for step in 0..2 * W {
+        let step = step % W;
         let x = if from_west { step } else { W - 1 - step };
-        let ahead = if from_west {
-            (x + 9).min(W - 1)
-        } else {
-            x.saturating_sub(9)
-        };
+        let ahead = (x + if from_west { 9 } else { W - 9 }) % W;
         let height = heights[x];
         dry = if height <= 0.0 {
             dry * 0.93
@@ -336,11 +398,11 @@ fn draw_continents(rng: &mut Rng) -> Vec<Continent> {
     for _ in 0..count {
         let mut best: Option<(f64, f64, f64)> = None;
         for _ in 0..12 {
-            let x = 150.0 + 660.0 * rng.fraction();
+            let x = W as f64 * rng.fraction();
             let y = 110.0 + 320.0 * rng.fraction();
             let gap = list
                 .iter()
-                .map(|c| (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y))
+                .map(|c| across(c.x, x).powi(2) + (c.y - y).powi(2))
                 .fold(f64::MAX, f64::min);
             if best.is_none_or(|(old, _, _)| gap > old) {
                 best = Some((gap, x, y));
@@ -359,12 +421,25 @@ fn draw_continents(rng: &mut Rng) -> Vec<Continent> {
     list
 }
 
+/// The cell one step west. The world is round, so the first column follows the last.
+fn west(i: usize) -> usize {
+    if i.is_multiple_of(W) {
+        i + W - 1
+    } else {
+        i - 1
+    }
+}
+
+fn east(i: usize) -> usize {
+    if i % W == W - 1 { i + 1 - W } else { i + 1 }
+}
+
 pub fn neighbors4(i: usize) -> impl Iterator<Item = usize> {
-    let (x, y) = (i % W, i / W);
+    let y = i / W;
     [
         (y > 0).then(|| i - W),
-        (x > 0).then(|| i - 1),
-        (x + 1 < W).then(|| i + 1),
+        Some(west(i)),
+        Some(east(i)),
         (y + 1 < H).then(|| i + W),
     ]
     .into_iter()
@@ -384,9 +459,8 @@ fn neighbors8(i: usize) -> impl Iterator<Item = usize> {
         (1, 1),
     ];
     STEPS.into_iter().filter_map(move |(dx, dy)| {
-        let (nx, ny) = (x + dx, y + dy);
-        (nx >= 0 && ny >= 0 && nx < W as i32 && ny < H as i32)
-            .then(|| ny as usize * W + nx as usize)
+        let (nx, ny) = ((x + dx).rem_euclid(W as i32), y + dy);
+        (ny >= 0 && ny < H as i32).then(|| ny as usize * W + nx as usize)
     })
 }
 
@@ -433,39 +507,30 @@ fn distance_from(marked: &[bool]) -> Vec<f64> {
     const SIDE: f64 = 1.0;
     const CORNER: f64 = 1.4;
     let mut distance: Vec<f64> = marked.iter().map(|&m| if m { 0.0 } else { 1e6 }).collect();
-    for i in 0..CELLS {
-        let (x, y) = (i % W, i / W);
-        let mut best = distance[i];
-        if x > 0 {
-            best = best.min(distance[i - 1] + SIDE);
-        }
-        if y > 0 {
-            best = best.min(distance[i - W] + SIDE);
-            if x > 0 {
-                best = best.min(distance[i - W - 1] + CORNER);
+    // Two rounds, so that distances across the edge of the map settle.
+    for _ in 0..2 {
+        for i in 0..CELLS {
+            let mut best = distance[i].min(distance[west(i)] + SIDE);
+            if i >= W {
+                let up = i - W;
+                best = best
+                    .min(distance[up] + SIDE)
+                    .min(distance[west(up)] + CORNER)
+                    .min(distance[east(up)] + CORNER);
             }
-            if x + 1 < W {
-                best = best.min(distance[i - W + 1] + CORNER);
-            }
+            distance[i] = best;
         }
-        distance[i] = best;
-    }
-    for i in (0..CELLS).rev() {
-        let (x, y) = (i % W, i / W);
-        let mut best = distance[i];
-        if x + 1 < W {
-            best = best.min(distance[i + 1] + SIDE);
-        }
-        if y + 1 < H {
-            best = best.min(distance[i + W] + SIDE);
-            if x + 1 < W {
-                best = best.min(distance[i + W + 1] + CORNER);
+        for i in (0..CELLS).rev() {
+            let mut best = distance[i].min(distance[east(i)] + SIDE);
+            if i + W < CELLS {
+                let down = i + W;
+                best = best
+                    .min(distance[down] + SIDE)
+                    .min(distance[east(down)] + CORNER)
+                    .min(distance[west(down)] + CORNER);
             }
-            if x > 0 {
-                best = best.min(distance[i + W - 1] + CORNER);
-            }
+            distance[i] = best;
         }
-        distance[i] = best;
     }
     distance
 }
@@ -579,6 +644,11 @@ fn grow_regions(rng: &mut Rng, height: &[f64], landmass: &[u16], river: &[bool])
     region
 }
 
+/// How many columns a cell lies east of `first`, the short way round.
+fn east_of(first: i64, i: usize) -> i64 {
+    across(first as f64, (i % W) as f64) as i64
+}
+
 fn describe_regions(
     cell_region: &[u16],
     biomes: &[u8],
@@ -589,7 +659,9 @@ fn describe_regions(
     #[derive(Clone)]
     struct Tally {
         area: u32,
-        x: u64,
+        /// The column the others are counted from, as a region may lie across the map edge.
+        first: i64,
+        x: i64,
         y: u64,
         kinds: [u32; KINDS],
         rivers: u32,
@@ -601,6 +673,7 @@ fn describe_regions(
     let count = usize::from(*cell_region.iter().max().unwrap_or(&0)) + 1;
     let empty = Tally {
         area: 0,
+        first: 0,
         x: 0,
         y: 0,
         kinds: [0; KINDS],
@@ -616,8 +689,11 @@ fn describe_regions(
             continue;
         }
         let tally = &mut tallies[id as usize];
+        if tally.area == 0 {
+            tally.first = (i % W) as i64;
+        }
         tally.area += 1;
-        tally.x += (i % W) as u64;
+        tally.x += east_of(tally.first, i);
         tally.y += (i / W) as u64;
         tally.kinds[biomes[i] as usize] += 1;
         tally.rivers += u32::from(flags[i] & FLAG_RIVER != 0);
@@ -637,7 +713,7 @@ fn describe_regions(
         }
         let tally = &mut tallies[id as usize];
         let area = u64::from(tally.area);
-        let dx = ((i % W) as u64 * area).abs_diff(tally.x);
+        let dx = (east_of(tally.first, i) * i64::from(tally.area)).abs_diff(tally.x);
         let dy = ((i / W) as u64 * area).abs_diff(tally.y);
         tally.center = tally.center.min((dx * dx + dy * dy, i));
     }
@@ -707,7 +783,7 @@ fn link_coasts(regions: &mut [Region], landmass: &[u16]) {
         let mut options = Vec::new();
         for (other, &b) in coasts.iter().enumerate() {
             let to = &regions[b as usize];
-            let (dx, dy) = (f64::from(to.x) - ax, f64::from(to.y) - ay);
+            let (dx, dy) = (across(ax, f64::from(to.x)), f64::from(to.y) - ay);
             let distance = (dx * dx + dy * dy).sqrt();
             if index == other || distance > REACH || from.neighbors.contains(&b) {
                 continue;
@@ -717,7 +793,8 @@ fn link_coasts(regions: &mut [Region], landmass: &[u16]) {
             let land = (0..=steps)
                 .filter(|&step| {
                     let t = f64::from(step) / f64::from(steps.max(1));
-                    let (x, y) = ((ax + dx * t) as usize, (ay + dy * t) as usize);
+                    let x = (ax + dx * t).rem_euclid(W as f64) as usize % W;
+                    let y = (ay + dy * t) as usize;
                     landmass[y * W + x] != 0
                 })
                 .count();
@@ -769,7 +846,7 @@ fn assign_cultures(rng: &mut Rng, regions: &mut [Region]) {
         let (x, y) = (f64::from(region.x), f64::from(region.y));
         let mut best = (f64::MAX, 0);
         for &(hx, hy, culture) in &homelands {
-            let distance = (hx - x) * (hx - x) + (hy - y) * (hy - y);
+            let distance = across(hx, x).powi(2) + (hy - y).powi(2);
             if distance < best.0 {
                 best = (distance, culture);
             }
@@ -784,7 +861,7 @@ fn place_labels(regions: &[Region], to_land: &[f64], namer: &mut Namer) -> Vec<M
     // Seas: the points furthest from land and from each other.
     let room = |i: usize| {
         let (x, y) = (i % W, i / W);
-        let edge = x.min(W - 1 - x).min(2 * y.min(H - 1 - y)) as f64;
+        let edge = (x + 60).min(W + 59 - x).min(2 * y.min(H - 1 - y)) as f64;
         to_land[i].min(edge)
     };
     let mut open: Vec<(u32, usize)> = (0..CELLS)
@@ -795,7 +872,10 @@ fn place_labels(regions: &[Region], to_land: &[f64], namer: &mut Namer) -> Vec<M
     let mut seas: Vec<(usize, usize)> = Vec::new();
     for (space, i) in open {
         let (x, y) = (i % W, i / W);
-        let far = |&(sx, sy): &(usize, usize)| sx.abs_diff(x).max(2 * sy.abs_diff(y)) > 190;
+        let far = |&(sx, sy): &(usize, usize)| {
+            let apart = sx.abs_diff(x);
+            apart.min(W - apart).max(2 * sy.abs_diff(y)) > 190
+        };
         if seas.len() < 6 && seas.iter().all(far) {
             seas.push((x, y));
             labels.push(MapLabel {
@@ -864,7 +944,12 @@ fn lay_along(regions: &[Region], group: &[u16]) -> (u16, u16, i16) {
     let size = group.len() as f64;
     let spot = |id: u16| {
         let region = &regions[id as usize];
-        (f64::from(region.x), f64::from(region.y))
+        // A group across the map edge is laid out beyond it.
+        let first = f64::from(regions[group[0] as usize].x);
+        (
+            first + across(first, f64::from(region.x)),
+            f64::from(region.y),
+        )
     };
     let (sx, sy) = group.iter().fold((0.0, 0.0), |(sx, sy), &id| {
         let (x, y) = spot(id);
@@ -884,10 +969,9 @@ fn lay_along(regions: &[Region], group: &[u16]) -> (u16, u16, i16) {
         }
     }
     let angle = 0.5 * libm::atan2(2.0 * xy, xx - yy) * 180.0 / core::f64::consts::PI;
-    let region = &regions[middle.1 as usize];
-    let x = mix(f64::from(region.x), mx, 0.5) as u16;
-    let y = mix(f64::from(region.y), my, 0.5) as u16;
-    (x, y, angle as i16)
+    let (x, y) = spot(middle.1);
+    let x = mix(x, mx, 0.5).rem_euclid(W as f64) as u16;
+    (x, mix(y, my, 0.5) as u16, angle as i16)
 }
 
 #[cfg(test)]
@@ -955,6 +1039,40 @@ mod tests {
                 assert!(world.regions[n as usize].neighbors.contains(&(id as u16)));
             }
         }
+    }
+
+    #[test]
+    fn the_map_has_no_edge_in_the_east_and_west() {
+        let (mut over_land, mut over_sea) = (0, 0);
+        for seed in 1..=12 {
+            let world = world(seed);
+            let mut jumps = 0;
+            for y in 0..H {
+                let (a, b) = (y * W + W - 1, y * W);
+                assert_eq!(east(a), b);
+                let gap = i32::from(world.elevation[a]) - i32::from(world.elevation[b]);
+                jumps += usize::from(gap.abs() > 40);
+                if world.cell_region[a] != 0 && world.cell_region[b] != 0 {
+                    over_land += 1;
+                }
+            }
+            assert!(jumps < 12, "seed {seed}: the edge shows in {jumps} rows");
+            for region in &world.regions[1..] {
+                for (list, count) in [(&region.neighbors, 0), (&region.sea_links, 1)] {
+                    for &n in list {
+                        let gap = region.x.abs_diff(world.regions[n as usize].x);
+                        assert!(
+                            !(110..=850).contains(&gap),
+                            "seed {seed}: {gap} columns apart"
+                        );
+                        over_sea += usize::from(count == 1 && gap > 850);
+                    }
+                }
+            }
+        }
+        assert!(over_land > 0, "no land runs over the edge");
+        assert!(over_sea > 0, "no boats can cross the edge");
+        println!("{over_land} rows of land, {over_sea} sea links over the edge");
     }
 
     #[test]

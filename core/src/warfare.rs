@@ -672,9 +672,13 @@ mod tests {
                 for event in wars.filter(|e| e.kind == event::WAR) {
                     let text = &event.text;
                     assert!(!text.contains("cannon") || best >= 2.5, "{text}");
-                    for word in ["tank", "plane", "bombed", "bombers", "air raid"] {
-                        assert!(!text.contains(word) || best >= 4.8, "{text}");
-                    }
+                    // Whole words, because names like Altankhot have a tank in them too.
+                    let modern = text.contains("air raid")
+                        || text.split(|c: char| !c.is_alphabetic()).any(|word| {
+                            ["tank", "tanks", "plane", "planes", "bombed", "bombers"]
+                                .contains(&word)
+                        });
+                    assert!(!modern || best >= 4.8, "{text}");
                     checked += 1;
                 }
             }

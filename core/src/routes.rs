@@ -15,6 +15,7 @@ use crate::{
     effects::Effect,
     hash::StateHasher,
     history::History,
+    plates::across,
     records::hash_records,
     worldgen::{FLAG_RIVER, World},
 };
@@ -86,8 +87,18 @@ fn center(node: usize) -> (i32, i32) {
 }
 
 fn length(a: (i32, i32), b: (i32, i32)) -> u32 {
-    let (dx, dy) = (i64::from(a.0 - b.0), i64::from(a.1 - b.1));
-    ((dx * dx + dy * dy) as f64).sqrt() as u32
+    let (dx, dy) = (across(a.0.into(), b.0.into()), f64::from(a.1 - b.1));
+    (dx * dx + dy * dy).sqrt() as u32
+}
+
+/// The column of the grid, as the world is round.
+fn around(x: i32) -> usize {
+    x.rem_euclid(GRID_W as i32) as usize
+}
+
+/// The same spot of the map, written so that it lies next to `last`.
+fn beside(last: (i32, i32), p: (i32, i32)) -> (i32, i32) {
+    (last.0 + across(last.0.into(), p.0.into()) as i32, p.1)
 }
 
 fn polyline(points: &[(i32, i32)]) -> u32 {
@@ -136,13 +147,8 @@ impl Grid {
             let mut best: Option<(i32, usize)> = None;
             for dy in -ring..=ring {
                 for dx in -ring..=ring {
-                    let (nx, ny) = (cx + dx, cy + dy);
-                    if dx.abs().max(dy.abs()) != ring
-                        || nx < 0
-                        || ny < 0
-                        || nx >= GRID_W as i32
-                        || ny >= GRID_H as i32
-                    {
+                    let (nx, ny) = ((cx + dx).rem_euclid(GRID_W as i32), cy + dy);
+                    if dx.abs().max(dy.abs()) != ring || ny < 0 || ny >= GRID_H as i32 {
                         continue;
                     }
                     let node = ny as usize * GRID_W + nx as usize;
@@ -150,7 +156,8 @@ impl Grid {
                         continue;
                     }
                     let (px, py) = center(node);
-                    let d = (px - i32::from(at.0)).pow(2) + (py - i32::from(at.1)).pow(2);
+                    let d = (across(px.into(), at.0.into()) as i32).pow(2)
+                        + (py - i32::from(at.1)).pow(2);
                     if best.is_none_or(|b| (d, node) < b) {
                         best = Some((d, node));
                     }
@@ -168,16 +175,13 @@ impl Grid {
         let cost = self.costs(sea);
         let (gx, gy) = (to % GRID_W, to / GRID_W);
         let guess = |n: usize| {
-            let dx = (n % GRID_W).abs_diff(gx) as u32;
+            let dx = (n % GRID_W).abs_diff(gx);
+            let dx = dx.min(GRID_W - dx) as u32;
             let dy = (n / GRID_W).abs_diff(gy) as u32;
             12 * (8 * dx.abs_diff(dy) + 11 * dx.min(dy))
         };
         let open = |x: i32, y: i32| {
-            x >= 0
-                && y >= 0
-                && x < GRID_W as i32
-                && y < GRID_H as i32
-                && cost[y as usize * GRID_W + x as usize] != 0
+            y >= 0 && y < GRID_H as i32 && cost[y as usize * GRID_W + around(x)] != 0
         };
         let mut g = vec![u32::MAX; NODES];
         let mut parent = vec![usize::MAX; NODES];
@@ -210,7 +214,7 @@ impl Grid {
                 if !open(mx, my) || (diagonal && !(open(x + dx, y) && open(x, y + dy))) {
                     continue;
                 }
-                let m = my as usize * GRID_W + mx as usize;
+                let m = my as usize * GRID_W + around(mx);
                 let step =
                     if diagonal { 11 } else { 8 } * (u32::from(cost[n]) + u32::from(cost[m]));
                 if g[n] + step < g[m] {
@@ -230,7 +234,7 @@ impl Grid {
         for s in 0..=steps {
             let (x, y) = (a.0 + (b.0 - a.0) * s / steps, a.1 + (b.1 - a.1) * s / steps);
             for (ox, oy) in [(-2, -2), (2, 2), (-2, 2), (2, -2)] {
-                let cx = (x + ox).clamp(0, WIDTH as i32 - 1) as usize / NODE;
+                let cx = (x + ox).rem_euclid(WIDTH as i32) as usize / NODE;
                 let cy = (y + oy).clamp(0, HEIGHT as i32 - 1) as usize / NODE;
                 let c = cost[cy * GRID_W + cx];
                 if c == 0 || (!sea && class(c) > worst) {
@@ -242,9 +246,17 @@ impl Grid {
     }
 
     /// Cuts corners where the straight line stays on the same kind of ground.
-    fn pull(&self, sea: bool, nodes: &[usize], window: usize) -> Vec<(i32, i32)> {
+    fn pull(&self, sea: bool, from: (i32, i32), nodes: &[usize], window: usize) -> Vec<(i32, i32)> {
         let cost = self.costs(sea);
-        let centers: Vec<(i32, i32)> = nodes.iter().map(|&n| center(n)).collect();
+        // The way may go over the edge of the map, so it is laid out without one.
+        let mut last = from;
+        let centers: Vec<(i32, i32)> = nodes
+            .iter()
+            .map(|&n| {
+                last = beside(last, center(n));
+                last
+            })
+            .collect();
         let classes: Vec<u8> = nodes.iter().map(|&n| class(cost[n])).collect();
         let mut out = vec![centers[0]];
         let mut i = 0;
@@ -267,10 +279,13 @@ impl Grid {
     fn route(&self, sea: bool, from: (u16, u16), to: (u16, u16), most: u32) -> Option<Vec<u16>> {
         let (s, e) = (self.nearest(sea, from)?, self.nearest(sea, to)?);
         let nodes = self.search(sea, s, e, if sea { NODES } else { 4_000 })?;
-        let ends = ((from.0.into(), from.1.into()), (to.0.into(), to.1.into()));
+        let from = (from.0.into(), from.1.into());
         let mut points = Vec::new();
-        for window in [20, usize::MAX] {
-            points = assemble(ends, self.pull(sea, &nodes, window));
+        // No stretch may be as long as half the world, or its direction would be unclear.
+        for window in [20, 45] {
+            let middle = self.pull(sea, from, &nodes, window);
+            let end = beside(*middle.last()?, (to.0.into(), to.1.into()));
+            points = assemble((from, end), middle);
             if points.len() <= MOST_POINTS {
                 break;
             }
@@ -295,7 +310,7 @@ impl Grid {
 fn flat(points: &[(i32, i32)]) -> Vec<u16> {
     points
         .iter()
-        .flat_map(|p| [p.0 as u16, p.1 as u16])
+        .flat_map(|p| [p.0.rem_euclid(WIDTH as i32) as u16, p.1 as u16])
         .collect()
 }
 
@@ -329,13 +344,13 @@ fn arc(a: (u16, u16), b: (u16, u16), side: f64) -> Vec<u16> {
         f64::from(b.0),
         f64::from(b.1),
     );
-    let (dx, dy) = (bx - ax, by - ay);
+    let (dx, dy) = (across(ax, bx), by - ay);
     let len = (dx * dx + dy * dy).sqrt().max(1.0);
     let (nx, ny) = (-dy / len * len / 6.0 * side, dx / len * len / 6.0 * side);
     let bend = |t: f64| {
-        let x = (ax + dx * t + nx).clamp(0.0, f64::from(WIDTH) - 1.0);
+        let x = (ax + dx * t + nx).rem_euclid(f64::from(WIDTH));
         let y = (ay + dy * t + ny).clamp(0.0, f64::from(HEIGHT) - 1.0);
-        [x as u16, y as u16]
+        [(x as u16).min(WIDTH as u16 - 1), y as u16]
     };
     [[a.0, a.1], bend(1.0 / 3.0), bend(2.0 / 3.0), [b.0, b.1]].concat()
 }
@@ -1208,9 +1223,11 @@ mod tests {
                     assert!(wet(p[2 * i], p[2 * i + 1]), "seed {seed}: bend on land");
                 }
                 for i in 1..n.saturating_sub(2) {
-                    let (ax, ay, bx, by) = (p[2 * i], p[2 * i + 1], p[2 * i + 2], p[2 * i + 3]);
+                    let (ax, ay, by) = (p[2 * i], p[2 * i + 1], p[2 * i + 3]);
+                    let bx = ax + super::across(ax.into(), p[2 * i + 2].into()) as i32;
                     for s in 0..=16 {
-                        let (x, y) = (ax + (bx - ax) * s / 16, ay + (by - ay) * s / 16);
+                        let x = (ax + (bx - ax) * s / 16).rem_euclid(960);
+                        let y = ay + (by - ay) * s / 16;
                         assert!(wet(x, y), "seed {seed}: sea route over land at {x},{y}");
                     }
                 }

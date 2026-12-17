@@ -1,5 +1,6 @@
 import { SITE, type Site } from "../contract";
 import { WONDER_LOOKS } from "./sites-art";
+import { across, unrolled, wrap } from "../map/round";
 
 export const MAP_W = 960;
 export const MAP_H = 540;
@@ -77,11 +78,11 @@ export function anchorOf(
   near: readonly { x: number; y: number }[],
 ): { x: number; y: number } {
   const clamp = (x: number, y: number) => ({
-    x: Math.min(MAP_W - Math.ceil(size.w / 2), Math.max(Math.ceil(size.w / 2), Math.round(x))),
+    x: wrap(Math.round(x), MAP_W),
     y: Math.min(MAP_H - 2, Math.max(size.h, Math.round(y))),
   });
   const home = clamp(site.x, site.y);
-  const crowded = near.some((town) => Math.abs(town.x - site.x) < 10 && Math.abs(town.y - site.y) < 10);
+  const crowded = near.some((town) => Math.abs(across(town.x, site.x, MAP_W)) < 10 && Math.abs(town.y - site.y) < 10);
   if (!crowded) return home;
   const first = site.id % 8;
   let best = home;
@@ -90,7 +91,7 @@ export function anchorOf(
     const [dx, dy] = RING[(first + k) % 8]!;
     const spot = clamp(site.x + dx * 10, site.y + dy * 7);
     const onLand = !land || (land.biome[Math.min(MAP_H - 1, spot.y) * MAP_W + spot.x] ?? 0) >= 2;
-    const away = Math.min(...near.map((town) => Math.hypot(town.x - spot.x, town.y - spot.y)));
+    const away = Math.min(...near.map((town) => Math.hypot(across(town.x, spot.x, MAP_W), town.y - spot.y)));
     const score = (onLand ? 1000 : 0) + Math.min(away, 40) - k * 0.01;
     if (score > bestScore) [best, bestScore] = [spot, score];
   }
@@ -117,20 +118,23 @@ export function chooseShown(items: readonly Placed[], zoom: number): Set<number>
   const taken: Placed[] = [];
   for (const item of sorted) {
     const wonder = item.kind === SITE.wonder;
-    if (!wonder && !isLine(item.kind) && taken.some((other) => Math.abs(other.x - item.x) < 9 && Math.abs(other.y - item.y) < 8)) continue;
+    if (!wonder && !isLine(item.kind) && taken.some((other) => Math.abs(across(other.x, item.x, MAP_W)) < 9 && Math.abs(other.y - item.y) < 8)) continue;
     shown.add(item.id);
     if (!isLine(item.kind)) taken.push(item);
   }
   return shown;
 }
 
-/** Cells along a path of x, y pairs, joined with straight steps. Cells outside the map are left out. */
-export function traceCells(points: readonly number[]): { x: number; y: number; vertical: boolean }[] {
+/** Cells along a path of x, y pairs, joined with straight steps. It goes the short way
+ * around the world, so x may run on past the edge of the map. Cells beyond the poles are left out. */
+export function traceCells(way: readonly number[]): { x: number; y: number; vertical: boolean }[] {
+  const points = unrolled(way, MAP_W);
   const cells: { x: number; y: number; vertical: boolean }[] = [];
   const seen = new Set<number>();
   const add = (x: number, y: number, vertical: boolean) => {
-    if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H || seen.has(y * MAP_W + x)) return;
-    seen.add(y * MAP_W + x);
+    const key = y * MAP_W + wrap(x, MAP_W);
+    if (y < 0 || y >= MAP_H || seen.has(key)) return;
+    seen.add(key);
     cells.push({ x, y, vertical });
   };
   const count = Math.floor(points.length / 2);
@@ -166,9 +170,9 @@ export function lineGrid(kind: number, points: readonly number[]): LineGrid | nu
   const pad = kind === SITE.wall ? 4 : 3;
   const xs = cells.map((cell) => cell.x);
   const ys = cells.map((cell) => cell.y);
-  const left = Math.max(0, Math.min(...xs) - pad);
+  const left = Math.min(...xs) - pad;
   const top = Math.max(0, Math.min(...ys) - pad);
-  const width = Math.min(MAP_W, Math.max(...xs) + pad + 1) - left;
+  const width = Math.max(...xs) + pad + 1 - left;
   const height = Math.min(MAP_H, Math.max(...ys) + pad + 1) - top;
   const rows = Array.from({ length: height }, () => Array<string>(width).fill("."));
   const put = (x: number, y: number, ch: string) => {
@@ -181,8 +185,9 @@ export function lineGrid(kind: number, points: readonly number[]): LineGrid | nu
       put(x, y - 1, "3");
       put(x, y, "8");
     });
-    for (let i = 0; i + 1 < points.length; i += 2) {
-      const [x, y] = [points[i]!, points[i + 1]!];
+    const towers = unrolled(points, MAP_W);
+    for (let i = 0; i + 1 < towers.length; i += 2) {
+      const [x, y] = [towers[i]!, towers[i + 1]!];
       for (let dx = -1; dx <= 1; dx++) {
         put(x + dx, y - 3, dx === 0 ? "." : "3");
         put(x + dx, y - 2, "3");

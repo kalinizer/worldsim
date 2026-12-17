@@ -174,7 +174,9 @@ Asked for by the user on 2026-12-17: at least 10,000 kinds of buildings, and not
 - The flat map is the picture on the globe, so every map mode works on it. `map/globe.ts` draws it in blocks of two pixels, with light in five steps and the same dither pattern as the 3D land.
 - The sun stays at the upper left, and the globe turns. Towns from the Industrial age on are lit on the night side.
 - Drag to spin. It turns by itself when left alone. One step in lands on the spot under the pointer.
-- The map goes once around from left to right, with poles at the top and bottom. Ships and borders do not cross the left and right edge, because the core's map is still flat.
+- The map goes once around from left to right, with poles at the top and bottom. Land, borders, roads and ships cross the left and right edge like any other place.
+- The flat map and the 3D land repeat without end to the east and west. Anything drawn near the edge has to look the same on both sides, so noise, waves and clouds close up after one width (`web/src/map/round.ts`).
+- Names stay off volcanoes and monuments. A town's name stands below it, or else above it or to a side. Where nothing is free it gets a pale edge.
 
 ## Sprites
 

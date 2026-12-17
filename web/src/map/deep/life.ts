@@ -1,3 +1,4 @@
+import { across, within, wrap } from "../round";
 import { scatter } from "./heights";
 import { SKY, put, type Things, type TownLook, type TownPlan } from "./towns";
 
@@ -84,20 +85,21 @@ export function addLife(things: Things, towns: Iterable<{ look: TownLook; near: 
   }
 
   const each = (side: number, reach: number, visit: (square: number, x: number, y: number) => void) => {
-    const across = Math.ceil(cells.width / side);
+    const columns = Math.round(cells.width / side);
     for (let j = Math.max(0, Math.floor((bounds.top - reach) / side)); j * side < Math.min(cells.height, bounds.bottom + reach); j++) {
-      for (let i = Math.max(0, Math.floor((bounds.left - reach) / side)); i * side < Math.min(cells.width, bounds.right + reach); i++) {
-        const square = j * across + i;
+      for (let i = 0; i < columns; i++) {
+        if (!within((i + 0.5) * side, bounds.left - reach - side / 2, bounds.right + reach + side / 2, cells.width)) continue;
+        const square = j * columns + i;
         visit(square, (i + 0.2 + 0.6 * scatter(square, 71)) * side, (j + 0.2 + 0.6 * scatter(square, 72)) * side);
       }
     }
   };
-  const landAt = (x: number, y: number) => cells.biome[Math.min(cells.height - 1, Math.floor(y)) * cells.width + Math.min(cells.width - 1, Math.floor(x))]!;
+  const landAt = (x: number, y: number) => cells.biome[Math.min(cells.height - 1, Math.floor(y)) * cells.width + Math.floor(wrap(x, cells.width))]!;
 
   if (scale >= 8) {
     each(26, 8, (square, x, y) => {
       const wild = WILD[landAt(x, y)];
-      if (!wild || scatter(square, 73) > 0.6 || homes.some(([hx, hy, r]) => Math.hypot(hx - x, hy - y) < r + 6)) return;
+      if (!wild || scatter(square, 73) > 0.6 || homes.some(([hx, hy, r]) => Math.hypot(across(hx, x, cells.width), hy - y) < r + 6)) return;
       const beast = wild[Math.floor(scatter(square, 74) * wild.length)]!;
       const drift = time * 0.02 + scatter(square, 75) * 6.28;
       const [cx, cy] = [x + Math.cos(drift) * 3.5, y + Math.sin(drift) * 3];
