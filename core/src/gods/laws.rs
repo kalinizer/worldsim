@@ -533,7 +533,7 @@ pub struct Law {
     pub keepers: Vec<(u16, f64)>,
     pub next: i32,
     /// Year of the great quarrel over its meaning, or 0.
-    pub split: i32,
+    pub split: Option<i32>,
     pub ended: Option<i32>,
 }
 
@@ -695,8 +695,8 @@ impl History {
             };
             let major = before != after && gods.dice.chance(0.4);
             tell(self, gods, major, text);
-        } else if roll < 0.44 && law.split == 0 && kept > 0.4 && self.year - law.year > 150 {
-            law.split = self.year;
+        } else if roll < 0.44 && law.split.is_none() && kept > 0.4 && self.year - law.year > 150 {
+            law.split = Some(self.year);
             let text = format!(
                 "The strict and the gentle of *{people}* quarrel over \"{}\".",
                 short(law.text())

@@ -106,7 +106,10 @@ impl History {
             .retain(|p| year - p.year < PATIENCE && (p.civ == 0 || self.is_alive(p.civ)));
         let ignored = before - gods.prayers.len();
         let god = &mut gods.gods[PLAYER];
-        god.fervor = (god.fervor - 0.012 * ignored as f64).max(0.0);
+        // Most people know that gods are busy.
+        if god.fervor > 0.12 {
+            god.fervor -= 0.004 * ignored as f64;
+        }
         let flock = god.civ;
         if flock == 0 || god.ended.is_some() {
             return;
@@ -223,7 +226,7 @@ impl History {
         if let Some(law) = gods
             .laws
             .iter()
-            .find(|l| l.ended.is_none() && l.reading != 0 && l.split != 0)
+            .find(|l| l.ended.is_none() && l.reading != 0 && l.split.is_some())
             && gods.dice.chance(0.3)
         {
             asked.push((

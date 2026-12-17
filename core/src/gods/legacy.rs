@@ -425,11 +425,9 @@ impl History {
 
     /// In games with a great trial, every people turns on every other at the appointed time.
     fn run_trial(&mut self, gods: &mut Gods) {
-        if gods.trial == 0 {
-            return;
-        }
+        let Some(trial) = gods.trial else { return };
         let flock = gods.gods[PLAYER].civ;
-        let left = gods.trial - self.year;
+        let left = trial - self.year;
         if matches!(left, 500 | 100) && flock != 0 {
             let home = self.civ(flock).home;
             let text = format!(
@@ -462,7 +460,8 @@ impl History {
     }
 
     pub(super) fn in_trial(&self, gods: &Gods) -> bool {
-        gods.trial != 0 && (gods.trial..gods.trial + TRIAL_YEARS).contains(&self.year)
+        gods.trial
+            .is_some_and(|start| (start..start + TRIAL_YEARS).contains(&self.year))
     }
 
     /// What the trial and the relics do to every people.

@@ -1036,7 +1036,10 @@ impl History {
         let Some(mut gods) = self.gods.take() else {
             return Outcome::no("You are nobody's god yet.");
         };
+        gods.asking = Some(gods.asked);
         let outcome = self.perform(&mut gods, PLAYER, kind, target, choice);
+        gods.asking = None;
+        gods.asked += u32::from(outcome.done);
         self.gods = Some(gods);
         outcome
     }
@@ -1083,6 +1086,7 @@ impl History {
         let flock = gods.gods[index].civ;
         let (civ, region) = self.target_of(flock, kind.aim, target);
         let deed = gods.deeds.len() as u32 + 1;
+        let nth = gods.asking;
         // The deed is listed first, so that what it sets off can point to it.
         gods.deeds.push(Deed {
             id: deed,
@@ -1095,6 +1099,7 @@ impl History {
             took,
             text: String::new(),
             echoes: Vec::new(),
+            nth,
         });
         let mut text = self.effect_of(
             gods, index, kind.id, target, choice, took, deed, civ, region,
@@ -1852,7 +1857,7 @@ impl History {
             past: vec![(self.year, 0)],
             keepers: vec![(civ, 0.5)],
             next,
-            split: 0,
+            split: None,
             ended: None,
         });
         let name = gods.gods[index].name.clone();

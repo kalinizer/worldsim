@@ -499,6 +499,27 @@ main {
   padding: 4px 0;
 }
 
+#map.picking {
+  cursor: crosshair;
+}
+
+.pick-hint {
+  position: fixed;
+  top: 120px;
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  border-color: var(--brass);
+}
+
+.pick-hint button {
+  margin-left: 12px;
+  border: 0;
+  background: none;
+  color: var(--brass);
+  cursor: pointer;
+}
+
 /* Tooltip */
 #tooltip {
   position: fixed;

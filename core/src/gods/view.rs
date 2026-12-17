@@ -75,7 +75,7 @@ struct LawView {
     /// How strictly the own people keep it, 0 to 100.
     kept: u32,
     keepers: Vec<u16>,
-    split: i32,
+    split: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -132,8 +132,8 @@ pub struct GodView<'a> {
     relics: &'a [legacy::Relic],
     usurper: &'a Option<legacy::Usurper>,
     omen: Option<(i32, bool, bool)>,
-    next_council: i32,
-    trial: i32,
+    next_council: Option<i32>,
+    trial: Option<i32>,
     kindnesses: usize,
     ending: &'a Option<Ending>,
 }
@@ -163,13 +163,20 @@ struct DeedReport {
     echoes: Vec<Echo>,
     /// How people tell it today.
     told: String,
+    nth: Option<u32>,
 }
 
 /// How a deed is told after a long time. The same deed always gives the same tale.
 fn tale(deed: &Deed, age: i32, era: u8) -> String {
     let pick =
         |list: &[&str]| list[(deed.id as usize * 7 + age as usize / 100) % list.len()].to_owned();
-    if age < 60 {
+    // Nobody noticed a kindness, and a bet is between gods.
+    if age < 60
+        || matches!(
+            deed.act,
+            act::KINDNESS | act::ACCEPT | act::WISH | act::FORESEE
+        )
+    {
         return String::new();
     }
     if era >= age::MODERN {
@@ -307,7 +314,11 @@ impl History {
             .map(|d| DeedReport {
                 id: d.id,
                 year: d.year,
-                name: acts::kind_of(d.act).map_or("", |k| k.name),
+                name: if d.act == act::ACCEPT {
+                    "Your bet"
+                } else {
+                    acts::kind_of(d.act).map_or("", |k| k.name)
+                },
                 took: d.took,
                 text: d.text.clone(),
                 echoes: d
@@ -317,11 +328,12 @@ impl History {
                     .cloned()
                     .collect(),
                 told: tale(d, self.year - d.year, era),
+                nth: d.nth,
             })
             .collect();
         deeds.sort_by_key(|d| (d.echoes.is_empty(), d.year));
         deeds.truncate(14);
-        let others = gods
+        let mut others: Vec<(i32, String)> = gods
             .deeds
             .iter()
             .skip(before.deeds as usize)
@@ -332,8 +344,10 @@ impl History {
                     && gods.gods[d.god].civ != d.civ
             })
             .map(|d| (d.year, d.text.clone()))
-            .take(6)
             .collect();
+        let mut told = std::collections::BTreeSet::new();
+        others.retain(|one| told.insert(one.1.clone()));
+        others.truncate(5);
         let life = gods
             .deeds
             .iter()
@@ -359,11 +373,18 @@ impl History {
             lines.push("You have no people any more. Only scattered prayers.".to_owned());
             return lines;
         }
+        // The same year always picks the same words.
+        let turn = (((self.year as u32).wrapping_mul(2_654_435_761) >> 16) + u32::from(after.civ))
+            as usize;
         let generations = years / 25;
         if generations > 1 {
-            lines.push(format!(
-                "{generations} generations lived and died while you looked away."
-            ));
+            lines.push(match turn % 5 {
+                0 => format!("{generations} generations lived and died while you looked away."),
+                1 => format!("About {} years passed for them. For you it was a nap.", years / 10 * 10),
+                2 => format!("{generations} times, someone was the youngest at the table and then the oldest."),
+                3 => "Nobody who saw you last is alive, and nobody who is alive has seen you.".to_owned(),
+                _ => format!("{generations} generations. Every one of them thought it was the last sensible one."),
+            });
         }
         let god = &gods.gods[PLAYER];
         let oldest = self
@@ -379,28 +400,57 @@ impl History {
                     "The oldest person who matters is {}, {age}, {}.",
                     old.name,
                     if old.note.is_empty() {
-                        "who says it used to be colder"
+                        [
+                            "who says it used to be colder",
+                            "who still climbs stairs",
+                            "who remembers everyone's debts",
+                            "who has buried three doctors",
+                            "who refuses to sit down",
+                        ][turn % 5]
                     } else {
                         &old.note
                     }
                 ));
             }
         }
-        let saying = match (god.fervor, god.spoiled, gods.image) {
-            (_, _, _) if gods.usurper.is_some() => {
-                "Children say: be quiet, or the tower will hear you."
-            }
-            (_, s, _) if s > 0.45 => "Children say: why learn it, the god will do it.",
-            (f, _, _) if f < 0.22 => "Children say: grandmother still talks to the ceiling.",
-            (_, _, i) if i > 0.6 => {
-                "Children say: the god has nine arms and hates onions. None of that is true."
-            }
-            _ if god.cruel > god.kind + 2 => "Children say: do not look up when it thunders.",
-            _ if god.kind > god.cruel + 4 => {
-                "Children say: if you drop your bread, the god picks it up."
-            }
-            _ => "Children say: the god is asleep, and we must not wake it.",
+        let sayings: [&str; 3] = match (god.fervor, god.spoiled, gods.image) {
+            (_, _, _) if gods.usurper.is_some() => [
+                "Children say: be quiet, or the tower will hear you.",
+                "Children play tower and tax collector. Nobody wants to be the farmer.",
+                "Children say: the god has an office now.",
+            ],
+            (_, s, _) if s > 0.45 => [
+                "Children say: why learn it, the god will do it.",
+                "Children say: leave it broken. Someone will come down and fix it.",
+                "Children ask for rain the way others ask for bread.",
+            ],
+            (f, _, _) if f < 0.15 => [
+                "Children say: grandmother still talks to the ceiling.",
+                "Children use your altar as a goal. It is a good one.",
+                "Children ask who the statue is. Nobody is quite sure.",
+            ],
+            (_, _, i) if i > 0.6 => [
+                "Children say: the god has nine arms and hates onions. None of that is true.",
+                "Children draw you with a beard down to the sea.",
+                "Children say: the god eats one sock from every family.",
+            ],
+            _ if god.cruel > god.kind + 2 => [
+                "Children say: do not look up when it thunders.",
+                "Children are told to finish their soup, or you will hear of it.",
+                "Children whisper your name on a dare, and then run.",
+            ],
+            _ if god.kind > god.cruel + 4 => [
+                "Children say: if you drop your bread, the god picks it up.",
+                "Children leave you the last cookie. The dog gets it.",
+                "Children say good night to you before they say it to each other.",
+            ],
+            _ => [
+                "Children say: the god is asleep, and we must not wake it.",
+                "Children say: the god lives behind the hill, and moves when you get there.",
+                "Children ask if you have a mother. The priests have to think.",
+            ],
         };
+        let saying = sayings[turn / 5 % 3];
         lines.push(saying.to_owned());
         let wars = self.wars_of(after.civ);
         if let Some(&foe) = wars.first() {
@@ -419,14 +469,6 @@ impl History {
                 laws::Law::wording(law.kind, 0),
                 law.text()
             ));
-        }
-        for child in gods
-            .children
-            .iter()
-            .filter(|c| c.due > before.year && !c.fate.is_empty())
-            .take(3)
-        {
-            lines.push(child.fate.clone());
         }
         if after.god_rank != before.god_rank {
             let way = if after.god_rank < before.god_rank {
@@ -607,7 +649,7 @@ impl History {
             relics: &gods.relics,
             usurper: &gods.usurper,
             omen: gods.omen.map(|o| (o.0, o.1 != 0, o.2)),
-            next_council: if gods.rivals() { gods.next_council } else { 0 },
+            next_council: gods.rivals().then_some(gods.next_council),
             trial: gods.trial,
             kindnesses: gods.kindnesses.len(),
             ending: &gods.ending,
@@ -752,7 +794,7 @@ impl History {
                 "story",
                 "You become a story",
                 format!(
-                    "{vote} Nobody was angry. On the ship, {people} will tell your story on long evenings, with a dragon in it."
+                    "{vote} Nobody was angry. On long evenings, {people} will still tell your story, with a dragon in it."
                 ),
             )
         };
@@ -764,9 +806,14 @@ impl History {
         let god = &gods.gods[PLAYER];
         let mut lines = vec![
             format!(
-                "You looked after {} realms in {} years.",
+                "You looked after {} {} in {} years.",
                 god.flocks.len(),
-                self.year - gods.since
+                if god.flocks.len() == 1 {
+                    "people"
+                } else {
+                    "peoples"
+                },
+                crate::space::grouped((self.year - gods.since) as u32)
             ),
             format!(
                 "You helped {} times and struck {} times.",
@@ -780,13 +827,16 @@ impl History {
             .max_by_key(|d| (d.echoes.len(), d.id));
         if let Some(deed) = best.filter(|d| !d.echoes.is_empty()) {
             lines.push(format!(
-                "Your longest shadow: {} ({}).",
-                deed.text,
-                year_text(deed.year)
+                "Your longest shadow, from {}: {}",
+                year_text(deed.year),
+                deed.text
             ));
         }
         if !gods.kindnesses.is_empty() {
-            lines.push(format!("A monk wrote down {} small kindnesses that nobody else noticed. The book turned up this year.", gods.kindnesses.len()));
+            lines.push(match gods.kindnesses.len() {
+                1 => "A monk wrote down the one small kindness nobody else noticed. The note turned up this year.".to_owned(),
+                count => format!("A monk wrote down {count} small kindnesses that nobody else noticed. The book turned up this year."),
+            });
         }
         if let Some(family) = &gods.family {
             let first = family.line.first().map_or("", |g| &g.name);
@@ -804,17 +854,27 @@ impl History {
                 year_text(*died)
             ));
         }
-        for (index, other) in gods.gods.iter().enumerate().skip(1) {
+        let silent = gods
+            .gods
+            .iter()
+            .skip(1)
+            .filter(|g| g.ended.is_some())
+            .count();
+        for other in gods.gods.iter().skip(1).filter(|g| g.ended.is_none()) {
             let nature = others::NATURES[other.nature as usize].name;
-            let verdict = match (other.ended.is_some(), other.feeling) {
-                (true, _) => "is silent, and an empty chair is all that is left",
-                (_, f) if f > 0.5 => "will miss you",
-                (_, f) if f > 0.0 => "says you were fair, most of the time",
-                (_, f) if f > -0.5 => "says it has seen worse",
+            let verdict = match other.feeling {
+                f if f > 0.5 => "will miss you",
+                f if f > 0.0 => "says you were fair, most of the time",
+                f if f > -0.5 => "says it has seen worse",
                 _ => "turned its chair away",
             };
-            debug_assert!(index > 0);
             lines.push(format!("{}, {nature}, {verdict}.", other.name));
+        }
+        if silent > 0 {
+            lines.push(match silent {
+                1 => "One chair at the table of the gods is empty.".to_owned(),
+                count => format!("{count} chairs at the table of the gods are empty."),
+            });
         }
         Ending {
             year: self.year,

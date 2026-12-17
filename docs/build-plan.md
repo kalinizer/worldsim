@@ -242,11 +242,17 @@ Branch `v4/round-world`, finished 2026-12-17.
 
 Checked: all core tests, golden run (updated on purpose), 60 worlds with every target above 90%, 237 unit tests, 58 browser tests on a real graphics card.
 
-Next: the god game, proposed in `docs/god-mode.md`.
+## Version 5: the god game
+
+Branch `v5/god-mode`, finished 2026-12-17. Asked for by the user: "be the god of one people, act in a year, skip 200 years, see the result". What it is and how it was measured is in `docs/god-mode.md`.
+
+- The core has a new folder, `core/src/gods/`. The golden run did not change.
+- Nudges and going back are off the "Cut for now" list. The rest of it stays cut.
+- `IDEAS.md` and `GOD-IDEAS.md` now mark which ideas work. The rest comes in waves.
 
 ## Not built
 
-Saving and loading, editing the world and phone layouts. The "Cut for now" list in `VISION.md` stays out of version 2 as well.
+Saving a world nobody plays in, editing the world and phone layouts. The "Cut for now" list in `VISION.md` stays out of version 2 as well.
 
 Saving is less of a loss than it sounds: the same seed on the same version always replays the same history.
 

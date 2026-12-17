@@ -526,6 +526,7 @@ impl History {
                 took: won,
                 text,
                 echoes: Vec::new(),
+                nth: None,
             });
         }
         gods.offers

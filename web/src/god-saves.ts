@@ -1,0 +1,129 @@
+import { CONTRACT_VERSION, type PastAct } from "./contract";
+
+/** A moment the player can go back to: the start of a skip. */
+export interface Round {
+  year: number;
+  /** How many acts were done by then. */
+  acts: number;
+  name: string;
+  people: number;
+}
+
+/** A seed and a list of acts. The core plays them again to load the game. */
+export interface Save {
+  id: number;
+  seed: number;
+  world: string;
+  god: string;
+  year: number;
+  acts: PastAct[];
+  rounds: Round[];
+  /** The game it branched off from, or 0. */
+  from: number;
+}
+
+const KEY = "god-saves";
+const LOAD_KEY = "god-load";
+const MOST = 20;
+const ZERO = -3000;
+
+export type Shelf = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function readSaves(shelf: Shelf): Save[] {
+  try {
+    const list = JSON.parse(shelf.getItem(KEY) ?? "[]") as unknown;
+    return Array.isArray(list) ? list.filter(isSave) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Puts a save in its place, newest first, and drops the oldest ones past the limit. */
+export function keepSave(shelf: Shelf, save: Save): void {
+  const list = [save, ...readSaves(shelf).filter((one) => one.id !== save.id)].slice(0, MOST);
+  write(shelf, KEY, JSON.stringify(list));
+}
+
+export function dropSave(shelf: Shelf, id: number): void {
+  write(shelf, KEY, JSON.stringify(readSaves(shelf).filter((one) => one.id !== id)));
+}
+
+export function nextId(saves: readonly Save[]): number {
+  return 1 + Math.max(0, ...saves.map((save) => save.id));
+}
+
+/** Leaves a game for the page to load after it opens again. */
+export function askToLoad(shelf: Shelf, save: Save): void {
+  write(shelf, LOAD_KEY, JSON.stringify(save));
+}
+
+export function takeLoad(shelf: Shelf): Save | null {
+  try {
+    const save = JSON.parse(shelf.getItem(LOAD_KEY) ?? "null") as unknown;
+    shelf.removeItem(LOAD_KEY);
+    return isSave(save) ? save : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The same game at the start of an earlier round, with the choices of that year still open. */
+export function branchAt(save: Save, round: number, id: number): Save {
+  const at = save.rounds[round];
+  if (!at) return { ...save, id, from: save.id };
+  const acts = save.acts.slice(0, at.acts).filter((act) => act.kind === 0 || act.year < at.year);
+  return { ...save, id, from: save.id, year: at.year, acts, rounds: save.rounds.slice(0, round) };
+}
+
+/** A short text that holds the whole game, to share or keep somewhere else. */
+export function toCode(save: Pick<Save, "seed" | "year" | "acts">): string {
+  const n = (value: number) => value.toString(36);
+  let last = ZERO;
+  const acts = save.acts.map((act) => {
+    const gap = act.year - last;
+    last = act.year;
+    return [gap, act.kind, act.target, act.choice].map(n).join(".");
+  });
+  return [`G${CONTRACT_VERSION}`, n(save.seed), n(save.year - ZERO), ...acts].join("-");
+}
+
+export function fromCode(code: string): Pick<Save, "seed" | "year" | "acts"> | null {
+  const [head, seed, year, ...rest] = code.trim().split("-");
+  if (head !== `G${CONTRACT_VERSION}`) return null;
+  const read = (text: string | undefined) => (text !== undefined && /^[0-9a-z]{1,7}$/.test(text) ? Number.parseInt(text, 36) : Number.NaN);
+  const start = read(seed);
+  const end = read(year) + ZERO;
+  let last = ZERO;
+  const acts: PastAct[] = [];
+  for (const one of rest) {
+    const [gap, kind, target, choice] = one.split(".").map(read);
+    last += gap ?? Number.NaN;
+    acts.push({ year: last, kind: kind ?? Number.NaN, target: target ?? Number.NaN, choice: choice ?? Number.NaN });
+  }
+  const save = { seed: start, year: end, acts };
+  return rest.length > 0 && isGame(save) ? save : null;
+}
+
+function isGame(value: Partial<Save>): boolean {
+  const whole = (n: unknown, low: number, high: number) => Number.isInteger(n) && (n as number) >= low && (n as number) <= high;
+  if (!whole(value.seed, 0, 0xffff_ffff) || !whole(value.year, ZERO, 20_000) || !Array.isArray(value.acts) || value.acts[0]?.kind !== 0) return false;
+  let last = ZERO;
+  return value.acts.every((act) => {
+    const fits = whole(act.year, last, value.year!) && whole(act.kind, 0, 255) && whole(act.target, 0, 0xffff_ffff) && whole(act.choice, 0, 0xffff_ffff);
+    last = act.year;
+    return fits;
+  });
+}
+
+function isSave(value: unknown): value is Save {
+  const save = value as Save | null;
+  return typeof save === "object" && save !== null && Number.isInteger(save.id) && typeof save.god === "string" && Array.isArray(save.rounds) && isGame(save);
+}
+
+function write(shelf: Shelf, key: string, text: string): void {
+  try {
+    shelf.setItem(key, text);
+  } catch {
+    // Without storage the game still runs, it only cannot be saved.
+  }
+}

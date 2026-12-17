@@ -26,8 +26,8 @@ export type LayerName = "land" | "ground" | "air" | "sky";
 export interface MapEvents {
   /** The pointer rests on a settlement, or on nothing. Position in page pixels. */
   hover(settlement: Settlement | null, at: Point): void;
-  /** A click on the land or a settlement of a civ, or 0 for none. */
-  pick(civ: number, settlement: Settlement | null): void;
+  /** A click on the land or a settlement of a civ, or 0 for none. Region 0 is water. */
+  pick(civ: number, settlement: Settlement | null, region: number): void;
 }
 
 interface RealmLabel {
@@ -871,10 +871,14 @@ export class MapView {
   #civAt(point: Point): number {
     const town = this.#townAt(point);
     if (town) return town.civ;
+    return this.#political.ownerOf(this.#regionAt(point));
+  }
+
+  #regionAt(point: Point): number {
     const { x, y } = this.toMap(point);
     const { width, height } = this.camera.map;
     if (x < 0 || y < 0 || x >= width || y >= height) return 0;
-    return this.#political.ownerOf(this.#cellRegion[Math.floor(y) * width + Math.floor(x)]!);
+    return this.#cellRegion[Math.floor(y) * width + Math.floor(x)]!;
   }
 
   #listen(): void {
@@ -910,7 +914,8 @@ export class MapView {
     canvas.addEventListener("pointerup", (event) => {
       if (!pressed) return;
       const at = this.#at(event);
-      this.#events.pick(this.#civAt(at), this.#townAt(at));
+      const town = this.#townAt(at);
+      this.#events.pick(this.#civAt(at), town, town?.region ?? this.#regionAt(at));
     });
     for (const type of ["pointerup", "pointercancel"] as const) {
       canvas.addEventListener(type, () => {

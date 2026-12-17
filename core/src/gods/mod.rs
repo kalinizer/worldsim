@@ -123,6 +123,8 @@ struct Deed {
     took: bool,
     text: String,
     echoes: Vec<Echo>,
+    /// Place in the list of everything the player asked for, or none for servants and others.
+    nth: Option<u32>,
 }
 
 /// How a people is, from -1 to 1. See `TRAITS`.
@@ -208,6 +210,9 @@ pub struct Gods {
     /// A disaster the player has seen coming: year, region or 0, and whether the people were warned.
     omen: Option<(i32, u16, bool)>,
     spoke: bool,
+    /// How many requests were done so far, the first one being "look after this people".
+    asked: u32,
+    asking: Option<u32>,
     apostle: Option<legacy::Apostle>,
     relics: Vec<legacy::Relic>,
     usurper: Option<legacy::Usurper>,
@@ -218,8 +223,8 @@ pub struct Gods {
     carried: Vec<u16>,
     /// How far the god people pray to has moved away from the real one, 0 to 1.
     image: f64,
-    /// The year of the great trial, or 0.
-    trial: i32,
+    /// The year of the great trial, if there is one.
+    trial: Option<i32>,
     ending: Option<view::Ending>,
     // Worked out again every year, so not part of the state.
     pushes: Vec<Push>,
@@ -256,7 +261,7 @@ struct State<'a> {
         &'a Option<legacy::Usurper>,
         &'a [u16],
         f64,
-        i32,
+        Option<i32>,
         i32,
         i32,
     ),
@@ -361,6 +366,8 @@ impl History {
             wish: 0,
             omen: None,
             spoke: false,
+            asked: 1,
+            asking: None,
             apostle: None,
             relics: Vec::new(),
             usurper: None,
@@ -368,7 +375,7 @@ impl History {
             last_trial_case: self.year,
             carried: Vec::new(),
             image: 0.0,
-            trial: 0,
+            trial: None,
             ending: None,
             pushes: Vec::new(),
             land_food: vec![1.0; self.owner.len()],
@@ -380,7 +387,7 @@ impl History {
             *trait_ = gods.dice.range(-0.25, 0.25);
         }
         if gods.mode & acts::mode::TRIAL != 0 {
-            gods.trial = self.year + 2_000;
+            gods.trial = Some(self.year + 2_000);
         }
         self.add_god(&mut gods, digit(0) as u8, civ);
         if gods.rivals() {
@@ -424,7 +431,7 @@ impl History {
             belief,
             believers: 0.0,
             feeling: 0.0,
-            pact: 0,
+            pact: self.year,
             next: self.year + 8,
             ended: None,
         });
@@ -603,7 +610,7 @@ impl History {
             if god.ended.is_some() {
                 continue;
             }
-            let income = 0.055 * libm::log10(1.0 + god.believers) * (0.6 + god.fervor);
+            let income = 0.072 * libm::log10(1.0 + god.believers) * (0.6 + god.fervor);
             // A false voice collects the prayers.
             let income = if index == PLAYER && gods.usurper.is_some() {
                 income * 0.5

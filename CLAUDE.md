@@ -1,14 +1,16 @@
 # World history sim
 
-A zero-player world history simulator. You press start and watch a generated world go from wandering tribes to the space age, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
+A world history simulator that plays itself. You press start and watch a generated world go from wandering tribes to the space age, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
 
-Versions 1 to 4 are finished. Together they cover everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut. Version 3 added cultures with their own buildings, seasons, drifting plates, realms that plan, and the globe. Version 4 made the map go around without an edge and added the app window.
+Versions 1 to 5 are finished. Together they cover everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut. Version 3 added cultures with their own buildings, seasons, drifting plates, realms that plan, and the globe. Version 4 made the map go around without an edge and added the app window. Version 5 added the god game: look after one people, act, skip centuries and read what came of it.
 
 ## Read first
 
 - `VISION.md` — the full vision, from the user. The master reference for what to build.
 - `docs/agents.md` — how to work on one system without getting in the way of the others.
 - `docs/build-plan.md` — milestones, targets, risks. Work only on the current milestone.
+- `docs/god-mode.md` — the god game, and `docs/inspiration.md` for where its ideas come from. Take no names, characters or text from those stories.
+- `IDEAS.md`, `GOD-IDEAS.md` — 2,150 ideas. Tick one only when it works in the game.
 - `docs/contracts.md` — data formats between Rust and TypeScript. Never change a contract without the orchestrator approving it and updating that file first.
 - `docs/art-direction.md` — palette and sprite rules.
 - Figma UI mockup: file key `ItkxTHhyzftgGPKrG9VsPc`. Use it for the UI panels, colors and type. The map in it is reference only.
@@ -51,8 +53,9 @@ Use the mold linker for Rust builds (set in `.cargo/config.toml` at the repo roo
 4. **Same seed, same history.** Any change that alters the golden run's output must say so in its summary and update the saved golden file on purpose, never by accident.
 5. **Ids are never reused.** Dead civs and cities keep their ids forever.
 6. **Map data is read as typed array views** into WebAssembly memory, inside the worker. Full map arrays are copied to the main thread once, at startup. After that only the small region arrays are sent. Don't copy whole arrays every frame.
-7. **Events cross as a small list per tick**: id, year, type, civs involved, region, a `major` flag, short text written by the core.
-8. **Stay in your lane.** A job on `web/` never edits `core/`, and the other way round, unless the job says so.
+7. **Nobody plays, nothing changes.** Without an act, the god systems must not touch history. Saved games are the seed and the list of acts, so the numbers of acts, laws and gods never change.
+8. **Events cross as a small list per tick**: id, year, type, civs involved, region, a `major` flag, short text written by the core.
+9. **Stay in your lane.** A job on `web/` never edits `core/`, and the other way round, unless the job says so.
 
 ## Art rules (pixel art)
 

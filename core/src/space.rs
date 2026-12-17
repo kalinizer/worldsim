@@ -203,7 +203,7 @@ impl SpaceState {
 }
 
 /// 4000 becomes "4,000".
-fn grouped(number: u32) -> String {
+pub(crate) fn grouped(number: u32) -> String {
     let digits = number.to_string();
     let mut text = String::new();
     for (index, digit) in digits.chars().enumerate() {
