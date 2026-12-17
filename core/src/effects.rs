@@ -77,6 +77,7 @@ impl History {
                 self.blocs_effect(id),
                 self.warfare_effect(id),
                 self.space_effect(id),
+                self.minds_effect(id),
             ]
             .into_iter()
             .fold(Effect::NONE, Effect::and);

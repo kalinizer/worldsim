@@ -86,6 +86,7 @@ impl Default for FolkState {
                 id: 0,
                 name: String::new(),
                 language: String::new(),
+                culture: 0,
                 parent: 0,
                 color: 0,
                 founded_year: 0,
@@ -233,7 +234,7 @@ impl History {
             for part in parts {
                 let name = self.namer.people(culture);
                 let rules = self.random_rules(3, 6);
-                let id = self.add_folk(name, 0, rules);
+                let id = self.add_folk(name, 0, culture, rules);
                 for &region in &part {
                     self.folk_of[region as usize] = id;
                 }
@@ -358,7 +359,7 @@ impl History {
         rules
     }
 
-    fn add_folk(&mut self, name: String, parent: u16, rules: Vec<u8>) -> u16 {
+    fn add_folk(&mut self, name: String, parent: u16, culture: u8, rules: Vec<u8>) -> u16 {
         let id = self.folk.folks.len() as u16;
         let language = language_name(&name);
         let year = self.year;
@@ -367,6 +368,7 @@ impl History {
             id,
             name,
             language,
+            culture,
             parent,
             color: 0,
             founded_year: year,
@@ -695,7 +697,8 @@ impl History {
         let Some((name, rules)) = self.derive(parent) else {
             return;
         };
-        let child = self.add_folk(name.clone(), parent, rules);
+        let culture = self.folk.folks[parent as usize].culture;
+        let child = self.add_folk(name.clone(), parent, culture, rules);
         self.folk.divided_since[parent as usize] = self.year;
         for &region in regions {
             self.set_folk(region, child);

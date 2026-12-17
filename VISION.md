@@ -148,7 +148,6 @@ Good ideas, but each is close to its own game or needs the rest first.
 
 - **Fantasy mode:** magic and other species. That's closer to Age of Myth.
 - **What-if rewind:** change one past event and split history. Needs world codes and a solid save system first.
-- **Globe view:** a spinning round planet. A flat map is far simpler.
 - **Terraforming and colony rebellions:** only matters once the space age exists.
 - **Superpowers and cold wars:** needs modern-age politics working first.
 - **Wildlife:** taming and extinction add a lot of simulation for little on screen.

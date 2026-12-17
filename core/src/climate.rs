@@ -4,7 +4,7 @@
 //! industry causes.
 
 use crate::{
-    contract::{HEIGHT, START_YEAR, age, biome, climate_era, event, land_state, stage},
+    contract::{START_YEAR, age, biome, climate_era, event, land_state, stage},
     effects::Effect,
     hash::StateHasher,
     history::History,
@@ -96,10 +96,9 @@ impl History {
         polar.clamp(0.0, 1.0).max(biome)
     }
 
-    /// 0 at the equator to 1 at the north edge. The south edge is only 0.25.
+    /// 0 at the equator to 1 at the poles.
     fn latitude(&self, region: u16) -> f64 {
-        let y = f64::from(self.world.regions[region as usize].y);
-        (y / f64::from(HEIGHT) - 0.80).abs() / 0.80
+        crate::worldgen::latitude(f64::from(self.world.regions[region as usize].y))
     }
 
     /// How dry a region's land is, so how much warmth hurts.
@@ -389,7 +388,7 @@ impl History {
         let cold_era = matches!(era, climate_era::COLD | climate_era::ICE_AGE);
         for region in 1..self.owner.len() as u16 {
             let was = self.has_state(region, land_state::FROZEN);
-            let mut local = 1.06 - 1.05 * self.latitude(region) + 0.45 * t;
+            let mut local = 1.07 - 1.16 * self.latitude(region) + 0.45 * t;
             if matches!(
                 self.world.regions[region as usize].biome,
                 biome::MOUNTAIN | biome::SNOW

@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-pub const CONTRACT_VERSION: u32 = 2;
+pub const CONTRACT_VERSION: u32 = 3;
 pub const WIDTH: u32 = 960;
 pub const HEIGHT: u32 = 540;
 pub const CELLS: usize = (WIDTH * HEIGHT) as usize;
@@ -34,6 +34,7 @@ pub struct WorldInfo {
     pub region_count: u16,
     pub regions: Vec<RegionInfo>,
     pub labels: Vec<MapLabel>,
+    pub plates: Vec<crate::plates::Plate>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -128,6 +129,8 @@ pub struct Faith {
     pub name: String,
     pub kind: u8,
     pub parent: u16,
+    /// The culture it grew up in, 0 to 17. Its temples are built in that manner.
+    pub culture: u8,
     pub color: u8,
     pub founder: u32,
     pub holy_region: u16,
@@ -143,6 +146,8 @@ pub struct Folk {
     pub id: u16,
     pub name: String,
     pub language: String,
+    /// What they are like, 0 to 17: their names and their way of building.
+    pub culture: u8,
     pub parent: u16,
     pub color: u8,
     pub founded_year: i32,
@@ -269,6 +274,8 @@ pub struct CivDetail {
     pub tellings: Vec<Telling>,
     pub troubles: Vec<String>,
     pub goods: Vec<String>,
+    /// What it is up to, such as "Wants the land of *Ithaan*". Empty for tribes and the dead.
+    pub plan: String,
 }
 
 #[derive(Clone, Debug, Serialize)]

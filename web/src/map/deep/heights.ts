@@ -7,6 +7,8 @@ const RIVER_FLAG = 1;
 /** Land rises from the beach over this many cells. */
 const BEACH = [0.12, 0.4, 0.7, 0.9] as const;
 const COARSE = 12;
+/** The steepest climb from one cell to the next. Anything steeper turns into a black wall that hides towns. */
+const STEEPEST = 0.85;
 
 /** A number from 0 to 1 that depends only on the two whole numbers. For looks, never for history. */
 export function scatter(a: number, b: number): number {
@@ -17,7 +19,7 @@ export function scatter(a: number, b: number): number {
 }
 
 /** Smooth ups and downs between 0 and 1. */
-function swirl(x: number, y: number): number {
+export function swirl(x: number, y: number): number {
   const [x0, y0] = [Math.floor(x), Math.floor(y)];
   const ease = (t: number) => t * t * (3 - 2 * t);
   const [fx, fy] = [ease(x - x0), ease(y - y0)];
@@ -56,6 +58,7 @@ export class Heights {
       if (biome[i] === MOUNTAIN) rise *= 0.62 + 0.7 * swirl((i % width) / 5, Math.floor(i / width) / 5) + 0.22 * scatter(i, 7);
       raw[i] = rise * (BEACH[shore[i]! - 1] ?? 1);
     }
+    wearDown(raw, width, height);
     const row = width + 1;
     this.corners = new Float32Array(row * (height + 1));
     for (let y = 0; y <= height; y++) {
@@ -97,6 +100,27 @@ export class Heights {
   /** The height of the country around a spot. */
   swell(x: number, y: number): number {
     return bilinear(this.#coarse, this.#across, x / COARSE, y / COARSE);
+  }
+}
+
+/** Lowers peaks until no slope is steeper than allowed: once from the top left, once from the bottom right. */
+function wearDown(raw: Float32Array, width: number, height: number): void {
+  const slant = STEEPEST * Math.SQRT2;
+  const lower = (i: number, n: number, climb: number) => {
+    if (raw[i]! > raw[n]! + climb) raw[i] = raw[n]! + climb;
+  };
+  for (const way of [1, -1]) {
+    const [first, last] = way > 0 ? [0, raw.length] : [raw.length - 1, -1];
+    for (let i = first; i !== last; i += way) {
+      const [x, y] = [i % width, Math.floor(i / width)];
+      const [left, right] = [x > 0, x + 1 < width];
+      const behind = y - way;
+      if (way > 0 ? left : right) lower(i, i - way, STEEPEST);
+      if (behind < 0 || behind >= height) continue;
+      lower(i, behind * width + x, STEEPEST);
+      if (left) lower(i, behind * width + x - 1, slant);
+      if (right) lower(i, behind * width + x + 1, slant);
+    }
   }
 }
 

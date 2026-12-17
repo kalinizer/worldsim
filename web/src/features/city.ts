@@ -36,7 +36,12 @@ export function setUp(world: World): Feature {
     const [color, dark] = CIV_COLORS[civ?.color ?? 0] ?? CIV_COLORS[0]!;
     const faith = detail ? world.store.faiths.get(detail.faith) : undefined;
     const [faithColor, faithDark] = CIV_COLORS[faith?.color ?? civ?.color ?? 0] ?? CIV_COLORS[0]!;
-    return { civ: color, civDark: dark, faith: faithColor, faithDark };
+    const town = { civ: color, civDark: dark, faith: faithColor, faithDark };
+    if (!detail) return town;
+    // The same book of styles as the map, so both show the same houses.
+    const { code, style, letters } = world.map.builders.look(detail.folk || civ?.folk || 0, detail.biome, s.id % 3, civ?.age ?? 0);
+    const holy = world.map.builders.faith(detail.faith);
+    return { ...town, built: { key: `${code} ${holy?.code ?? ""}`, style, letters, faith: holy?.style ?? null } };
   };
 
   const draw = (): void => {
@@ -125,7 +130,7 @@ export function setUp(world: World): Feature {
     detail = answer;
     fill();
     const s = settlement();
-    const next = s ? lookKey(s, drawnAge(world.store.civs.get(s.civ)), detail?.owners.length ?? 1) + (detail ? `|${detail.biome}` : "") : "";
+    const next = s ? lookKey(s, drawnAge(world.store.civs.get(s.civ)), detail?.owners.length ?? 1) + (detail ? `|${detail.biome}|${detail.folk}|${detail.faith}` : "") : "";
     if (next !== key) {
       key = next;
       draw();

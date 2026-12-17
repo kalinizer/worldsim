@@ -1,9 +1,13 @@
 import type { Camera } from "../camera";
+import type { Season } from "../season";
 import { Heights, scatter } from "./heights";
+import { buildShape } from "./kit";
+import { addLife } from "./life";
 import { CORNER_BYTES, carve, type Mesh } from "./mesh";
 import { MODELS } from "./models";
 import { PAIRS, SHADE } from "./palette-pairs";
 import { plantSquare } from "./plants";
+import { Program, plainUploads, textureOf } from "./program";
 import { LAND_FRAGMENT, LAND_VERTEX, LAST_FRAGMENT, LAST_VERTEX, THING_FRAGMENT, THING_VERTEX } from "./shaders";
 import { SMOKE, THING, planTown, put, type Placing, type Things, type TownLook, type TownPlan } from "./towns";
 
@@ -35,6 +39,7 @@ interface Picture {
   bare: boolean;
   /** Seconds, for waves and smoke. */
   time: number;
+  season: Season;
   /** Screen pixels per CSS pixel. */
   density: number;
 }
@@ -45,7 +50,11 @@ const LYING = new Set(["dirt", "road", "field", "rail", "highway", "wake"]);
 const GROUND_ORDER = ["wake", "road", "highway", "rail", "dirt", "field"];
 /** Below this many pixels per cell, towns are drawn with fewer, larger buildings. */
 const FAR = 5.8;
-const NO_SHADOW = new Set(["puff", "satellite", "crater"]);
+/** Plants that lose their leaves. */
+const LEAFY = new Set(["oak", "bush"]);
+/** About 30 MB on the graphics card. */
+const MOST_CORNERS = 1_500_000;
+const NO_SHADOW = new Set(["puff", "satellite", "crater", "rain", "snowfall", "whale", "spout"]);
 const USE = { stand: 0, lie: 1, shadow: 2, plant: 3, plantShadow: 4 } as const;
 /** Small pictures are about this high, whatever the window. */
 const LINES = 400;
@@ -66,11 +75,13 @@ export class DeepLand {
   readonly #last: Program;
   readonly #empty: WebGLVertexArrayObject;
   readonly #shapes: WebGLVertexArrayObject;
-  readonly #shapeBuffer: WebGLBuffer;
-  readonly #packed: ArrayBuffer[] = [];
+  #shapeBuffer: WebGLBuffer;
+  /** Shapes that still have to go to the graphics card, with their first corner. */
+  readonly #packed: { at: number; data: ArrayBuffer }[] = [];
   readonly #meshes = new Map<string, { first: number; count: number }>();
   #corners = 0;
-  #meshesNew = false;
+  /** How many corners fit in the buffer. */
+  #room = 0;
   readonly #textures: { height: WebGLTexture; kind: WebGLTexture; pairs: WebGLTexture; clear: WebGLTexture };
   readonly #clear: Uint8Array<ArrayBuffer>;
   readonly #plants = new Map<number, Batch>();
@@ -98,12 +109,12 @@ export class DeepLand {
     this.#clear = new Uint8Array(width * height);
     const kinds = Uint8Array.from(cells.biome, (biome, i) => biome | ((cells.flags[i]! & 1) << 4));
     const pairs = new Uint8Array(PAIRS.flatMap(([main, dark]) => [...main, 255, ...dark, 255]));
-    this.#unpack();
+    plainUploads(gl);
     this.#textures = {
-      height: this.#texture(gl.R32F, width + 1, height + 1, gl.RED, gl.FLOAT, this.heights.corners),
-      kind: this.#texture(gl.R8UI, width, height, gl.RED_INTEGER, gl.UNSIGNED_BYTE, kinds),
-      pairs: this.#texture(gl.RGBA8, 2, PAIRS.length, gl.RGBA, gl.UNSIGNED_BYTE, pairs),
-      clear: this.#texture(gl.R8, width, height, gl.RED, gl.UNSIGNED_BYTE, this.#clear),
+      height: textureOf(gl, gl.R32F, width + 1, height + 1, gl.RED, gl.FLOAT, this.heights.corners),
+      kind: textureOf(gl, gl.R8UI, width, height, gl.RED_INTEGER, gl.UNSIGNED_BYTE, kinds),
+      pairs: textureOf(gl, gl.RGBA8, 2, PAIRS.length, gl.RGBA, gl.UNSIGNED_BYTE, pairs),
+      clear: textureOf(gl, gl.R8, width, height, gl.RED, gl.UNSIGNED_BYTE, this.#clear),
     };
     this.#townBatch = { buffer: gl.createBuffer(), ranges: [] };
     this.#propBatch = { buffer: gl.createBuffer(), ranges: [] };
@@ -117,7 +128,7 @@ export class DeepLand {
     const here = new Set<number>();
     for (const look of looks) {
       here.add(look.id);
-      const key = `${look.x},${look.y},${look.size},${look.group},${look.color},${look.capital}`;
+      const key = `${look.x},${look.y},${look.size},${look.age},${look.color},${look.capital},${look.folk},${look.ruler},${look.faith}${look.faithColor}`;
       const known = this.#towns.get(look.id);
       if (known?.key === key) continue;
       this.#towns.set(look.id, { look, key, near: null, far: null });
@@ -196,7 +207,7 @@ export class DeepLand {
       }
     }
     const gl = this.#gl;
-    this.#unpack();
+    plainUploads(gl);
     gl.bindTexture(gl.TEXTURE_2D, this.#textures.clear);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RED, gl.UNSIGNED_BYTE, this.#clear);
   }
@@ -225,6 +236,13 @@ export class DeepLand {
           else all.set(model, [...list]);
         }
       }
+      // Styles are built when they first come into view. When too many have piled up, start over.
+      if (this.#corners > MOST_CORNERS) this.#forgetStyles();
+      for (const model of all.keys()) {
+        if (this.#meshes.has(model)) continue;
+        const mesh = buildShape(model);
+        if (mesh) this.#addMesh(model, mesh);
+      }
       this.#upload(this.#townBatch, all, gl.DYNAMIC_DRAW);
       this.#townKey = townKey;
       this.#townsChanged = false;
@@ -233,8 +251,9 @@ export class DeepLand {
     for (const prop of picture.props) {
       if (prop.x < bounds.left - 8 || prop.x > bounds.right + 8 || prop.y < bounds.top - 10 || prop.y > bounds.bottom + 14) continue;
       if (!this.#meshes.has(prop.model)) {
-        if (!prop.carve) continue;
-        this.#addMesh(prop.model, carve(prop.carve.grid, prop.carve.unit, prop.carve.thick));
+        const mesh = prop.carve ? carve(prop.carve.grid, prop.carve.unit, prop.carve.thick) : buildShape(prop.model);
+        if (!mesh) continue;
+        this.#addMesh(prop.model, mesh);
       }
       put(moving, prop.model, prop);
     }
@@ -248,6 +267,7 @@ export class DeepLand {
         });
       }
     }
+    if (!picture.bare) addLife(moving, seen, { cells: this.#cells, dry: this.#dry, bounds, scale: eye.scale, time: picture.time });
     this.#upload(this.#propBatch, moving, gl.STREAM_DRAW);
     const plants = this.#squaresIn(bounds, (square, left, top) => {
       let batch = this.#plants.get(square);
@@ -258,7 +278,7 @@ export class DeepLand {
       }
       return batch;
     });
-    if (this.#meshesNew) this.#uploadMeshes();
+    if (this.#packed.length > 0) this.#uploadMeshes();
     this.#resize(low.width, low.height);
 
     gl.disable(gl.BLEND);
@@ -285,6 +305,7 @@ export class DeepLand {
       program.set("uMap", this.#cells.width, this.#cells.height);
       program.set("uRise", eye.rise);
       program.set("uTime", picture.time % 3600);
+      program.set("uSeason", picture.season.angle, picture.season.climate, picture.season.on && !picture.bare ? 1 : 0);
       program.set("uSnap", eye.scale >= 14 ? 1 : 0);
       program.texture("uHeight", 0, this.#textures.height);
       program.texture("uDrape", 1, picture.drape);
@@ -326,6 +347,7 @@ export class DeepLand {
     if (near) {
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(-1, -2);
+      set.set("uLeafy", 0);
       this.#drawBatch(this.#townBatch, USE.shadow, dark);
       this.#drawBatch(this.#propBatch, USE.shadow, dark);
       set.set("uGrow", grow);
@@ -333,7 +355,10 @@ export class DeepLand {
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
     set.set("uGrow", grow);
-    for (const batch of plants) this.#drawBatch(batch, USE.plant, () => true, [], share);
+    for (const [leafy, wanted] of [[1, (model: string) => LEAFY.has(model)], [0, (model: string) => !LEAFY.has(model)]] as const) {
+      set.set("uLeafy", leafy);
+      for (const batch of plants) this.#drawBatch(batch, USE.plant, wanted, [], share);
+    }
     set.set("uGrow", far ? 1 : Math.min(1.5, Math.max(1, 12 / eye.scale)));
     this.#drawBatch(this.#townBatch, USE.stand, standing);
     set.set("uGrow", Math.min(2.2, Math.max(1, 13 / eye.scale)));
@@ -442,29 +467,61 @@ export class DeepLand {
 
   #addMesh(name: string, mesh: Mesh): void {
     this.#meshes.set(name, { first: this.#corners, count: mesh.corners });
-    this.#packed.push(mesh.pack());
+    this.#packed.push({ at: this.#corners, data: mesh.pack() });
     this.#corners += mesh.corners;
-    this.#meshesNew = true;
   }
 
+  /** Throws away all shapes that depend on a style. */
+  #forgetStyles(): void {
+    const gl = this.#gl;
+    const keep: [string, ArrayBuffer][] = [];
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#shapeBuffer);
+    for (const [name, { first, count }] of this.#meshes) {
+      if (name.includes("/")) continue;
+      const data = new Uint8Array(count * CORNER_BYTES);
+      const waiting = this.#packed.find(({ at }) => at === first);
+      if (waiting) data.set(new Uint8Array(waiting.data));
+      else gl.getBufferSubData(gl.ARRAY_BUFFER, first * CORNER_BYTES, data);
+      keep.push([name, data.buffer]);
+    }
+    this.#meshes.clear();
+    this.#packed.length = 0;
+    this.#corners = this.#room = 0;
+    for (const [name, data] of keep) {
+      const count = data.byteLength / CORNER_BYTES;
+      this.#meshes.set(name, { first: this.#corners, count });
+      this.#packed.push({ at: this.#corners, data });
+      this.#corners += count;
+    }
+  }
+
+  /** Sends new shapes to the graphics card. The buffer doubles when it is full. */
   #uploadMeshes(): void {
     const gl = this.#gl;
-    const all = new Uint8Array(this.#corners * CORNER_BYTES);
-    let at = 0;
-    for (const pack of this.#packed) {
-      all.set(new Uint8Array(pack), at);
-      at += pack.byteLength;
-    }
     gl.bindVertexArray(this.#shapes);
+    if (this.#corners > this.#room) {
+      const before = this.#room;
+      const old = this.#shapeBuffer;
+      this.#room = Math.max(this.#corners, 1 << 16, before * 2);
+      this.#shapeBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.#shapeBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, this.#room * CORNER_BYTES, gl.STATIC_DRAW);
+      if (before > 0) {
+        gl.bindBuffer(gl.COPY_READ_BUFFER, old);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, before * CORNER_BYTES);
+        gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+      }
+      gl.deleteBuffer(old);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, CORNER_BYTES, 0);
+      gl.vertexAttribPointer(1, 3, gl.BYTE, true, CORNER_BYTES, 12);
+      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, CORNER_BYTES, 16);
+      for (let i = 0; i < 5; i++) gl.enableVertexAttribArray(i);
+      for (const i of [3, 4]) gl.vertexAttribDivisor(i, 1);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#shapeBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, CORNER_BYTES, 0);
-    gl.vertexAttribPointer(1, 3, gl.BYTE, true, CORNER_BYTES, 12);
-    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, CORNER_BYTES, 16);
-    for (let i = 0; i < 5; i++) gl.enableVertexAttribArray(i);
-    for (const i of [3, 4]) gl.vertexAttribDivisor(i, 1);
+    for (const { at, data } of this.#packed) gl.bufferSubData(gl.ARRAY_BUFFER, at * CORNER_BYTES, data);
+    this.#packed.length = 0;
     gl.bindVertexArray(null);
-    this.#meshesNew = false;
   }
 
   #resize(width: number, height: number): void {
@@ -474,83 +531,12 @@ export class DeepLand {
     if (target.color) gl.deleteTexture(target.color);
     if (target.depth) gl.deleteTexture(target.depth);
     target.frame ??= gl.createFramebuffer();
-    target.color = this.#texture(gl.RGBA8, width, height, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    target.depth = this.#texture(gl.DEPTH_COMPONENT24, width, height, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    target.color = textureOf(gl, gl.RGBA8, width, height, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    target.depth = textureOf(gl, gl.DEPTH_COMPONENT24, width, height, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.color, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, target.depth, 0);
     target.width = width;
     target.height = height;
-  }
-
-  /** The flat map leaves its own settings for uploads behind. */
-  #unpack(): void {
-    const gl = this.#gl;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    for (const slot of [0, 1, 2, 3, 4, 5]) gl.bindSampler(slot, null);
-  }
-
-  #texture(inner: number, width: number, height: number, format: number, type: number, data: ArrayBufferView<ArrayBuffer> | null): WebGLTexture {
-    const gl = this.#gl;
-    this.#unpack();
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, inner, width, height, 0, format, type, data);
-    for (const which of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, which, gl.NEAREST);
-    for (const which of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, which, gl.CLAMP_TO_EDGE);
-    return texture;
-  }
-}
-
-/** A shader pair and its settings. */
-class Program {
-  readonly handle: WebGLProgram;
-  readonly #gl: WebGL2RenderingContext;
-  readonly #places = new Map<string, WebGLUniformLocation | null>();
-
-  constructor(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
-    this.#gl = gl;
-    this.handle = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
-      const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`The 3D map could not start: ${gl.getShaderInfoLog(shader)}`);
-      gl.attachShader(this.handle, shader);
-    }
-    gl.linkProgram(this.handle);
-    if (!gl.getProgramParameter(this.handle, gl.LINK_STATUS)) throw new Error(`The 3D map could not start: ${gl.getProgramInfoLog(this.handle)}`);
-  }
-
-  #place(name: string): WebGLUniformLocation | null {
-    let place = this.#places.get(name);
-    if (place === undefined) this.#places.set(name, (place = this.#gl.getUniformLocation(this.handle, name)));
-    return place;
-  }
-
-  set(name: string, ...values: number[]): void {
-    const place = this.#place(name);
-    const gl = this.#gl;
-    if (values.length === 1) gl.uniform1f(place, values[0]!);
-    else if (values.length === 2) gl.uniform2f(place, values[0]!, values[1]!);
-    else if (values.length === 3) gl.uniform3f(place, values[0]!, values[1]!, values[2]!);
-    else gl.uniform4f(place, values[0]!, values[1]!, values[2]!, values[3]!);
-  }
-
-  whole(name: string, value: number): void {
-    this.#gl.uniform1i(this.#place(name), value);
-  }
-
-  texture(name: string, slot: number, texture: WebGLTexture): void {
-    const place = this.#place(name);
-    if (!place) return;
-    const gl = this.#gl;
-    gl.activeTexture(gl.TEXTURE0 + slot);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.bindSampler(slot, null);
-    gl.uniform1i(place, slot);
   }
 }

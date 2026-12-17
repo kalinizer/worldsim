@@ -30,7 +30,7 @@ impl History {
     }
 
     /// Fighting strength of a whole realm.
-    fn strength(&self, id: u16) -> f64 {
+    pub fn strength(&self, id: u16) -> f64 {
         let civ = self.civ(id);
         let arms = (1.0 + 0.75 * civ.knowledge) * self.effect(id).arms;
         // Bigger realms field more men, but cannot bring them all to one border.
@@ -54,12 +54,19 @@ impl History {
         } else {
             (key.1, key.0, b / a)
         };
+        // Friends of the defender count too.
+        let theirs = self.strength(defender);
+        let edge = edge * theirs / (theirs + self.help_for(defender, attacker));
         let civ = self.civ(attacker);
         if edge < 0.9 || civ.stability < 0.4 || civ.weariness > 0.5 {
             return;
         }
         let temper = (civ.temper + self.effect(attacker).temper).clamp(0.02, 1.2);
-        let odds = 0.0042 * temper * edge.min(2.5) * if rival { 2.6 } else { 0.5 };
+        let odds = 0.0042
+            * temper
+            * edge.min(2.5)
+            * if rival { 2.6 } else { 0.5 }
+            * self.will_to_fight(attacker, defender);
         if self.dice.war.chance(odds) {
             self.declare_war(attacker, defender);
         }
@@ -102,7 +109,13 @@ impl History {
             let free = self.pacts.get(&pair(ally, attacker)).is_some_and(|pact| {
                 pact.border > 0 && !matches!(pact.status, status::WAR | status::ALLIED)
             });
-            if ally != attacker && bound && free && self.dice.war.chance(0.5) {
+            // Those who fear the attacker themselves come sooner.
+            let odds = if self.mind(ally).fears == attacker {
+                0.75
+            } else {
+                0.45
+            };
+            if ally != attacker && bound && free && self.dice.war.chance(odds) {
                 self.begin_war(ally, attacker, name.clone());
                 let helper = self.civ(ally).name.clone();
                 let text = format!("*{helper}* honored its oath and joined *{d}* against *{a}*.");
@@ -190,11 +203,18 @@ impl History {
         }
         let tired = self.civ(key.0).weariness.max(self.civ(key.1).weariness);
         let years = self.year - started;
+        // A third neighbor that looms, or a war plainly lost, makes peace look better.
+        let looming = [(key.0, key.1), (key.1, key.0)].iter().any(|&(us, them)| {
+            let mind = self.mind(us);
+            mind.fears != 0 && mind.fears != them && mind.fear > 1.2
+        });
+        let lost = a.min(b) / a.max(b) < 0.4;
+        let wish = if looming { 0.05 } else { 0.0 } + if lost { 0.04 } else { 0.0 };
         let out_of_reach = self.pacts[&key].border == 0;
         let longest = (55.0 / pace) as i32;
         if out_of_reach
             || years >= longest
-            || (years >= 2 && self.dice.war.chance((tired - 0.25) * 0.55 * pace))
+            || (years >= 2 && self.dice.war.chance((tired - 0.25) * 0.55 * pace + wish))
         {
             self.make_peace(key);
         }
@@ -212,10 +232,10 @@ impl History {
             };
             let pull = 3 * touching(&land.neighbors) + touching(&land.sea_links).min(1);
             if pull > 0 {
-                targets.push((region, pull * pull));
+                targets.push((region, pull * pull * self.prize(region, loser)));
             } else if overseas && land.coast {
                 // Fleets can reach colonies across wide water, at long odds.
-                targets.push((region, 1));
+                targets.push((region, 4));
             }
         }
         let total: u32 = targets.iter().map(|target| target.1).sum();

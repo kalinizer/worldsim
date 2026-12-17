@@ -1,4 +1,4 @@
-import { LABEL_INK, LATER, PAPER, rgb, type Rgb } from "../palette";
+import { COAST_FOAM, LABEL_INK, LATER, PAPER, rgb, type Rgb } from "../palette";
 
 type Spot = readonly [number, number, number];
 
@@ -28,6 +28,10 @@ export const INK = {
   water: fixed("#4D707D"),
   leaf: fixed("#738D5C"),
   mars: fixed(LATER.mars),
+  timber: fixed("#894A20"),
+  clay: fixed(LATER.mars),
+  slate: fixed("#3C4555"),
+  foam: fixed(COAST_FOAM),
   main: { color: rgb("#8E8476"), kind: PAINT.main },
   dark: { color: rgb("#635C53"), kind: PAINT.dark },
   /** Glass by day, lit at night. */
@@ -120,8 +124,14 @@ export class Mesh {
 
 const LETTERS: Record<string, Ink> = {
   "1": INK.ink, "2": INK.paper, "3": INK.stone, "4": INK.thatch, "5": INK.main, "6": INK.dark, "7": INK.leaf, "8": INK.darkStone,
-  "9": INK.brick, a: INK.steel, b: INK.window, c: INK.light, d: INK.war, e: INK.water, f: INK.mars, g: INK.moon,
+  "9": INK.brick, a: INK.steel, b: INK.window, c: INK.light, d: INK.war, e: INK.water, f: INK.mars, g: INK.moon, h: INK.timber,
 };
+
+/** The letter that draws this color in a sprite. */
+export function letterOf(ink: Ink): string {
+  const same = ([, other]: [string, Ink]) => other.kind === ink.kind && other.color.every((part, i) => part === ink.color[i]);
+  return Object.entries(LETTERS).find(same)?.[0] ?? "3";
+}
 
 /** Turns a sprite into a solid: what fits the same outline from the front and from the side.
  * `unit` is the size of a sprite pixel in cells. `thick` makes a slab of that many pixels instead. */

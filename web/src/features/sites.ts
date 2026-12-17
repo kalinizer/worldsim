@@ -223,7 +223,7 @@ export function setUp(world: World): Feature {
   window.addEventListener("mousemove", (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement) || !target.closest("#map")) return hide();
-    const at = map.camera.toMap({ x: event.clientX * map.scale, y: event.clientY * map.scale });
+    const at = map.toMap({ x: event.clientX * map.scale, y: event.clientY * map.scale });
     const hit = under(at.x, at.y);
     if (hit !== pending) {
       hide();

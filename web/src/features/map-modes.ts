@@ -5,6 +5,7 @@ import { FIRST_LAND_BIOME } from "../map/palette";
 import { dot, make } from "../ui/dom";
 import { fillPaint, legendFor, MODE_LABEL, MODES, type Legend, type ModeName, type Sources } from "./map-modes-data";
 import { makePaint, RegionPainter } from "./map-modes-paint";
+import { paintPlates } from "./plates-paint";
 import "./map-modes.css";
 
 const LEGEND_MS = 250;
@@ -18,6 +19,15 @@ export function setUp(world: World): Feature {
   const paint = makePaint(regionCount);
   const sprite = new Sprite(pixelTexture(painter.pixels, width, height, true));
   sprite.visible = false;
+  // The plates never change, so they are painted once, when someone first asks.
+  let plates: Sprite | null = null;
+  const showPlates = (on: boolean) => {
+    if (on && !plates) {
+      plates = new Sprite(pixelTexture(paintPlates(width, height, world.cells.plate, world.info.plates), width, height, true));
+      world.map.layer("land").addChild(plates);
+    }
+    if (plates) plates.visible = on;
+  };
   world.map.layer("land").addChild(sprite);
 
   for (const name of MODES) world.addMode(name, MODE_LABEL[name]);
@@ -138,7 +148,7 @@ export function setUp(world: World): Feature {
   }
 
   function render(view: View): void {
-    if (!mode) return;
+    if (!mode || mode === "plates") return;
     fillPaint(mode, sources(view), paint);
     if (painter.update(paint) > 0) refresh();
     soon();
@@ -146,7 +156,8 @@ export function setUp(world: World): Feature {
 
   world.map.onMode((next) => {
     mode = (MODES as readonly string[]).includes(next) ? (next as ModeName) : null;
-    sprite.visible = mode !== null;
+    sprite.visible = mode !== null && mode !== "plates";
+    showPlates(mode === "plates");
     legend.hidden = mode === null;
     if (mode === null) {
       clearTimeout(timer);

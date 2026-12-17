@@ -15,9 +15,11 @@ mod hash;
 mod history;
 mod learning;
 mod memory;
+mod minds;
 mod names;
 mod noise;
 mod people;
+mod plates;
 mod politics;
 mod realms;
 mod records;
@@ -104,6 +106,7 @@ impl Sim {
                 })
                 .collect(),
             labels: world.labels.clone(),
+            plates: world.plates.clone(),
         })
     }
 
@@ -148,6 +151,10 @@ impl Sim {
 
     pub fn flags_ptr(&self) -> *const u8 {
         self.history.world.flags.as_ptr()
+    }
+
+    pub fn cell_plate_ptr(&self) -> *const u8 {
+        self.history.world.cell_plate.as_ptr()
     }
 
     pub fn cell_region_ptr(&self) -> *const u16 {

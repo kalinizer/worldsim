@@ -55,6 +55,7 @@ impl Default for FaithState {
                 name: String::new(),
                 kind: 0,
                 parent: 0,
+                culture: 0,
                 color: 0,
                 founder: 0,
                 holy_region: 0,
@@ -148,6 +149,42 @@ const NATURE: [[&str; 8]; CULTURES as usize] = [
     [
         "Wave", "Turtle", "Reef", "Tide", "Palm", "Star", "Fire", "Shell",
     ],
+    [
+        "River", "Plum", "Jade", "Crane", "Mountain", "Lotus", "Cloud", "Ancestor",
+    ],
+    [
+        "Cedar", "Fox", "Moon", "Maple", "Spring", "Crane", "Snow", "Bamboo",
+    ],
+    [
+        "Lotus", "River", "Elephant", "Monsoon", "Banyan", "Peacock", "Dawn", "Fire",
+    ],
+    [
+        "Star", "Well", "Palm", "Falcon", "Dune", "Moon", "Salt", "Rain",
+    ],
+    [
+        "Baobab", "River", "Drum", "Leopard", "Iron", "Rain", "Kola", "Ancestor",
+    ],
+    [
+        "Stone", "Cattle", "Rain", "Lion", "Drum", "Hill", "Baobab", "Dawn",
+    ],
+    [
+        "Maize", "Jaguar", "Serpent", "Rain", "Star", "Cacao", "Quetzal", "Cave",
+    ],
+    [
+        "Sun", "Condor", "Mountain", "Llama", "Lake", "Snow", "Maize", "Thunder",
+    ],
+    [
+        "Rice", "Naga", "River", "Lotus", "Monsoon", "Banyan", "Tiger", "Moon",
+    ],
+    [
+        "Sky", "Horse", "Eagle", "Wolf", "Hearth", "Grass", "Wind", "Star",
+    ],
+    [
+        "River", "Reed", "Falcon", "Sun", "Flood", "Scarab", "Ibis", "Lion",
+    ],
+    [
+        "Corn", "Thunder", "Turtle", "Buffalo", "Cedar", "Coyote", "Mesa", "Rain",
+    ],
 ];
 
 const DEITY_STARTS: [[&str; 5]; CULTURES as usize] = [
@@ -157,6 +194,18 @@ const DEITY_STARTS: [[&str; 5]; CULTURES as usize] = [
     ["Odr", "Thr", "Bal", "Fre", "Hel"],
     ["Bel", "Cer", "Dan", "Mab", "Lug"],
     ["Kan", "Lono", "Pele", "Tan", "Maui"],
+    ["Shen", "Lao", "Tian", "Yue", "Long"],
+    ["Ama", "Hiru", "Kaga", "Susu", "Toyo"],
+    ["Asha", "Rudi", "Vayu", "Mitha", "Usha"],
+    ["Hub", "Manat", "Wadd", "Shams", "Nasr"],
+    ["Olo", "Nya", "Shan", "Osu", "Fara"],
+    ["Mwa", "Leza", "Ruwa", "Nzam", "Mula"],
+    ["Chaac", "Itzam", "Kinich", "Yum", "Tepeu"],
+    ["Inti", "Vira", "Mama", "Illa", "Kon"],
+    ["Phra", "Naga", "Mera", "Indra", "Siri"],
+    ["Ten", "Umay", "Erle", "Gal", "Dayi"],
+    ["Sob", "Anu", "Ten", "Khep", "Maa"],
+    ["Wakan", "Masau", "Kachi", "Nana", "Tawa"],
 ];
 
 const DEITY_ENDS: [[&str; 4]; CULTURES as usize] = [
@@ -166,6 +215,18 @@ const DEITY_ENDS: [[&str; 4]; CULTURES as usize] = [
     ["in", "ir", "unn", "ja"],
     ["ona", "wen", "ath", "oc"],
     ["a", "ua", "ika", "oa"],
+    ["wu", "mu", "gong", "ling"],
+    ["te", "nami", "no", "miko"],
+    ["ni", "tra", "yana", "sha"],
+    ["al", "at", "ir", "an"],
+    ["run", "me", "go", "ro"],
+    ["ri", "nga", "mbi", "ba"],
+    ["ab", "na", "ku", "al"],
+    ["ya", "cocha", "pa", "ra"],
+    ["wati", "rin", "sak", "mani"],
+    ["gri", "kan", "su", "tar"],
+    ["is", "ek", "ut", "ra"],
+    ["tah", "wu", "bo", "ka"],
 ];
 
 const OBJECTS: [&str; 20] = [
@@ -388,7 +449,7 @@ impl History {
         let mut cultures: Vec<u8> = self.world.regions[1..].iter().map(|r| r.culture).collect();
         cultures.sort_unstable();
         cultures.dedup();
-        // Six cultures step by two colors, so all of them differ.
+        // Steps of five colors, so up to twelve cultures all differ.
         let offset = self.dice.faith.below(12) as usize;
         for (index, &culture) in cultures.iter().enumerate() {
             let name = self.namer.special(|rng| folk_name(rng, culture));
@@ -400,7 +461,8 @@ impl History {
                 name,
                 kind: faith_kind::FOLK,
                 parent: 0,
-                color: ((offset + index * 2) % 12) as u8 + 1,
+                culture,
+                color: ((offset + index * 5) % 12) as u8 + 1,
                 founder: 0,
                 holy_region,
                 creed,
@@ -645,6 +707,7 @@ impl History {
             name,
             kind: faith_kind::ORGANIZED,
             parent: 0,
+            culture,
             color,
             founder: prophet,
             holy_region: holy,
@@ -699,6 +762,7 @@ impl History {
     }
 
     fn found_ideology(&mut self, civ: u16) {
+        let culture = self.civ(civ).culture;
         let holy = self.seat_of(civ);
         let name = self.namer.special(ideology_name);
         let creed = ideology_creed(&mut self.dice.faith);
@@ -713,6 +777,7 @@ impl History {
             name,
             kind: faith_kind::IDEOLOGY,
             parent: 0,
+            culture,
             color,
             founder: thinker,
             holy_region: holy,
@@ -1043,6 +1108,7 @@ impl History {
             name,
             kind: faith_kind::SECT,
             parent,
+            culture: self.civ(civ).culture,
             color,
             founder: prophet,
             holy_region: seed,

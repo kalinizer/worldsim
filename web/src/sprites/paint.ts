@@ -15,6 +15,7 @@ const FIXED: Record<string, Rgb> = {
   e: rgb("#4D707D"),
   f: rgb(LATER.mars),
   g: rgb(LATER.moon),
+  h: rgb("#894A20"),
 };
 
 /** Turns a sprite grid into RGBA pixels, using `color` and `dark` for the owner's parts. */

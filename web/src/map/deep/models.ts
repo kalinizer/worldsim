@@ -1,4 +1,5 @@
 import { COAST_FOAM, rgb } from "../palette";
+import { scatter } from "./heights";
 import { INK, Mesh, PAINT, type Ink } from "./mesh";
 
 /** Walls go this far into the ground, so nothing floats on a slope. */
@@ -18,42 +19,10 @@ function windows(mesh: Mesh, ink: Ink, wide: number, deep: number, floors: reado
   return mesh;
 }
 
-function house(wall: Ink, roof: Ink, wide: number, deep: number, tall: number, ridge: number): Mesh {
-  const mesh = new Mesh().block(wall, wide, deep, [DEEP, tall]).gable(roof, wall, wide, deep, [tall, tall + ridge]);
-  mesh.block(INK.ink, 0.16, 0.03, [0, 0.26], [0, deep / 2]);
-  return windows(mesh, INK.shutter, wide, deep, [tall - 0.2], 2, 0.1, 0.1);
-}
-
 function battlements(mesh: Mesh, ink: Ink, wide: number, deep: number, z: number): Mesh {
   const tooth = 0.16;
   for (const x of [-1, 0, 1]) for (const y of [-1, 1]) mesh.block(ink, tooth, tooth, [z, z + 0.14], [(x * (wide - tooth)) / 2, (y * (deep - tooth)) / 2]);
   for (const x of [-1, 1]) mesh.block(ink, tooth, tooth, [z, z + 0.14], [(x * (wide - tooth)) / 2, 0]);
-  return mesh;
-}
-
-function banner(mesh: Mesh, z: number, size = 1): Mesh {
-  mesh.block(INK.ink, 0.07 * size, 0.07 * size, [z, z + 1.1 * size]);
-  return mesh.box(INK.main, [0.03 * size, 0.7 * size], [-0.03 * size, 0.03 * size], [z + 0.65 * size, z + 1.05 * size]);
-}
-
-function skyscraper(steps: readonly (readonly [number, number, number])[], wall: Ink, spire = 0): Mesh {
-  const mesh = new Mesh();
-  let z = 0;
-  steps.forEach(([wide, deep, tall], i) => {
-    mesh.block(wall, wide, deep, [i === 0 ? DEEP : z, z + tall], [0, 0], INK.darkStone);
-    const floors = Array.from({ length: Math.floor(tall / 0.32) }, (_, floor) => z + 0.1 + floor * 0.32);
-    windows(mesh, INK.window, wide, deep, floors, Math.max(2, Math.round(wide / 0.24)), 0.16, 0.18);
-    for (const floor of floors) {
-      for (const side of [1, -1]) {
-        const x = (side * (wide + 0.02)) / 2;
-        const half = deep * 0.4;
-        mesh.face(INK.window, [x, side * half, floor], [x, side * half, floor + 0.18], [x, -side * half, floor + 0.18], [x, -side * half, floor]);
-      }
-    }
-    z += tall;
-  });
-  mesh.block(INK.main, steps.at(-1)![0] + 0.04, steps.at(-1)![1] + 0.04, [z - 0.08, z + 0.02]);
-  if (spire) mesh.drum(INK.steel, 4, [0.08, 0], [z, z + spire]);
   return mesh;
 }
 
@@ -119,6 +88,33 @@ function aircraft(body: Ink, wing: Ink, long: number, span: number, swept: numbe
 
 const tree = (trunk: number, build: (mesh: Mesh) => Mesh): Mesh => build(new Mesh().drum(INK.darkStone, 3, [0.07, 0.06], [-0.3, trunk]));
 
+/** A body on four legs, pointing east. */
+function beast(coat: Ink, head: Ink, long: number, tall: number, horns = 0): Mesh {
+  const mesh = new Mesh().block(coat, long, long * 0.46, [tall * 0.42, tall * 0.86]);
+  for (const x of [-0.36, 0.36]) for (const y of [-0.14, 0.14]) mesh.block(head, 0.045, 0.045, [0, tall * 0.44], [x * long, y * long]);
+  mesh.block(head, long * 0.34, long * 0.26, [tall * 0.7, tall * 1.08], [long * 0.6, 0]);
+  if (horns) for (const y of [-0.05, 0.05]) mesh.block(INK.thatch, 0.025, 0.025, [tall, tall + horns], [long * 0.58, y]);
+  return mesh;
+}
+
+/** Wings up or down, pointing east. */
+function bird(up: number): Mesh {
+  const mesh = new Mesh().block(INK.ink, 0.34, 0.08, [0, 0.07]);
+  for (const side of [1, -1]) mesh.face(INK.ink, [0.1, 0, 0.05], [-0.1, 0, 0.05], [-0.14, side * 0.42, up], [0.02, side * 0.42, up]);
+  return mesh;
+}
+
+/** Drops or flakes in the air. The pattern repeats every FALL cells, so it can slide down without a jump. */
+export const FALL = 2.5;
+function falling(ink: Ink, wide: number, tall: number, many: number): Mesh {
+  const mesh = new Mesh();
+  for (let i = 0; i < many; i++) {
+    const [x, y, z] = [(scatter(i, 81) - 0.5) * 7, (scatter(i, 82) - 0.5) * 5, scatter(i, 83) * FALL];
+    for (let up = z; up < 14; up += FALL) mesh.face(ink, [x, y, up], [x, y, up + tall], [x + wide, y, up + tall], [x + wide, y, up]);
+  }
+  return mesh;
+}
+
 /** Every shape that can stand on the map. */
 export const MODELS: Readonly<Record<string, () => Mesh>> = {
   // ---- Plants and stones. `main` is the light leaf color and `dark` the dark one. ----
@@ -129,40 +125,14 @@ export const MODELS: Readonly<Record<string, () => Mesh>> = {
   bush: () => new Mesh().drum(INK.main, 4, [0.2, 0.08], [-0.1, 0.2]),
   cactus: () => new Mesh().block(INK.main, 0.12, 0.12, [-0.2, 0.55]).block(INK.dark, 0.34, 0.1, [0.22, 0.32]).block(INK.main, 0.1, 0.1, [0.3, 0.46], [0.16, 0]),
 
-  // ---- Old towns ----
-  tent: () => new Mesh().drum(INK.main, 4, [0.52, 0.42], [DEEP, 0.14]).drum(INK.thatch, 4, [0.44, 0], [0.14, 0.85]).block(INK.ink, 0.16, 0.03, [0, 0.3], [0, 0.36]),
-  hut: () => new Mesh().drum(INK.paper, 6, [0.36, 0.36], [DEEP, 0.32]).drum(INK.thatch, 6, [0.54, 0], [0.28, 0.86]).block(INK.ink, 0.16, 0.04, [0, 0.24], [0, 0.32]),
-  longhouse: () => house(INK.paper, INK.thatch, 1.25, 0.6, 0.32, 0.42),
-  house: () => house(INK.paper, INK.main, 0.82, 0.6, 0.42, 0.36),
-  houseDark: () => house(INK.paper, INK.dark, 0.7, 0.62, 0.5, 0.4),
-  tallHouse: () => windows(house(INK.paper, INK.main, 0.62, 0.6, 0.85, 0.42), INK.shutter, 0.62, 0.6, [0.3], 2, 0.1, 0.12),
-  temple: () => {
-    const mesh = new Mesh().block(INK.stone, 1.7, 1.15, [DEEP, 0.16]).block(INK.paper, 1.1, 0.6, [0.16, 0.7]);
-    for (let i = 0; i < 5; i++) for (const y of [-0.42, 0.42]) mesh.block(INK.paper, 0.13, 0.13, [0.16, 0.75], [(i - 2) * 0.34, y]);
-    return mesh.block(INK.stone, 1.6, 1.05, [0.75, 0.84]).gable(INK.main, INK.paper, 1.5, 0.95, [0.84, 1.2]);
-  },
-  church: () =>
-    windows(new Mesh().block(INK.paper, 1.3, 0.6, [DEEP, 0.7]).gable(INK.dark, INK.paper, 1.3, 0.6, [0.7, 1.15]), INK.shutter, 1.2, 0.6, [0.26], 3, 0.1, 0.26)
-      .block(INK.paper, 0.46, 0.46, [DEEP, 1.4], [-0.72, 0]).drum(INK.main, 4, [0.38, 0], [1.4, 2.3], [-0.72, 0]),
-  keep: () => {
-    const mesh = battlements(new Mesh().block(INK.stone, 1.5, 1.3, [DEEP, 1.5]), INK.stone, 1.5, 1.3, 1.5);
-    for (const x of [-0.78, 0.78]) {
-      for (const y of [-0.66, 0.66]) mesh.drum(INK.stone, 6, [0.3, 0.27], [DEEP, 1.9], [x, y]).drum(INK.main, 6, [0.38, 0], [1.9, 2.6], [x, y]);
-    }
-    windows(mesh, INK.shutter, 1.2, 1.3, [0.5, 1], 3, 0.1, 0.22).block(INK.ink, 0.36, 0.04, [0, 0.5], [0, 0.65]);
-    return banner(mesh, 1.5, 1.2);
-  },
+  // ---- What every town shares. Houses, temples and castles are in kit.ts. ----
+  // The long walls that realms build across the land.
   wall: () => {
     const mesh = new Mesh().block(INK.stone, 1.1, 0.24, [DEEP * 2, 0.55], [0, 0], INK.darkStone);
     for (const x of [-0.4, 0, 0.4]) mesh.block(INK.stone, 0.18, 0.26, [0.55, 0.68], [x, 0]);
     return mesh;
   },
   wallTower: () => battlements(new Mesh().drum(INK.stone, 6, [0.34, 0.3], [DEEP * 2, 0.95]), INK.stone, 0.5, 0.5, 0.95),
-  gate: () => {
-    const mesh = new Mesh().block(INK.stone, 1.1, 0.4, [DEEP * 2, 0.8]).block(INK.ink, 0.4, 0.44, [0, 0.46]);
-    for (const x of [-0.5, 0.5]) mesh.block(INK.stone, 0.34, 0.5, [DEEP * 2, 1.15], [x, 0]).drum(INK.main, 4, [0.32, 0], [1.15, 1.6], [x, 0]);
-    return mesh;
-  },
   windmill: () => {
     const mesh = new Mesh().drum(INK.paper, 6, [0.36, 0.24], [DEEP, 1]).drum(INK.main, 6, [0.32, 0], [1, 1.35]);
     for (const [dx, dz] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]] as const) {
@@ -171,18 +141,6 @@ export const MODELS: Readonly<Record<string, () => Mesh>> = {
     }
     return mesh;
   },
-  domeHall: () => {
-    const mesh = new Mesh().block(INK.paper, 1.9, 1.2, [DEEP, 0.75], [0, 0], INK.stone).drum(INK.paper, 8, [0.52, 0.52], [0.75, 1.15]);
-    mesh.drum(INK.main, 8, [0.58, 0.4], [1.15, 1.45]).drum(INK.main, 8, [0.4, 0], [1.45, 1.65]).drum(INK.light, 4, [0.05, 0], [1.6, 2]);
-    for (let i = 0; i < 4; i++) mesh.block(INK.stone, 0.1, 0.1, [0, 0.75], [(i - 1.5) * 0.3, 0.66]);
-    return windows(mesh, INK.shutter, 1.9, 1.2, [0.3], 6, 0.1, 0.24);
-  },
-
-  // ---- Later towns ----
-  brickHouse: () => house(INK.brick, INK.darkStone, 0.8, 0.6, 0.5, 0.32).block(INK.brick, 0.13, 0.13, [0.6, 1], [0.24, -0.12]),
-  tenement: () =>
-    windows(new Mesh().block(INK.brick, 1, 0.64, [DEEP, 1.15], [0, 0], INK.darkStone), INK.shutter, 1, 0.64, [0.15, 0.48, 0.81], 4, 0.12, 0.18)
-      .block(INK.main, 1.04, 0.68, [1.1, 1.18], [0, 0], INK.darkStone).block(INK.brick, 0.14, 0.14, [1.15, 1.4], [0.3, 0]),
   factory: () => {
     const mesh = windows(new Mesh().block(INK.brick, 1.9, 1.1, [DEEP, 0.62], [0, 0], INK.darkStone), INK.shutter, 1.8, 1.1, [0.22], 6, 0.16, 0.2);
     for (const x of [-0.63, 0, 0.63]) {
@@ -194,13 +152,6 @@ export const MODELS: Readonly<Record<string, () => Mesh>> = {
     return mesh;
   },
   tank: () => new Mesh().drum(INK.steel, 8, [0.45, 0.45], [DEEP, 0.75], [0, 0], INK.paper).drum(INK.main, 8, [0.47, 0.47], [0.5, 0.6]),
-  block: () =>
-    windows(new Mesh().block(INK.paper, 0.95, 0.6, [DEEP, 1.7], [0, 0], INK.stone), INK.window, 0.95, 0.6, [0.12, 0.44, 0.76, 1.08, 1.4], 4, 0.16, 0.17)
-      .block(INK.main, 0.99, 0.64, [1.64, 1.74], [0, 0], INK.stone),
-  office: () => skyscraper([[0.85, 0.75, 2.3]], INK.steel),
-  stepTower: () => skyscraper([[1, 0.9, 1.5], [0.76, 0.68, 1.2], [0.5, 0.46, 0.8]], INK.stone, 0.9),
-  glassTower: () => skyscraper([[0.8, 0.8, 3.1], [0.6, 0.6, 0.9]], INK.glass, 0.6),
-  dome: () => new Mesh().drum(INK.steel, 8, [1, 1], [DEEP, 0.16]).drum(INK.window, 8, [0.96, 0.76], [0.16, 0.62]).drum(INK.glass, 8, [0.76, 0.4], [0.62, 0.92]).drum(INK.window, 8, [0.4, 0], [0.92, 1.02]),
   turbine: () => {
     const mesh = new Mesh().drum(INK.paper, 4, [0.09, 0.05], [DEEP, 2.1]).block(INK.main, 0.12, 0.3, [2.04, 2.18]);
     for (let i = 0; i < 3; i++) {
@@ -270,6 +221,35 @@ export const MODELS: Readonly<Record<string, () => Mesh>> = {
   plane: () => aircraft(INK.paper, INK.main, 1.3, 1.7, 0.02),
   jet: () => aircraft(INK.paper, INK.main, 1.9, 1.9, 0.5),
   satellite: () => new Mesh().block(INK.main, 0.36, 0.36, [0, 0.36]).block(INK.glass, 0.5, 0.3, [0.16, 0.2], [0.5, 0]).block(INK.glass, 0.5, 0.3, [0.16, 0.2], [-0.5, 0]),
+
+  // ---- What lives and what the sky brings ----
+  person: () => new Mesh().block(INK.ink, 0.1, 0.12, [0, 0.12]).block(INK.main, 0.12, 0.17, [0.12, 0.3]).block(INK.thatch, 0.1, 0.1, [0.3, 0.4]),
+  sheep: () => beast(INK.paper, INK.ink, 0.3, 0.3),
+  goat: () => beast(INK.darkStone, INK.darkStone, 0.28, 0.3, 0.1),
+  cow: () => beast(INK.timber, INK.paper, 0.42, 0.38, 0.07),
+  horse: () => beast(INK.timber, INK.timber, 0.46, 0.5),
+  deer: () => beast(INK.mars, INK.thatch, 0.38, 0.46, 0.2),
+  ox: () => beast(INK.ink, INK.ink, 0.54, 0.46, 0.08),
+  birdUp: () => bird(0.26),
+  birdDown: () => bird(-0.1),
+  whale: () => hull(INK.slate, 2.2, 0.8, 0.34, INK.slate).block(INK.slate, 0.12, 0.8, [0.1, 0.18], [-1.2, 0]),
+  spout: () => new Mesh().drum(INK.paper, 4, [0.05, 0.22], [0, 0.8]),
+  cloud: () => {
+    const mesh = new Mesh();
+    for (const [x, y, r] of [[0, 0, 2.2], [2.2, 0.5, 1.6], [-2.3, -0.2, 1.7], [0.9, -1.1, 1.5], [-0.9, 1.1, 1.4], [3.6, 0, 0.9]] as const) {
+      mesh.drum(INK.paper, 7, [r * 0.72, r], [0, r * 0.3], [x, y]).drum(INK.paper, 7, [r, r * 0.5], [r * 0.3, r * 0.72], [x, y]);
+    }
+    return mesh;
+  },
+  stormCloud: () => {
+    const mesh = new Mesh();
+    for (const [x, y, r] of [[0, 0, 2.5], [2.4, 0.6, 1.9], [-2.4, -0.4, 2], [1, -1.3, 1.7], [-1, 1.4, 1.7]] as const) {
+      mesh.drum(INK.steel, 7, [r * 0.72, r], [0, r * 0.3], [x, y]).drum(INK.moon, 7, [r, r * 0.5], [r * 0.3, r * 0.8], [x, y]);
+    }
+    return mesh;
+  },
+  rain: () => falling(INK.foam, 0.035, 0.55, 46),
+  snowfall: () => falling(INK.paper, 0.09, 0.09, 60),
   puff: () => new Mesh().drum(INK.smog, 5, [0.16, 0.3], [0, 0.22]).drum(INK.smog, 5, [0.3, 0.1], [0.22, 0.46]),
 
   // ---- Places that a carved sprite does not do justice ----

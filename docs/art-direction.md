@@ -151,6 +151,31 @@ Asked for by the user on 2026-12-17: the flat map from far away, and real land u
 - **Towns** are laid out from their id, size, age and color, so the same town always looks the same. Below 6 pixels per cell they use fewer, larger buildings.
 - **Names** get a pale edge in 3D, because hills and roofs are busy.
 
+## Building traditions
+
+Asked for by the user on 2026-12-17: at least 10,000 kinds of buildings, and not everyone builds like Europe.
+
+- A people's style is a set of 13 choices (`GENES` in `map/deep/styles.ts`): roof, cover, floor plan, walls, ornament and so on. A faith has 5 for its temples.
+- Every culture has a tradition in `map/deep/traditions.ts`: the choices its builders pick from. A choice listed twice is twice as likely. Daughter peoples change a few habits within it, and a faith that moves to another culture takes up the ways of that culture.
+- The land has a say too. Walls and thatch come from what grows there, flat roofs turn steep in the snow, and steep ones go flat in the desert.
+- The poor, the common and the rich build three versions of the same style.
+- `kit.ts` turns choices into solids, and `sprites/draw.ts` into flat sprites. A new choice needs both.
+- Show a tradition by its buildings. Never copy a real flag, a real holy symbol or one real building.
+
+## Seasons and life
+
+- A round of the seasons takes 96 seconds. It is only for the eye: the simulation knows whole years. North and south are half a round apart, and the tropics have none.
+- `map/season.ts` and `seasonAt` in `deep/shaders.ts` hold the same numbers. Change both together.
+- People, cars, farmers, herds, birds and whales in `deep/life.ts` follow the clock and their town. They change nothing.
+- With `prefers-reduced-motion` it is always a calm summer in the north.
+
+## The globe
+
+- The flat map is the picture on the globe, so every map mode works on it. `map/globe.ts` draws it in blocks of two pixels, with light in five steps and the same dither pattern as the 3D land.
+- The sun stays at the upper left, and the globe turns. Towns from the Industrial age on are lit on the night side.
+- Drag to spin. It turns by itself when left alone. One step in lands on the spot under the pointer.
+- The map goes once around from left to right, with poles at the top and bottom. Ships and borders do not cross the left and right edge, because the core's map is still flat.
+
 ## Sprites
 
 Stored in `web/src/sprites/` as rows of text. Each character is one pixel.

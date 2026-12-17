@@ -4,7 +4,14 @@ Press play and watch a generated world go from wandering tribes to the space age
 
 It covers 3,000 BCE to about 2,500 CE in eight ages: tribal, ancient, medieval, sail, industrial, modern, information and space. Nothing stops the clock after that, but the balance is only tuned up to there.
 
-From far away the map is flat pixel art. Zoom in and it becomes low-poly 3D land with hills, woods, towns and traffic.
+From far away the map is flat pixel art. Zoom in and it becomes low-poly 3D land with hills, woods, towns and traffic. Zoom all the way out and it is a globe, with day, night and city lights.
+
+Every world is its own:
+
+- **Land** is shaped by drifting plates. Mountains rise where they push together, seas open where they part, and volcanoes and earthquakes follow their edges.
+- **Cultures:** 8 of 18 settle in each world, each with its own names, beliefs and way of building. Chinese halls, Sahel mud palaces, Maya pyramids, Khmer towers and Mongol yurts all have their place, and every people builds a little differently: there are more than 10,000 kinds of house.
+- **Realms think ahead.** Each one has a plan, such as settling free land, taking a weak neighbor or arming against a strong one, and they band together against whoever gets too powerful.
+- **Seasons and weather** pass over the map, with snow, autumn woods, rain, herds and birds.
 
 ## Start it
 
@@ -25,16 +32,18 @@ Then open http://localhost:5173. Run `npm run core` again whenever something in 
 |---|---|
 | Space | Pause or play |
 | Speed buttons | Run 1, 5 or 25 years per second. All 5,500 years take under 4 minutes at the fastest speed. |
-| Drag, scroll | Move and zoom the map. Past 2x the land turns 3D. |
+| Drag, scroll | Move and zoom the map. Past 2x the land turns 3D. Zoom all the way out for the globe. |
+| E | Globe or flat map. Drag the globe to spin it. |
 | 3D button | Keep the map flat at every zoom, or allow 3D again |
 | Click a realm | See its people, history, rulers and neighbors |
 | Click a town | See it from above, with its own history |
-| Map mode buttons | Color the map by realm, religion, people, wealth or development |
+| Map mode buttons | Color the map by realm, religion, people, wealth or development, or show the drifting plates |
 | Point at a town | See its name, owner and size |
 | H | Open or close the Chronicle, the full history log |
 | / | Search the Chronicle |
 | G, P, T, O | Graphs, people, timeline and space |
 | N | Night: follow the clock, always, or off |
+| W | Seasons and weather on or off |
 | U | List of wonders and ruins |
 | M | Music on or off. It changes with the ages. |
 | A | Choose which moments pause the clock |
@@ -46,7 +55,7 @@ The same seed always gives the same history, on every computer. Add `?seed=9127`
 ## How it works
 
 - `core/` holds the simulation, written in Rust and compiled to WebAssembly. It owns everything that happens.
-- `web/` holds the page: PixiJS draws the flat map, `web/src/map/deep/` draws the land in 3D, and plain HTML draws the panels. The core runs in a Web Worker, so the page stays smooth.
+- `web/` holds the page: PixiJS draws the flat map, `web/src/map/deep/` draws the land in 3D, `web/src/map/globe.ts` draws the globe, and plain HTML draws the panels. The core runs in a Web Worker, so the page stays smooth.
 - `docs/contracts.md` describes the data that crosses between the two.
 - `docs/art-direction.md` holds the colors, type and sprite rules.
 - `docs/build-plan.md` holds the milestones and targets.

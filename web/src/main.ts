@@ -135,7 +135,7 @@ function now(): View {
 /** Draws the present, or the moment in the past that the timeline picked. */
 function drawMap(): void {
   const view = past ?? now();
-  map?.update(view.moment, view.lands.owner);
+  map?.update(view.moment, view.lands);
   for (const feature of features) feature.draw?.(view);
 }
 
@@ -143,7 +143,7 @@ function startFeatures(message: Ready, view: MapView): void {
   const world: World = {
     store,
     info: message.world,
-    cells: { biome: message.biome, elevation: message.elevation, flags: message.flags, cellRegion: message.cellRegion },
+    cells: { biome: message.biome, elevation: message.elevation, plate: message.plate, flags: message.flags, cellRegion: message.cellRegion },
     map: view,
     panels: sidePanels,
     addTool,
@@ -242,7 +242,7 @@ async function start(message: Ready): Promise<void> {
   element("seed").textContent = `Seed ${world.seed}`;
   document.title = `${world.name} · World history sim`;
   await fonts;
-  map = await MapView.create(document.body, { ...message, width: world.width, height: world.height }, world, {
+  map = await MapView.create(document.body, { ...message, width: world.width, height: world.height }, world, store, {
     hover: (settlement, at) => {
       hovered = settlement && { id: settlement.id, at };
       showTooltip();

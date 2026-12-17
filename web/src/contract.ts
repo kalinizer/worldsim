@@ -1,6 +1,6 @@
 // Data formats shared with the Rust core. Holds only what docs/contracts.md says.
 
-export const CONTRACT_VERSION = 2;
+export const CONTRACT_VERSION = 3;
 
 export interface WorldInfo {
   seed: number;
@@ -11,6 +11,16 @@ export interface WorldInfo {
   regionCount: number;
   regions: RegionInfo[];
   labels: MapLabel[];
+  plates: Plate[];
+}
+
+/** A piece of the crust, with its middle and the way it drifts. */
+export interface Plate {
+  id: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
 }
 
 export interface RegionInfo {
@@ -90,6 +100,8 @@ export interface Faith {
   kind: number;
   parent: number;
   /** 1 to 12, from the civ colors. */
+  /** The culture it grew up in, 0 to 17. */
+  culture: number;
   color: number;
   founder: number;
   holyRegion: number;
@@ -102,6 +114,8 @@ export interface Folk {
   id: number;
   name: string;
   language: string;
+  /** 0 to 17, see `CULTURES` in map/deep/traditions.ts. */
+  culture: number;
   parent: number;
   color: number;
   foundedYear: number;
@@ -198,6 +212,8 @@ export interface CivDetail {
   tellings: Telling[];
   troubles: string[];
   goods: string[];
+  /** What it is up to. Empty for tribes and the dead. */
+  plan: string;
 }
 
 export interface Telling {
@@ -259,6 +275,8 @@ export type FromWorker =
       world: WorldInfo;
       biome: Uint8Array;
       elevation: Uint8Array;
+      /** Plate id of every cell. */
+      plate: Uint8Array;
       flags: Uint8Array;
       cellRegion: Uint16Array;
     }

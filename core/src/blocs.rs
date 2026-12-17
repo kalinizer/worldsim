@@ -1136,7 +1136,7 @@ impl History {
             self.civ(defender).name.clone(),
         );
         let text = match self.dice.blocs.below(3) {
-            0 => format!("The {name} began as *{an}* attacked *{dn}* and {ca} met {cb} in arms."),
+            0 => format!("The {name}: *{an}* attacked *{dn}*, and {ca} fought {cb}."),
             1 => format!("*{an}* struck *{dn}*, and the {name} swept in {ca} and {cb}."),
             _ => format!("War between *{an}* and *{dn}* grew into the {name}."),
         };

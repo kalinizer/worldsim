@@ -2,7 +2,7 @@
 
 A zero-player world history simulator. You press start and watch a generated world go from wandering tribes to the space age, with civilizations rising, falling and developing unevenly, and a history log that writes itself.
 
-Versions 1 and 2 are finished. Together they cover everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut.
+Versions 1, 2 and 3 are finished. Together they cover everything in `VISION.md` up to the space age, except the "Cut for now" list, which stays cut. Version 3 added cultures with their own buildings, seasons, drifting plates, realms that plan, and the globe.
 
 ## Read first
 
@@ -60,6 +60,7 @@ Use the mold linker for Rust builds (set in `.cargo/config.toml` at the repo roo
 - Use only colors from `docs/art-direction.md`. No new colors without updating that file.
 - Sprites are 16x16 for settlements and 8x8 for small markers and units, drawn as color-index grids in code (`web/src/sprites/`), using the palette only.
 - Settlement sprites grow by age and size: camp, village, town, walled town, castle.
+- Buildings follow the culture of their people (`web/src/map/deep/traditions.ts`). Never make one culture the default.
 - Civ colors show as a tinted overlay on owned pixels plus a solid border.
 - No AI-generated images. Placeholder blocks are fine until a sprite exists.
 - UI panels stay clean and modern over the pixel map, following the Figma file: dark see-through panels, brass accent, Instrument Sans for UI, EB Garamond for place names.
