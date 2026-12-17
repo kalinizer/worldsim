@@ -74,6 +74,15 @@ impl History {
         }
     }
 
+    /// Puts a plan into a ruler's head from outside. See gods/.
+    pub fn plant_plan(&mut self, id: u16, plan: u8, about: u16, years: i32) {
+        let size = self.minds.minds.len().max(self.civs.len());
+        self.minds.minds.resize(size, Mind::default());
+        let until = self.year + years;
+        let mind = &mut self.minds.minds[id as usize];
+        (mind.plan, mind.about, mind.until) = (plan, about, until);
+    }
+
     /// The strength of the friends that would stand by a realm in a war.
     pub fn help_for(&self, id: u16, against: u16) -> f64 {
         self.contacts_of(id)
@@ -291,7 +300,7 @@ impl History {
         if !self.wars_of(defender).is_empty() {
             will *= 1.4;
         }
-        will
+        will * self.gods_will(attacker)
     }
 
     /// What two realms feel for each other beyond their tempers: a common fear binds,

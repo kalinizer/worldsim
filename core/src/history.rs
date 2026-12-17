@@ -130,6 +130,7 @@ pub struct Dice {
 }
 
 pub struct History {
+    pub seed: u32,
     pub year: i32,
     pub world: World,
     pub namer: Namer,
@@ -198,6 +199,8 @@ pub struct History {
     pub blocs: crate::blocs::BlocState,
     pub warfare: crate::warfare::WarfareState,
     pub space: crate::space::SpaceState,
+    /// None as long as nobody plays god.
+    pub gods: Option<Box<crate::gods::Gods>>,
 
     // Reporting only. Never read by the simulation and not part of the hash.
     events: Vec<HistoryEvent>,
@@ -216,6 +219,7 @@ impl History {
     pub fn new(seed: u32, world: World, namer: Namer) -> History {
         let slots = world.regions.len();
         let mut history = History {
+            seed,
             year: START_YEAR,
             world,
             namer,
@@ -296,6 +300,7 @@ impl History {
             blocs: Default::default(),
             warfare: Default::default(),
             space: Default::default(),
+            gods: None,
             events: Vec::new(),
             sent_civs: Vec::new(),
             sent_settlements: Vec::new(),
@@ -361,6 +366,7 @@ impl History {
         self.mend_space_sites();
         self.prune_blocs();
         self.free_orphans();
+        self.watch_over();
         // Looking back.
         self.remember();
         self.grow_old();
@@ -660,6 +666,16 @@ impl History {
             text,
         });
         id
+    }
+
+    /// This year's events so far: id, type, civs, region and text.
+    pub fn news_of_year(&self) -> Vec<(u32, u8, Vec<u16>, u16, String)> {
+        let news = self.events.iter().rev().take_while(|e| e.year == self.year);
+        let mut news: Vec<_> = news
+            .map(|e| (e.id, e.kind, e.civs.clone(), e.region, e.text.clone()))
+            .collect();
+        news.reverse();
+        news
     }
 
     /// Marks an event from this year as a turning point for the whole world.
@@ -981,6 +997,9 @@ impl History {
         self.blocs.hash(hasher);
         self.warfare.hash(hasher);
         self.space.hash(hasher);
+        if let Some(gods) = &self.gods {
+            gods.hash(hasher);
+        }
     }
 }
 
