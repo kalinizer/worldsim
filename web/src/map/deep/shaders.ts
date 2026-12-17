@@ -165,7 +165,7 @@ void main() {
     if (!stream && max(other.r, max(other.g, other.b)) > 0.02) color = mix(color, flatMap, 0.75);
     // Rivers and bays freeze over in hard winters.
     float ice = biome == 0u ? 0.0 : seasonAt(q, 0.0).x;
-    if (ice > 0.55 + noise(q * 0.5 + 3.0) * (stream ? 0.4 : 0.9)) color = mix(color, SNOWY, stream ? 0.6 : 0.42);
+    if (ice > 0.55 && ice > 0.55 + noise(q * 0.5 + 3.0) * (stream ? 0.4 : 0.9)) color = mix(color, SNOWY, stream ? 0.6 : 0.42);
     if (!dry) {
       float beach = 0.36 + 0.1 * sin(drift * 1.6 + noise(q * 0.4) * 9.0);
       if (land > beach) color = FOAM;
@@ -192,7 +192,7 @@ void main() {
     }
     color *= mix(1.0, biome == 8u ? min(shine, 1.04) : shine, uRise);
     vec3 year = seasonAt(q, height);
-    float cover = noise(q * 0.06 + 7.0) * 0.45 + noise(q * 0.42 + 7.0) * 0.3 + speck * 0.25;
+    float cover = year.x < 0.04 ? 1.0 : noise(q * 0.06 + 7.0) * 0.45 + noise(q * 0.42 + 7.0) * 0.3 + speck * 0.25;
     if (biome == 2u || biome == 4u) {
       color = mix(color, AUTUMN, 0.3 * year.y * (0.5 + 0.5 * smoothstep(0.25, 0.65, patch_)));
       color = mix(color, SPRING, 0.22 * year.z);
@@ -262,7 +262,19 @@ void main() {
     p.z = (aForm.z > 99.5 ? 0.0 : ground(aPlace.xy)) + (tall + aPlace.z) * uRise;
   }
   gl_Position = project(p);
-  if (!shade && uUse != 1) gl_Position.z -= 0.0004 * gl_Position.w;
+  if (shade) {
+    // Shadows only need to know whether they fall on snow.
+    vAt = p.xy;
+    vDepth = gl_Position.w;
+    vNormal = vec3(0.0, 0.0, 1.0);
+    vOver = vec4(0.0);
+    vColor = vec3(0.0);
+    vId = 0.0;
+    vSolid = aForm.z > 98.0 ? aForm.w : 2.0;
+    vSnow = aForm.z > 98.0 ? 0.0 : seasonAt(aPlace.xy, 0.0).x;
+    return;
+  }
+  if (uUse != 1) gl_Position.z -= 0.0004 * gl_Position.w;
   vAt = p.xy;
   vDepth = gl_Position.w;
   vNormal = vec3(aNormal.x * c - aNormal.y * s, aNormal.x * s + aNormal.y * c, aNormal.z);

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CIV_COLORS, COAST_FOAM, LABEL_INK, PAPER, TERRAIN, rgb } from "../src/map/palette";
 
+test.use({ contextOptions: { reducedMotion: "reduce" } });
+
 const flat = [COAST_FOAM, LABEL_INK, PAPER, ...CIV_COLORS[0]].map(rgb);
 const palette = new Set([...TERRAIN.flat(), ...flat].map((color) => color.join(",")));
 
@@ -40,12 +42,12 @@ test("map pixels are never blended", async ({ page }) => {
   await page.locator("#zoom-in").click();
   await page.locator("#zoom-in").click();
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "8");
-  // Move some coast into view, away from any label.
+  // Move some coast into view, away from names and the shadows of panels.
   await page.mouse.move(960, 600);
   await page.mouse.down();
   await page.mouse.move(1400, 400, { steps: 4 });
   await page.mouse.up();
-  const rows = await readPixels(page, { x: 400, y: 200, width: 640, height: 480 });
+  const rows = await readPixels(page, { x: 1040, y: 200, width: 560, height: 400 });
   const colors = new Set(rows.flat());
   expect(colors.size).toBeGreaterThan(3);
   expect([...colors].filter((color) => !palette.has(color))).toEqual([]);

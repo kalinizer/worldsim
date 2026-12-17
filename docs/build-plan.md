@@ -199,6 +199,18 @@ The last column is the share of 100 seeds that met the target (seeds 9001 to 910
 
 Version 1 allowed 16 civs and 1 event per year. Version 2 has many more systems, and colonies that break free, so both limits were raised.
 
+## Version 3: a living world
+
+Asked for by the user on 2026-12-17, after version 2 was finished.
+
+- More than 10,000 kinds of buildings, seasons, weather, people and animals.
+- 18 cultures with their own names, beliefs and building traditions, 8 in each world.
+- Land shaped by drifting plates, with two cold poles.
+- Realms that make plans, fear strong neighbors and join against them (`core/src/minds.rs`).
+- A globe view, taken off the "Cut for now" list, and a map mode for the plates.
+
+The history targets are the same as for version 2.
+
 ## Testing
 
 - **Golden run:** seed 42, 500 years, must match the saved events exactly.

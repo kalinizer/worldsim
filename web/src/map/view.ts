@@ -48,6 +48,8 @@ interface Town {
 
 /** Pause between two pictures of a quiet 3D view, for waves and smoke. */
 const WAVE_MS = 90;
+/** A machine that needs longer than this for a frame gets longer pauses between the waves. */
+const SLOW_MS = 45;
 const MARKER_MS = 4_000;
 const MOST_MARKERS = 5;
 /** Page pixels the pointer may move during a click. More than that is a drag. */
@@ -113,6 +115,9 @@ export class MapView {
   readonly #still = matchMedia("(prefers-reduced-motion: reduce)");
   #moment: Moment | null = null;
   #lastDraw = 0;
+  /** When the next frame was asked for, and how long such frames take to come. */
+  #asked = 0;
+  #lag = 0;
   #waves = 0;
 
   static async create(
@@ -397,8 +402,11 @@ export class MapView {
 
   /** One more frame. The map itself is the same as before. */
   #again(): void {
-    this.#redraw ||= requestAnimationFrame(() => {
+    if (this.#redraw) return;
+    this.#asked = performance.now();
+    this.#redraw = requestAnimationFrame(() => {
       this.#redraw = 0;
+      this.#lag += (Math.min(1000, performance.now() - this.#asked) - this.#lag) * 0.3;
       this.#draw();
     });
   }
@@ -421,7 +429,7 @@ export class MapView {
       this.#waves = window.setTimeout(() => {
         this.#waves = 0;
         if (!document.hidden) this.changed();
-      }, WAVE_MS);
+      }, this.#lag > SLOW_MS ? Math.min(2500, this.#lag * 8) : WAVE_MS);
     }
   }
 
@@ -582,7 +590,7 @@ export class MapView {
         this.#halo(text, false);
         continue;
       }
-      const box = turnedBox(x, y, text.width / 1.2, text.height / 1.4, 0);
+      const box = turnedBox(x, y, text.width / 1.2, text.height / 1.4, text.angle);
       if (!sprites.some((sprite) => sprite.town.sprite.visible && overlap(sprite.box, box) > 0)) items.push({ text, box });
     }
 
