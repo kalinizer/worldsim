@@ -12,7 +12,9 @@ struct Culture {
     people_ends: &'static [&'static str],
 }
 
-pub const CULTURES: u8 = 6;
+/// How many cultures there are. A world is home to `PER_WORLD` of them.
+pub const CULTURES: u8 = 18;
+pub const PER_WORLD: usize = 8;
 
 const TABLE: [Culture; CULTURES as usize] = [
     // Broad and Slavic-like.
@@ -75,6 +77,140 @@ const TABLE: [Culture; CULTURES as usize] = [
         place_ends: &["tal", "nui", "loa", "hani", "mea", "pu", "rua", "ti"],
         people_ends: &["u", "ani", "oa", "ala", "ui", "eru"],
     },
+    // Rivers and terraces, in the manner of China.
+    Culture {
+        starts: &[
+            "Lian", "Shuo", "Qing", "Wei", "Bai", "Jun", "Ling", "Hua", "Zhen", "Yun", "Tian",
+            "Rong", "Shen", "Fei", "Min", "Xun",
+        ],
+        middles: &["", "", "jia", "an", "he", "xi"],
+        place_ends: &["zhou", "tang", "jing", "shan", "kou", "dong", "nan", "hai"],
+        people_ends: &["shu", "yan", "lin", "wei", "zhao", "min"],
+    },
+    // Islands and cedar woods, in the manner of Japan.
+    Culture {
+        starts: &[
+            "Aki", "Haru", "Kuro", "Mori", "Taka", "Yama", "Hoshi", "Kaze", "Natsu", "Shira",
+            "Toma", "Fuyu", "Iwa", "Kiri", "Sawa", "Mizu",
+        ],
+        middles: &["", "", "no", "ga", "mi", "ka"],
+        place_ends: &[
+            "saka", "hama", "shima", "mura", "gawa", "zaki", "moto", "hara",
+        ],
+        people_ends: &["mori", "shiro", "nari", "sato", "zumi", "to"],
+    },
+    // Monsoon plains, in the manner of India.
+    Culture {
+        starts: &[
+            "Vira", "Chandra", "Indu", "Kali", "Raja", "Surya", "Padma", "Deva", "Amra", "Nila",
+            "Gaja", "Hema", "Jaya", "Megha", "Ratna", "Tara",
+        ],
+        middles: &["", "", "na", "va", "ma", "li"],
+        place_ends: &[
+            "pura", "nagar", "garh", "patnam", "kota", "giri", "vati", "tala",
+        ],
+        people_ends: &["van", "desh", "yana", "kula", "thra", "ndra"],
+    },
+    // Oases and caravans, in the manner of Arabia.
+    Culture {
+        starts: &[
+            "Zahr", "Qasim", "Rash", "Naj", "Wadi", "Safir", "Hadr", "Yath", "Mawd", "Faris",
+            "Jabr", "Khal", "Sahl", "Tariq", "Bahr", "Dhar",
+        ],
+        middles: &["", "", "al", "iy", "a", "un"],
+        place_ends: &["iyah", "bah", "mah", "rah", "oun", "iq", "sif", "dan"],
+        people_ends: &["ari", "id", "ami", "un", "iyun", "ab"],
+    },
+    // River savanna, in the manner of West Africa.
+    Culture {
+        starts: &[
+            "Oyan", "Dama", "Kanu", "Segu", "Bama", "Ifan", "Tombo", "Kuma", "Ada", "Nuru", "Jolo",
+            "Sanga", "Wolo", "Zama", "Eko", "Mandu",
+        ],
+        middles: &["", "", "ba", "ko", "ni", "du"],
+        place_ends: &["gou", "bara", "kro", "koro", "bougou", "ro", "dje", "wa"],
+        people_ends: &["nke", "mba", "ra", "lo", "ri", "nde"],
+    },
+    // Stone hills and warm coasts, in the manner of southern Africa.
+    Culture {
+        starts: &[
+            "Zima", "Kilu", "Mba", "Tanda", "Nya", "Chi", "Moro", "Lumba", "Sofa", "Zuka", "Kazi",
+            "Mapu", "Tengo", "Ndola", "Shoma", "Bula",
+        ],
+        middles: &["", "", "ba", "mu", "ngo", "li"],
+        place_ends: &["bwe", "nza", "kwa", "ngoro", "mbe", "wani", "toro", "ndi"],
+        people_ends: &["mbo", "ngwe", "ani", "ndi", "tswa", "za"],
+    },
+    // Temple cities of the rain forest, in the manner of the Maya.
+    Culture {
+        starts: &[
+            "Tik", "Chak", "Ixil", "Kaan", "Yax", "Pakal", "Tepe", "Xoch", "Balam", "Koba", "Uxma",
+            "Itzel", "Mixt", "Akbal", "Naab", "Zama",
+        ],
+        middles: &["", "", "a", "il", "u", "tla"],
+        place_ends: &["tlan", "al", "mul", "pan", "ha", "calco", "ilco", "nal"],
+        people_ends: &["ek", "tek", "oma", "che", "ab", "lan"],
+    },
+    // Mountain terraces, in the manner of the Andes.
+    Culture {
+        starts: &[
+            "Kusi", "Anta", "Inti", "Waman", "Pacha", "Sinchi", "Illa", "Wari", "Chan", "Moch",
+            "Tupa", "Rumi", "Urqu", "Sacha", "Quri", "Yana",
+        ],
+        middles: &["", "", "ma", "lla", "ka", "ri"],
+        place_ends: &[
+            "marka", "pampa", "bamba", "cocha", "tambo", "llacta", "suyu", "wasi",
+        ],
+        people_ends: &["qa", "ya", "cha", "ri", "nka", "mara"],
+    },
+    // Warm rivers and rice, in the manner of southeast Asia.
+    Culture {
+        starts: &[
+            "Suko", "Ayu", "Lava", "Chai", "Phra", "Nakho", "Sri", "Sima", "Vien", "Kanda",
+            "Batta", "Mala", "Bagu", "Thani", "Ubo", "Champi",
+        ],
+        middles: &["", "", "tha", "ra", "ni", "va"],
+        place_ends: &[
+            "thaya", "buri", "thani", "kham", "chai", "phum", "wat", "rang",
+        ],
+        people_ends: &["mer", "yam", "lay", "mon", "thane", "lo"],
+    },
+    // Grass without end, in the manner of the Mongols.
+    Culture {
+        starts: &[
+            "Bator", "Temu", "Ogo", "Altan", "Khul", "Bur", "Orkho", "Dalan", "Sukh", "Togho",
+            "Chag", "Erde", "Gan", "Jarg", "Khent", "Uyan",
+        ],
+        middles: &["", "", "a", "u", "gu", "ta"],
+        place_ends: &[
+            "khot", "gol", "nuur", "tau", "khan", "orda", "tolgoi", "dai",
+        ],
+        people_ends: &["gol", "jin", "rait", "guz", "gai", "dur"],
+    },
+    // The long river in the desert, in the manner of Egypt and Nubia.
+    Culture {
+        starts: &[
+            "Ankh", "Nefer", "Meroe", "Kher", "Seti", "Amen", "Thut", "Hapi", "Nub", "Taha",
+            "Khem", "Userk", "Wase", "Djed", "Sakka", "Meri",
+        ],
+        middles: &["", "", "a", "e", "u", "ra"],
+        place_ends: &[
+            "opolu", "hotep", "netra", "para", "sut", "khet", "ris", "mose",
+        ],
+        people_ends: &["ite", "emi", "ush", "at", "ra", "khem"],
+    },
+    // Mesas and long houses, in the manner of North America.
+    Culture {
+        starts: &[
+            "Tawa", "Chaco", "Holata", "Wicha", "Oneka", "Kiona", "Dakla", "Mesa", "Chenoa",
+            "Sika", "Aneko", "Mohana", "Tusko", "Pawa", "Shano", "Yula",
+        ],
+        middles: &["", "", "ni", "wa", "ko", "ho"],
+        place_ends: &[
+            "tah", "wee", "poka", "nokee", "hanna", "chee", "quah", "loosa",
+        ],
+        people_ends: &["wan", "konta", "nee", "homa", "pa", "ki"],
+    },
 ];
 
 const WORLD_STARTS: &[&str] = &[
@@ -116,9 +252,31 @@ impl Namer {
         Self {
             rng,
             // Ordinary words that the word parts happen to spell.
-            used: ["Area", "Arena", "Maria", "Solar", "Corona"]
-                .map(str::to_owned)
-                .into(),
+            used: [
+                "Area",
+                "Arena",
+                "Maria",
+                "Solar",
+                "Corona",
+                "Qingyang",
+                "Weihai",
+                "Weinan",
+                "Baishan",
+                "Baiyang",
+                "Huashan",
+                "Takasaki",
+                "Moriyama",
+                "Takamatsu",
+                "Rajkot",
+                "Jayapura",
+                "Jaipur",
+                "Chennai",
+                "Segou",
+                "Yutah",
+                "Zimbabwe",
+            ]
+            .map(str::to_owned)
+            .into(),
         }
     }
 
@@ -204,7 +362,44 @@ const PERSON_ENDS: [&[&str]; CULTURES as usize] = [
     &["a", "ulf", "i", "hild", "var", "un"],
     &["wyn", "en", "iel", "a", "oc", "eth"],
     &["o", "ani", "oa", "ina", "eki", "ua"],
+    &["hua", "ming", "lan", "feng", "jun", "yi"],
+    &["ko", "maru", "ro", "mi", "yuki", "to"],
+    &["vati", "dev", "ni", "jit", "mala", "ndra"],
+    &["ah", "im", "id", "iya", "een", "un"],
+    &["ye", "tunde", "bola", "ma", "kou", "ba"],
+    &["isa", "weli", "andi", "ndo", "zwa", "ika"],
+    &["tl", "nik", "bal", "al", "itza", "oc"],
+    &["llu", "ka", "sisa", "ma", "wari", "pa"],
+    &["rak", "chai", "wan", "thip", "da", "porn"],
+    &["bat", "jin", "gerel", "dei", "sukh", "tai"],
+    &["is", "hotep", "mose", "ankh", "et", "ra"],
+    &["wa", "yan", "ha", "kah", "lo", "nita"],
 ];
+
+/// The lands each culture feels at home in, as biome codes.
+pub const HOMELANDS: [&[u8]; CULTURES as usize] = {
+    use crate::contract::biome::*;
+    [
+        &[FOREST, GRASSLAND, TUNDRA],
+        &[GRASSLAND, STEPPE],
+        &[DESERT, STEPPE],
+        &[TUNDRA, SNOW, FOREST],
+        &[FOREST, GRASSLAND],
+        &[JUNGLE, GRASSLAND],
+        &[GRASSLAND, FOREST],
+        &[FOREST, MOUNTAIN],
+        &[GRASSLAND, JUNGLE, STEPPE],
+        &[DESERT],
+        &[STEPPE, JUNGLE, DESERT],
+        &[STEPPE, JUNGLE, GRASSLAND],
+        &[JUNGLE],
+        &[MOUNTAIN, STEPPE, TUNDRA],
+        &[JUNGLE, GRASSLAND],
+        &[STEPPE, TUNDRA, GRASSLAND],
+        &[DESERT, STEPPE],
+        &[STEPPE, FOREST, DESERT],
+    ]
+};
 
 impl Namer {
     /// A first name. Unlike places and peoples, two persons may share one.
@@ -288,6 +483,19 @@ mod tests {
             assert!(name.starts_with(|c: char| c.is_ascii_uppercase()), "{name}");
             assert!(!name.contains('*'), "{name}");
             assert!(seen.insert(name.clone()), "{name} came up twice");
+        }
+    }
+
+    /// `cargo test names_to_read -- --ignored --nocapture` prints some of every culture.
+    #[test]
+    #[ignore]
+    fn names_to_read() {
+        let mut namer = Namer::new(Rng::new(7, Stream::Names));
+        for culture in 0..CULTURES {
+            let places: Vec<String> = (0..14).map(|_| namer.place(culture)).collect();
+            let peoples: Vec<String> = (0..8).map(|_| namer.people(culture)).collect();
+            let persons: Vec<String> = (0..8).map(|_| namer.person(culture)).collect();
+            println!("{culture}: {places:?}\n   {peoples:?}\n   {persons:?}");
         }
     }
 

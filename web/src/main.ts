@@ -143,7 +143,7 @@ function startFeatures(message: Ready, view: MapView): void {
   const world: World = {
     store,
     info: message.world,
-    cells: { biome: message.biome, elevation: message.elevation, flags: message.flags, cellRegion: message.cellRegion },
+    cells: { biome: message.biome, elevation: message.elevation, plate: message.plate, flags: message.flags, cellRegion: message.cellRegion },
     map: view,
     panels: sidePanels,
     addTool,

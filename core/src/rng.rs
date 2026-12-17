@@ -35,6 +35,7 @@ pub enum Stream {
     Memory = 22,
     Genius = 23,
     Warfare = 24,
+    Minds = 25,
 }
 
 pub struct Rng(ChaCha8Rng);

@@ -77,7 +77,7 @@ pub struct DisasterState {
     greatest: f64,
     great_plagues: Vec<i32>,
     pandemics: Vec<i32>,
-    mountains: Vec<u16>,
+    faults: Vec<u16>,
     coasts: Vec<u16>,
     plagues: Vec<Plague>,
     serial: u16,
@@ -177,8 +177,12 @@ impl History {
         state.immune_until = vec![i32::MIN; slots];
         state.ash_left = vec![0; slots];
         state.ash_food = vec![1.0; slots];
-        state.mountains = (1..slots as u16)
-            .filter(|&r| self.world.regions[r as usize].biome == biome::MOUNTAIN)
+        // The ground shakes along the borders of the plates, and at times in old mountains.
+        state.faults = (1..slots as u16)
+            .filter(|&r| {
+                let land = &self.world.regions[r as usize];
+                land.strain > 0.3 || (land.biome == biome::MOUNTAIN && r % 4 == 0)
+            })
             .collect();
         state.coasts = (1..slots as u16)
             .filter(|&r| self.world.regions[r as usize].coast)
@@ -211,7 +215,8 @@ impl History {
         self.disasters.pandemics.sort_unstable();
     }
 
-    /// Mountains and small islands, well apart. They stand forever.
+    /// Where one plate dives under another, where land tears open and over hot spots,
+    /// well apart. They stand forever.
     fn place_volcanoes(&mut self) {
         let slots = self.owner.len() as u16;
         let mut on_land: BTreeMap<u16, u32> = BTreeMap::new();
@@ -228,7 +233,10 @@ impl History {
             .collect();
         let wanted = self.dice.disasters.between(5, 9) as usize;
         let mut chosen: Vec<u16> = Vec::new();
-        for (pool, gap) in [(fitting, 45.0), ((1..slots).collect(), 20.0)] {
+        let fiery: Vec<u16> = (1..slots)
+            .filter(|&r| self.world.regions[r as usize].fire > 0.35)
+            .collect();
+        for (pool, gap) in [(fiery, 45.0), (fitting, 45.0), ((1..slots).collect(), 20.0)] {
             for _ in 0..800 {
                 if chosen.len() >= wanted || pool.is_empty() {
                     break;
@@ -473,10 +481,10 @@ impl History {
 
     // ---- Earthquakes and tsunamis ----
 
-    /// An earthquake near mountains, or a wave along the coast.
+    /// An earthquake where plates meet, or a wave along the coast.
     fn shake(&mut self, quake: bool) {
         let pool = if quake {
-            &self.disasters.mountains
+            &self.disasters.faults
         } else {
             &self.disasters.coasts
         };

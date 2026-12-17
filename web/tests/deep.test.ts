@@ -4,6 +4,7 @@ import { Camera } from "../src/map/camera";
 import { Heights, TOP, scatter } from "../src/map/deep/heights";
 import { buildShape, shapeName, templeName } from "../src/map/deep/kit";
 import { FAITH_GENES, GENES, adapt, codeOf, faithCode, faithStyle, folkStyle, grand, humble, styleOf, type Gene, type Style } from "../src/map/deep/styles";
+import { CULTURES, TRADITIONS } from "../src/map/deep/traditions";
 import { carve } from "../src/map/deep/mesh";
 import { MODELS } from "../src/map/deep/models";
 import { PAIRS, SHADE } from "../src/map/deep/palette-pairs";
@@ -170,7 +171,7 @@ test("there are more than 10,000 kinds of house, and each one looks different", 
     const biome = 2 + (folk % 8);
     const mesh = buildShape(shapeName("h0", codeOf(adapt(folkStyle(7, folk, new Map()), biome, folk % 3)), biome, 1))!;
     if (folk % 500 === 0) expect(mesh.spots.every(Number.isFinite)).toBe(true);
-    expect(mesh.corners).toBeLessThan(900);
+    expect(mesh.corners).toBeLessThan(1200);
     const sides = mesh.spots.map((value) => Math.round(value * 50));
     seen.add(createHash("sha1").update(String(sides)).update(String(mesh.colors)).digest("hex"));
   }
@@ -215,11 +216,31 @@ test("daughter peoples build much like their mothers", () => {
   expect(same(1, 2)).toBeGreaterThan(same(1, 3));
 });
 
+test("every culture builds in its own tradition, and so do its daughters", () => {
+  const seen = new Set<string>();
+  for (let culture = 0; culture < CULTURES; culture++) {
+    const kin = new Map(Array.from({ length: 40 }, (_, i) => [i + 1, { id: i + 1, parent: i, culture }]));
+    const ways = TRADITIONS[culture]!;
+    for (let id = 1; id <= 40; id++) {
+      const [style, faith] = [folkStyle(42, id, kin), faithStyle(42, id, kin)];
+      for (const [gene, list] of Object.entries(ways.style)) expect(list, `${ways.name} ${gene}`).toContain(style[gene as Gene]);
+      for (const [gene, list] of Object.entries(ways.faith)) expect(list, `${ways.name} ${gene}`).toContain(faith[gene as keyof typeof FAITH_GENES]);
+      seen.add(codeOf(style));
+    }
+    for (const [gene, list] of Object.entries(ways.style)) expect(Math.max(...list), gene).toBeLessThan(GENES[gene as Gene]);
+    for (const [gene, list] of Object.entries(ways.faith)) expect(Math.max(...list), gene).toBeLessThan(FAITH_GENES[gene as keyof typeof FAITH_GENES]);
+  }
+  expect(seen.size).toBeGreaterThan(CULTURES * 25);
+  // Those who move over to another culture take up its ways.
+  const moved = new Map([[1, { id: 1, parent: 0, culture: 6 }], [2, { id: 2, parent: 1, culture: 10 }]]);
+  expect(TRADITIONS[10]!.style.roof).toContain(folkStyle(42, 2, moved).roof);
+});
+
 test("level roofs do not stand in the snow, and deserts have no steep ones", () => {
   for (let folk = 1; folk < 200; folk++) {
     const style = folkStyle(3, folk, new Map());
-    expect([11, 12, 13]).not.toContain(adapt(style, 8).roof);
-    expect([0, 1, 2, 5, 6, 7]).not.toContain(adapt(style, 6).roof);
+    expect([11, 12, 13, 19, 20, 21]).not.toContain(adapt(style, 8).roof);
+    expect([0, 1, 2, 5, 6, 7, 22]).not.toContain(adapt(style, 6).roof);
   }
 });
 

@@ -159,6 +159,7 @@ impl History {
             aim *= 0.3;
         }
         aim -= (f64::from(pact.border) / 60.0).min(0.25);
+        aim += self.leaning(key.0, key.1);
         let change = 0.02 * (aim - pact.warmth) + self.dice.diplomacy.range(-0.045, 0.045);
         let (warmth, now) = ((pact.warmth + change).clamp(-1.0, 1.0), pact.status);
         let in_touch = pact.border > 0;
@@ -193,7 +194,17 @@ impl History {
         let (a, b) = (self.civ(key.0).name.clone(), self.civ(key.1).name.clone());
         let region = self.pacts[&key].focus;
         let roll = self.dice.diplomacy.below(3);
+        let feared = self.mind(key.0).fears;
+        let shared = feared != 0 && feared == self.mind(key.1).fears;
         let (major, text) = match (before, now) {
+            (_, status::ALLIED) if shared && roll > 0 => {
+                let c = self.civ(feared).name.clone();
+                let text = match roll {
+                    1 => format!("Fear of *{c}* drove *{a}* and *{b}* into an alliance."),
+                    _ => format!("*{a}* and *{b}* swore to stand together against *{c}*."),
+                };
+                (true, text)
+            }
             (_, status::ALLIED) => (
                 true,
                 match roll {

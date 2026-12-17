@@ -75,10 +75,12 @@ export class SimHost {
     const biome = this.#copyU8(sim.biome_ptr(), cells);
     const elevation = this.#copyU8(sim.elevation_ptr(), cells);
     const flags = this.#copyU8(sim.flags_ptr(), cells);
+    const plate = this.#copyU8(sim.cell_plate_ptr(), cells);
     const cellRegion = this.#copyU16(sim.cell_region_ptr(), cells);
-    this.#post({ kind: "ready", world, biome, elevation, flags, cellRegion }, [
+    this.#post({ kind: "ready", world, biome, elevation, plate, flags, cellRegion }, [
       biome.buffer,
       elevation.buffer,
+      plate.buffer,
       flags.buffer,
       cellRegion.buffer,
     ]);

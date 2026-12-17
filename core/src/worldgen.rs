@@ -4,8 +4,9 @@ use std::{cmp::Reverse, collections::BinaryHeap};
 
 use crate::{
     contract::{CELLS, HEIGHT, LabelKind, MapLabel, WIDTH, biome},
-    names::{CULTURES, Namer},
+    names::{CULTURES, HOMELANDS, Namer, PER_WORLD},
     noise::{Noise, mix, smooth_step},
+    plates::{Crust, Plate, Plates},
     rng::Rng,
 };
 
@@ -33,6 +34,9 @@ pub struct Region {
     pub river: bool,
     pub coast: bool,
     pub culture: u8,
+    /// How fit the ground is for volcanoes, and how often it shakes, 0 to 1.
+    pub fire: f64,
+    pub strain: f64,
     pub landmass: u16,
     /// Land neighbors in id order.
     pub neighbors: Vec<u16>,
@@ -45,6 +49,9 @@ pub struct World {
     pub elevation: Vec<u8>,
     pub flags: Vec<u8>,
     pub cell_region: Vec<u16>,
+    /// Plate id of every cell.
+    pub cell_plate: Vec<u8>,
+    pub plates: Vec<Plate>,
     /// Slot 0 is a placeholder for "no region".
     pub regions: Vec<Region>,
     pub labels: Vec<MapLabel>,
@@ -65,6 +72,8 @@ impl World {
 }
 
 struct Shape {
+    plates: Plates,
+    crust: Vec<Crust>,
     /// 0 for water, otherwise height above the sea from just over 0 to 1.
     height: Vec<f64>,
     /// 0 for water, otherwise a number per connected piece of land.
@@ -74,6 +83,10 @@ struct Shape {
 
 impl Shape {
     fn draw(rng: &mut Rng) -> Shape {
+        let plates = Plates::draw(rng);
+        let crust: Vec<Crust> = (0..CELLS)
+            .map(|i| plates.at((i % W) as f64, (i / W) as f64))
+            .collect();
         let (coast, warp, hills, ridges, ranges) = (
             Noise::new(rng),
             Noise::new(rng),
@@ -99,7 +112,15 @@ impl Shape {
                 // The sea closes in unevenly, so coasts never run along the map edge.
                 let edge = edge + 55.0 * warp.layered(fx / 70.0 + 5.0, fy / 70.0 + 63.0, 4);
                 let sink = 1.8 * (1.0 - smooth_step(12.0, 85.0, edge));
-                raw[y * W + x] = base + 0.75 * coast.layered(fx / 105.0, fy / 105.0, 6) - sink;
+                let here = crust[y * W + x];
+                // Arcs of islands come in groups with open sea between them.
+                let group = smooth_step(-0.1, 0.3, ranges.layered(fx / 34.0, fy / 34.0, 2));
+                raw[y * W + x] = base
+                    + 0.75 * coast.layered(fx / 105.0, fy / 105.0, 6)
+                    + here.lift()
+                    + 0.85 * here.arc() * group
+                    + 1.15 * plates.cone(fx, fy)
+                    - sink;
             }
         }
 
@@ -120,15 +141,30 @@ impl Shape {
                 // Ridged noise gives long thin lines. A second, wider layer picks where they rise.
                 let line = 1.0 - ridges.layered(fx / 150.0, fy / 150.0, 4).abs() * 2.6;
                 let place = smooth_step(-0.05, 0.35, ranges.layered(fx / 210.0, fy / 210.0, 2));
-                let mountain = smooth_step(0.55, 0.97, line) * place * inland;
+                let old = smooth_step(0.62, 0.99, line) * place * inland;
+                // Young ranges stand where plates meet. Land on both sides makes the highest ones.
+                let here = crust[y * W + x];
+                let beyond = |d: f64| {
+                    let bx = (fx + here.nx * (here.gap + d)).clamp(0.0, W as f64 - 1.0);
+                    let by = (fy + here.ny * (here.gap + d)).clamp(0.0, H as f64 - 1.0);
+                    raw[by as usize * W + bx as usize] > sea_level
+                };
+                let rough = 0.62 + 0.38 * smooth_step(0.1, 0.8, line);
+                let near = smooth_step(0.0, 0.14, above);
+                let young = here.fold(beyond(14.0) && beyond(30.0)) * rough * near;
+                let cone = smooth_step(0.15, 0.8, plates.cone(fx, fy));
+                let mountain = (0.72 * old).max(young).max(0.9 * cone);
                 let hill = 0.5 + 0.5 * hills.layered(fx / 48.0, fy / 48.0, 4);
-                let h = 0.02 + 0.22 * inland * hill + 0.12 * inland + 0.64 * mountain;
+                let h = (0.02 + 0.22 * inland * hill + 0.12 * inland) * (1.0 - 0.6 * here.rift())
+                    + 0.66 * mountain;
                 height[y * W + x] = h.clamp(0.01, 1.0);
             }
         }
 
         let (landmass, landmass_cells) = split_landmasses(&mut height);
         Shape {
+            plates,
+            crust,
             height,
             landmass,
             landmass_cells,
@@ -143,7 +179,11 @@ impl Shape {
 
     fn finish(self, rng: &mut Rng, namer: &mut Namer) -> World {
         let Shape {
-            height, landmass, ..
+            plates,
+            crust,
+            height,
+            landmass,
+            ..
         } = self;
         let is_land = |i: usize| landmass[i] != 0;
         let to_land = distance_from(&(0..CELLS).map(is_land).collect::<Vec<_>>());
@@ -159,14 +199,14 @@ impl Shape {
         let mut temperature = vec![0.0f64; CELLS];
         let mut moisture = vec![0.0f64; CELLS];
         for y in 0..H {
-            // The map spans from cold north to warm south, with the equator at four fifths.
-            let latitude = ((y as f64 / H as f64) - 0.80).abs() / 0.80;
+            let latitude = latitude(y as f64);
+            let shade = rain_shadow(&height[y * W..(y + 1) * W], latitude);
             let dry_belt = 1.0 - ((latitude - 0.36) / 0.17).powi(2);
             let wet_belt = 1.0 - (latitude / 0.20).powi(2);
             for x in 0..W {
                 let i = y * W + x;
                 let (fx, fy) = (x as f64, y as f64);
-                temperature[i] = 1.06 - 1.05 * latitude - 0.45 * (height[i] - 0.2).max(0.0)
+                temperature[i] = 1.07 - 1.16 * latitude - 0.45 * (height[i] - 0.2).max(0.0)
                     + 0.13 * heat.layered(fx / 120.0, fy / 120.0, 3)
                     + 0.035 * speckle.layered(fx / 7.0, fy / 7.0, 2);
                 let near_sea = 1.0 - smooth_step(0.0, 70.0, to_water[i]);
@@ -175,6 +215,7 @@ impl Shape {
                     + 0.62 * rain.layered(fx / 125.0, fy / 125.0, 4)
                     + 0.26 * wet_belt.max(0.0)
                     - 0.34 * dry_belt.max(0.0)
+                    + shade[x]
                     + 0.05 * speckle.layered(fx / 7.0 + 50.0, fy / 7.0 + 50.0, 2);
             }
         }
@@ -222,6 +263,16 @@ impl Shape {
         link_coasts(&mut regions, &landmass);
         assign_cultures(rng, &mut regions);
         for region in regions.iter_mut().skip(1) {
+            let here = crust[region.y as usize * W + region.x as usize];
+            let hot = plates.cone(f64::from(region.x), f64::from(region.y));
+            region.strain = here.strain();
+            region.fire = here.arc().max(hot).max(0.6 * here.rift()).max(
+                smooth_step(0.2, 0.8, here.closing)
+                    * (1.0 - smooth_step(12.0, 40.0, here.gap))
+                    * 0.7,
+            );
+        }
+        for region in regions.iter_mut().skip(1) {
             region.name = namer.place(region.culture);
         }
         let labels = place_labels(&regions, &to_land, namer);
@@ -231,10 +282,44 @@ impl Shape {
             elevation,
             flags,
             cell_region,
+            cell_plate: crust.iter().map(|c| c.plate).collect(),
+            plates: plates.list,
             regions,
             labels,
         }
     }
+}
+
+/// 0 at the equator, in the middle of the map, to 1 at both poles.
+pub fn latitude(y: f64) -> f64 {
+    (y / H as f64 - 0.5).abs() * 2.0
+}
+
+/// How much wetter or drier mountains make each cell of a row. Wind from the sea drops its
+/// rain on the near side, and the far side stays dry. It blows from the east near the
+/// equator and the poles, and from the west between them.
+fn rain_shadow(heights: &[f64], latitude: f64) -> Vec<f64> {
+    let from_west = (0.33..0.67).contains(&latitude);
+    let mut rain = vec![0.0; W];
+    let mut dry: f64 = 0.0;
+    for step in 0..W {
+        let x = if from_west { step } else { W - 1 - step };
+        let ahead = if from_west {
+            (x + 9).min(W - 1)
+        } else {
+            x.saturating_sub(9)
+        };
+        let height = heights[x];
+        dry = if height <= 0.0 {
+            dry * 0.93
+        } else {
+            dry * 0.985
+        }
+        .max((height - 0.42) * 1.6);
+        let climb = (heights[ahead] - height - 0.12).max(0.0);
+        rain[x] = 0.28 * climb.min(0.4) - 0.26 * dry.clamp(0.0, 1.0);
+    }
+    rain
 }
 
 struct Continent {
@@ -583,6 +668,8 @@ fn describe_regions(
                 river,
                 coast,
                 culture: 0,
+                fire: 0.0,
+                strain: 0.0,
                 landmass: tally.landmass,
                 neighbors: tally.neighbors,
                 sea_links: Vec::new(),
@@ -654,12 +741,28 @@ fn link_coasts(regions: &mut [Region], landmass: &[u16]) {
     }
 }
 
-/// Every region joins the nearest of a few scattered homelands.
+/// How many places the cultures of a world start from. Some start from two.
+const HOMES: usize = 12;
+
+/// Every region joins the nearest of a few scattered homelands. A world has eight
+/// cultures, and each starts in a land that suits it if there is one.
 fn assign_cultures(rng: &mut Rng, regions: &mut [Region]) {
+    let mut left: Vec<u8> = (0..CULTURES).collect();
+    for i in (1..left.len()).rev() {
+        left.swap(i, rng.below(i as u32 + 1) as usize);
+    }
     let mut homelands: Vec<(f64, f64, u8)> = Vec::new();
-    for number in 0..u32::from(CULTURES) * 2 {
+    let mut chosen: Vec<u8> = Vec::new();
+    for number in 0..HOMES {
         let region = &regions[1 + rng.below(regions.len() as u32 - 1) as usize];
-        let culture = (number % u32::from(CULTURES)) as u8;
+        let suits = |culture: &u8| HOMELANDS[*culture as usize].contains(&region.biome);
+        let culture = if number < PER_WORLD {
+            let at = left.iter().position(suits).unwrap_or(0);
+            chosen.push(left.remove(at));
+            chosen[number]
+        } else {
+            chosen[number - PER_WORLD]
+        };
         homelands.push((f64::from(region.x), f64::from(region.y), culture));
     }
     for region in regions.iter_mut().skip(1) {
@@ -791,6 +894,29 @@ fn lay_along(regions: &[Region], group: &[u16]) -> (u16, u16, i16) {
 mod tests {
     use super::*;
     use crate::rng::Stream;
+
+    /// `cargo test biome_shares -- --ignored --nocapture` prints how much of each land there is.
+    #[test]
+    #[ignore]
+    fn biome_shares() {
+        let mut totals = [0usize; biome::COUNT as usize];
+        let mut regions = 0;
+        for seed in 1..=30 {
+            let world = world(seed);
+            world.biome.iter().for_each(|&b| totals[b as usize] += 1);
+            regions += world.regions.len();
+        }
+        let land: usize = totals[2..].iter().sum();
+        let shares: Vec<String> = totals
+            .iter()
+            .map(|&n| format!("{:.1}", 100.0 * n as f64 / land as f64))
+            .collect();
+        println!(
+            "{shares:?} land {:.3} regions {}",
+            land as f64 / 30.0 / CELLS as f64,
+            regions / 30
+        );
+    }
 
     fn world(seed: u32) -> World {
         let mut namer = Namer::new(Rng::new(seed, Stream::Names));

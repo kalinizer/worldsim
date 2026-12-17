@@ -1,5 +1,6 @@
 //! Tribes become realms, claim land, found towns and rise in rank.
 
+use crate::minds::plan;
 use crate::{
     contract::{age, event, size, stage},
     history::{CIV_COLORS, History},
@@ -128,7 +129,12 @@ impl History {
         if room <= 0.0 || civ.stability < 0.35 {
             return;
         }
-        let pace = 0.05 + 0.012 * size.sqrt() * (1.0 + civ.knowledge);
+        let drive = if self.mind(id).plan == plan::SETTLE {
+            1.25
+        } else {
+            0.95
+        };
+        let pace = drive * (0.05 + 0.012 * size.sqrt() * (1.0 + civ.knowledge));
         self.civ_mut(id).reach += pace * room * self.dice.realms.range(0.4, 1.6);
         while self.civ(id).reach >= 1.0 {
             self.civ_mut(id).reach -= 1.0;
@@ -171,7 +177,7 @@ impl History {
                     .iter()
                     .filter(|&&m| self.owner[m as usize] == id)
                     .count();
-                score *= 0.5 + own as f64 * 0.35;
+                score *= (0.5 + own as f64 * 0.35) * self.land_taste(id, n);
                 if best.is_none_or(|(most, _, _)| score > most) {
                     best = Some((score, n, sea));
                 }

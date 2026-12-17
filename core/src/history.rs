@@ -125,6 +125,7 @@ pub struct Dice {
     pub memory: Rng,
     pub genius: Rng,
     pub warfare: Rng,
+    pub minds: Rng,
 }
 
 pub struct History {
@@ -190,6 +191,7 @@ pub struct History {
     pub disasters: crate::disasters::DisasterState,
     pub folk: crate::folk::FolkState,
     pub genius: crate::genius::GeniusState,
+    pub minds: crate::minds::MindsState,
     pub blocs: crate::blocs::BlocState,
     pub warfare: crate::warfare::WarfareState,
     pub space: crate::space::SpaceState,
@@ -236,6 +238,7 @@ impl History {
                 dynasty: Rng::new(seed, Stream::Dynasty),
                 memory: Rng::new(seed, Stream::Memory),
                 genius: Rng::new(seed, Stream::Genius),
+                minds: Rng::new(seed, Stream::Minds),
                 warfare: Rng::new(seed, Stream::Warfare),
             },
             owner: vec![0; slots],
@@ -285,6 +288,7 @@ impl History {
             disasters: Default::default(),
             folk: Default::default(),
             genius: Default::default(),
+            minds: Default::default(),
             blocs: Default::default(),
             warfare: Default::default(),
             space: Default::default(),
@@ -341,6 +345,7 @@ impl History {
         self.build_works();
         self.reach_for_space();
         // Power.
+        self.make_plans();
         self.deal_with_neighbors();
         self.bind_blocs();
         self.arm_realms();
@@ -820,6 +825,7 @@ impl History {
             tellings: self.tellings_of(id),
             troubles: self.troubles_of(id),
             goods: self.goods_of(civ.home),
+            plan: self.plan_text(id),
         })
     }
 
@@ -849,6 +855,7 @@ impl History {
             &dice.dynasty,
             &dice.memory,
             &dice.genius,
+            &dice.minds,
             &dice.warfare,
         ] {
             hasher.u128(rng.position());
@@ -958,6 +965,7 @@ impl History {
         self.disasters.hash(hasher);
         self.folk.hash(hasher);
         self.genius.hash(hasher);
+        self.minds.hash(hasher);
         self.blocs.hash(hasher);
         self.warfare.hash(hasher);
         self.space.hash(hasher);

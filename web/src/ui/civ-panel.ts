@@ -1,6 +1,7 @@
 import type { Civ, CivDetail, Relation } from "../contract";
 import type { Store } from "../store";
 import { formatYear } from "../year";
+import { TRADITIONS } from "../map/deep/traditions";
 import { dot, element, make, refill } from "./dom";
 import { formatWealth, ordinal, subjectsOf, blocsOf, wealthOf } from "./facts";
 import { banner, sparkline } from "./icons";
@@ -100,6 +101,7 @@ export class CivPanel {
       return button;
     };
     if (civ.stage > 0 || civ.government > 0) row("Government", GOVERNMENTS[civ.government] ?? "");
+    if (detail.plan) row("Plan", eventText(detail.plan));
     const ruler = civ.ruler ? store.persons.get(civ.ruler) : undefined;
     if (ruler) {
       row("Ruler", link(ruler.name, `person-${ruler.id}`, () => this.#actions.person(ruler.id), "Open this person"), ruler.house && ` of ${ruler.house}`);
@@ -108,6 +110,7 @@ export class CivPanel {
     if (faith) row("State faith", dot(paletteColor(faith.color), "dot"), faith.name);
     const folk = civ.folk ? store.folks.get(civ.folk) : undefined;
     if (folk) row("Leading people", dot(paletteColor(folk.color), "dot"), folk.name);
+    if (folk) row("Builds with", TRADITIONS[folk.culture]?.name ?? "");
     if (PATHS[civ.path]) row("Tech path", PATHS[civ.path]!);
     const lord = civ.overlord ? store.civs.get(civ.overlord) : undefined;
     if (lord) row("Status", "Colony of ", link(lord.name, `civ-${lord.id}`, () => this.#actions.select(lord.id), "Open this civilization"));

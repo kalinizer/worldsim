@@ -17,7 +17,7 @@ export interface World {
   readonly store: Store;
   readonly info: WorldInfo;
   /** Cell arrays. Never change them. */
-  readonly cells: { biome: Uint8Array; elevation: Uint8Array; flags: Uint8Array; cellRegion: Uint16Array };
+  readonly cells: { biome: Uint8Array; elevation: Uint8Array; plate: Uint8Array; flags: Uint8Array; cellRegion: Uint16Array };
   readonly map: MapView;
   /** Panels on the right, one at a time. */
   readonly panels: SidePanels;

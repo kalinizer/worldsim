@@ -75,6 +75,7 @@ impl Sim {
     pub fn elevation_ptr(&self) -> *const u8;
     pub fn flags_ptr(&self) -> *const u8;
     pub fn cell_region_ptr(&self) -> *const u16;
+    pub fn cell_plate_ptr(&self) -> *const u8;
     pub fn region_owner_ptr(&self) -> *const u16;
     pub fn region_population_ptr(&self) -> *const u32;
     pub fn region_faith_ptr(&self) -> *const u16;
@@ -94,6 +95,7 @@ impl Sim {
 | `elevation` | u8, 0 to 255 | 518,400 | never |
 | `flags` | u8: bit 0 river, bit 1 coast | 518,400 | never |
 | `cellRegion` | u16 region id, 0 for water | 518,400 | never |
+| `plate` | u8 plate id | 518,400 | never |
 | `regionOwner` | u16 civ id, 0 for nobody | `regionCount + 1` | most ticks |
 | `regionPopulation` | u32 | `regionCount + 1` | every tick |
 | `regionFaith` | u16 faith id, 0 for none | `regionCount + 1` | some ticks |
@@ -108,7 +110,7 @@ Region arrays are indexed by region id, so slot 0 is always 0. The owner of a ce
 WebAssembly memory lives inside the worker, so the main thread cannot look into it directly. Sharing it would need a threaded WebAssembly build and special server headers, which is too much for version 1. Instead:
 
 1. The worker makes typed array views into WebAssembly memory. This is the "views" part of hard rule 6.
-2. At startup it copies the four cell arrays once, about 2.6 MB, and transfers them to the main thread.
+2. At startup it copies the five cell arrays once, about 3.1 MB, and transfers them to the main thread.
 3. After that it only copies the six region arrays, about 18 KB together. Cell arrays are never sent again.
 
 Views stop working when WebAssembly memory grows. Make a new view after any call into `Sim`, and never keep one.
@@ -125,6 +127,16 @@ interface WorldInfo {
   regionCount: number;
   regions: RegionInfo[];
   labels: MapLabel[];
+  plates: Plate[];
+}
+
+/** A piece of the crust: its middle in cells, and the way it drifts as a unit arrow. */
+interface Plate {
+  id: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
 }
 
 interface RegionInfo {
@@ -203,6 +215,8 @@ interface Faith {
   name: string;
   kind: number;
   parent: number;
+  /** The culture it was born in, 0 to 17. */
+  culture: number;
   /** 1 to 12, from the civ colors. */
   color: number;
   founder: number;
@@ -217,6 +231,8 @@ interface Folk {
   name: string;
   language: string;
   parent: number;
+  /** 0 to 17, in the order of `TABLE` in core/src/names.rs. Names and buildings follow it. */
+  culture: number;
   color: number;
   foundedYear: number;
   endedYear: number | null;
@@ -312,6 +328,8 @@ interface CivDetail {
   tellings: Telling[];
   troubles: string[];
   goods: string[];
+  /** What it is up to, names in asterisks. Empty for tribes and the dead. */
+  plan: string;
 }
 
 interface Telling {
@@ -360,7 +378,8 @@ Worker to main thread:
 type FromWorker =
   | { kind: "ready"; world: WorldInfo;
       biome: Uint8Array; elevation: Uint8Array;
-      flags: Uint8Array; cellRegion: Uint16Array }
+      flags: Uint8Array; cellRegion: Uint16Array;
+      plate: Uint8Array }
   | { kind: "frame"; changes: Changes;
       lands: Lands }            // the six region arrays
   | { kind: "civ"; requestId: number; detail: CivDetail | null }

@@ -32,7 +32,7 @@ export class BuilderBook {
     if (!found) {
       let home = this.#styles.get(folk);
       if (!home) this.#styles.set(folk, (home = folkStyle(this.#seed, folk, this.#kin.folks)));
-      const style = adapt(home, biome, school);
+      const style = adapt(home, biome, school, this.#kin.folks.get(folk)?.culture);
       this.#codes.set(key, (found = { style, codes: [style, humble(style), grand(style)].map(codeOf) }));
     }
     return found;
