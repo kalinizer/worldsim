@@ -148,6 +148,17 @@ test("every model and every site sprite makes a solid with whole faces", () => {
   }
 });
 
+test("no slope is so steep that it turns into a wall", () => {
+  const cells = island();
+  // A tower of a mountain in the middle of a plain.
+  cells.elevation[40 * 120 + 70] = cells.elevation[40 * 120 + 71] = 255;
+  cells.biome[40 * 120 + 70] = cells.biome[40 * 120 + 71] = 9;
+  const heights = new Heights(cells);
+  let steepest = 0;
+  for (let y = 1; y < 79; y++) for (let x = 1; x < 119; x++) steepest = Math.max(steepest, Math.abs(heights.at(x, y) - heights.at(x + 1, y)), Math.abs(heights.at(x, y) - heights.at(x, y + 1)));
+  expect(steepest).toBeLessThan(1.5);
+});
+
 test("woods grow on land only and not in rivers", () => {
   const cells = island();
   for (const list of plantSquare(cells, 48, 48, 48).values()) {

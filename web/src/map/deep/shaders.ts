@@ -185,7 +185,7 @@ void main() {
     // Bare rock on steep slopes, snow on high peaks.
     if (normal.z < 0.72 && biome != 8u) color = mix(color, ROCK[speck > 0.6 ? 2 : 1], 0.6 * uRise);
     float snowline = 8.6 + noise(q * 0.6) * 2.6;
-    float shine = light(normal, 0.12, 1.2);
+    float shine = light(normal, 0.3, 1.2);
     if (biome == 9u && height > snowline && normal.z > 0.4) {
       color = mix(color, SNOW, 0.85 * uRise);
       shine = min(shine, 1.03);
