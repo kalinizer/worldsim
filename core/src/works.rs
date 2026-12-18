@@ -478,6 +478,13 @@ impl History {
             ),
         };
         let event_id = self.narrate(kind, &civs, project.region, major, lines);
+        let why = match project.kind {
+            site_kind::WONDER => "rulers wanted a monument that outlived them",
+            site_kind::DAM | site_kind::CANAL => "floods and thin harvests asked for it",
+            site_kind::WALL => "raiders pressed on the border",
+            _ => "a rich realm could pay for it",
+        };
+        self.set_why(0, why);
         if project.kind == site_kind::WONDER && !self.works.first_wonder {
             self.works.first_wonder = true;
             self.mark_epoch(event_id);
@@ -986,6 +993,7 @@ impl History {
                 format!("*{name}* gave way. About {dead} people of *{holder}* died in the flood."),
             ];
             self.narrate(event::DISASTER, &[civ], region, true, lines);
+            self.set_why(0, "the old works had not been kept up");
         }
     }
 

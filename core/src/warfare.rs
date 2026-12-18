@@ -295,7 +295,14 @@ impl History {
         };
         let text = capital(&text);
         let first = count == 1;
-        let id_event = self.log(event::DISCOVERY, &[id], home, first, text);
+        let why = if first {
+            "war pressed its smiths to invent"
+        } else if copied {
+            "its rivals' soldiers already had them"
+        } else {
+            "its own smiths worked it out"
+        };
+        let id_event = self.log_why(event::DISCOVERY, &[id], home, first, text, 0, why);
         if first && (index == CANNON || index == TANKS) {
             self.mark_epoch(id_event);
         }
@@ -319,6 +326,12 @@ impl History {
             effect.governs *= 1.0 + bonus;
         }
         effect
+    }
+
+    /// Who took this civ's capital in the last 40 years, if anyone.
+    pub fn conqueror_of(&self, loser: u16) -> Option<u16> {
+        let (enemy, year, _) = self.warfare.grudges.get(&loser)?;
+        (self.year - year < 40).then_some(*enemy)
     }
 
     /// Whether the attacker lost its capital to the defender not long ago, and by which town.

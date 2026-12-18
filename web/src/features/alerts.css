@@ -173,3 +173,15 @@
   border-color: var(--brass);
   color: var(--brass);
 }
+
+.alert-why:empty {
+  display: none;
+}
+
+.alert-why .why {
+  margin: 0;
+}
+
+.follow-events .why {
+  margin: 0 0 6px;
+}

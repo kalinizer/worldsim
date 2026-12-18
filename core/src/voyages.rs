@@ -284,7 +284,8 @@ impl History {
                 (_, 1) => format!("Ships of *{name}* found new land at *{place}*."),
                 _ => format!("*{who}* returned to *{name}* with word of *{place}*."),
             };
-            let event = self.log(event::EXPLORATION, &[id], shore, true, text);
+            let why = "its ships had learned the open sea";
+            let event = self.log_why(event::EXPLORATION, &[id], shore, true, text, 0, why);
             if first {
                 self.voyages.crossed = true;
                 self.mark_epoch(event);
@@ -337,7 +338,8 @@ impl History {
         };
         let mut involved = vec![id];
         involved.extend(victims.iter().take(3));
-        let event = self.log(event::DISASTER, &involved, shore, true, text);
+        let why = "the newcomers carried sickness the people had never met";
+        let event = self.log_why(event::DISASTER, &involved, shore, true, text, 0, why);
         for &v in &victims {
             self.mark_key(v, event);
             let until = self.year + 80;

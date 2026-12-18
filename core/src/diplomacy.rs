@@ -240,7 +240,26 @@ impl History {
             }),
             _ => return,
         };
-        self.log(event::DIPLOMACY, &[key.0, key.1], region, major, text);
+        let same = self.civ(key.0).culture == self.civ(key.1).culture;
+        let why = match now {
+            status::ALLIED if shared => "a common fear of a stronger neighbour",
+            status::ALLIED if same => "one culture and years of trade",
+            status::ALLIED => "years of trade and good will on the border",
+            status::TRADE if before == status::ALLIED => "good will had worn thin",
+            status::TRADE => "profit for both from a shared border",
+            status::RIVAL => "quarrels along the border",
+            _ if before == status::ALLIED => "good will had worn thin",
+            _ => "the quarrel cooled",
+        };
+        self.log_why(
+            event::DIPLOMACY,
+            &[key.0, key.1],
+            region,
+            major,
+            text,
+            0,
+            why,
+        );
     }
 
     pub fn relations_of(&self, id: u16) -> Vec<contract::Relation> {

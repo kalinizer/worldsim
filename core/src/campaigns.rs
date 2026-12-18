@@ -13,7 +13,7 @@ use crate::{
     diplomacy::pair,
     effects::Effect,
     hash::StateHasher,
-    history::History,
+    history::{History, trace},
     minds::plan,
     worldgen::latitude,
 };
@@ -356,12 +356,27 @@ impl History {
 
     /// Picks a text that fits in an event and logs it.
     fn camp_story(&mut self, kind: u8, civs: &[u16], region: u16, major: bool, texts: Vec<String>) {
+        self.camp_why(kind, civs, region, major, texts, 0, "");
+    }
+
+    /// Like `camp_story`, with the earlier event behind it and a few words on why.
+    #[allow(clippy::too_many_arguments)]
+    fn camp_why(
+        &mut self,
+        kind: u8,
+        civs: &[u16],
+        region: u16,
+        major: bool,
+        texts: Vec<String>,
+        cause: u32,
+        why: &str,
+    ) {
         let first = self.dice.campaigns.below(texts.len() as u32) as usize;
         let fitting = (0..texts.len())
             .map(|i| &texts[(first + i) % texts.len()])
             .find(|text| text.chars().count() <= 120);
         if let Some(text) = fitting.cloned() {
-            self.log(kind, civs, region, major, text);
+            self.log_why(kind, civs, region, major, text, cause, why);
         }
     }
 
@@ -1803,6 +1818,23 @@ impl History {
         goal
     }
 
+    /// The earlier event behind a war and a few words on why it began.
+    pub fn war_cause(&self, goal: u8, attacker: u16) -> (u32, &'static str) {
+        match goal {
+            goal::GRUDGE => (
+                self.trace_of(trace::LOST_CAPITAL, u32::from(attacker), 90),
+                "revenge for a lost capital",
+            ),
+            goal::FAMINE => (
+                self.trace_of(trace::HUNGER, u32::from(attacker), 12),
+                "hunger at home",
+            ),
+            goal::HOLY => (0, "a quarrel between faiths"),
+            goal::TRADE => (0, "a struggle over trade goods"),
+            _ => (0, "a dispute over the border"),
+        }
+    }
+
     /// The declaration of war, which says what it is for.
     pub fn goal_line(
         &mut self,
@@ -1865,6 +1897,7 @@ impl History {
         if !self.is_realm(w) || !self.is_realm(l) {
             return;
         }
+        let peace = self.trace_of(trace::DEFEAT, u32::from(l), 2);
         let (a, b) = (self.name(w), self.name(l));
         let home = self.civ(l).home;
         if gained < 3 {
@@ -1874,7 +1907,15 @@ impl History {
                     format!("*{a}* and *{b}* made a white peace, and neither gave up an acre."),
                     format!("The war ended with *{a}* and *{b}* where they began."),
                 ];
-                self.camp_story(event::DIPLOMACY, &[w, l], home, false, texts);
+                self.camp_why(
+                    event::DIPLOMACY,
+                    &[w, l],
+                    home,
+                    false,
+                    texts,
+                    peace,
+                    "the terms of the peace",
+                );
             }
             return;
         }
@@ -1906,7 +1947,15 @@ impl History {
                     format!("Beaten, *{b}* became a vassal of *{a}*."),
                     format!("*{a}* let *{b}* keep its crown, on terms of tribute and service."),
                 ];
-                self.camp_story(event::DIPLOMACY, &[w, l], home, false, texts);
+                self.camp_why(
+                    event::DIPLOMACY,
+                    &[w, l],
+                    home,
+                    false,
+                    texts,
+                    peace,
+                    "the terms of the peace",
+                );
             }
         } else if matches!(goal, goal::BORDER | goal::GRUDGE | goal::TRADE)
             && self.dice.campaigns.chance(0.5)
@@ -1933,7 +1982,15 @@ impl History {
                     format!("*{b}* ceded {place} to *{a}* to end the war."),
                     format!("In the peace, *{a}* kept {place} and *{b}* gave it up."),
                 ];
-                self.camp_story(event::DIPLOMACY, &[w, l], lands[0], false, texts);
+                self.camp_why(
+                    event::DIPLOMACY,
+                    &[w, l],
+                    lands[0],
+                    false,
+                    texts,
+                    peace,
+                    "the terms of the peace",
+                );
             }
         } else {
             let until = self.year + self.dice.campaigns.between(10, 20);
@@ -1943,7 +2000,15 @@ impl History {
                     format!("*{b}* agreed to pay *{a}* a yearly tribute for peace."),
                     format!("*{a}* won tribute from *{b}* in the peace."),
                 ];
-                self.camp_story(event::DIPLOMACY, &[w, l], home, false, texts);
+                self.camp_why(
+                    event::DIPLOMACY,
+                    &[w, l],
+                    home,
+                    false,
+                    texts,
+                    peace,
+                    "the terms of the peace",
+                );
             }
         }
     }

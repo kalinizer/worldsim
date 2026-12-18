@@ -7,7 +7,7 @@ use crate::{
     contract::{START_YEAR, age, biome, climate_era, event, land_state, stage},
     effects::Effect,
     hash::StateHasher,
-    history::History,
+    history::{History, trace},
     worldgen::FLAG_COAST,
 };
 
@@ -495,7 +495,9 @@ impl History {
                 1 => format!("A {length}-year drought settled over {place} in *{name}*."),
                 _ => format!("Wells ran dry in {place}, and famine spread through *{name}*."),
             };
-            self.log(event::COLLAPSE, &[owner], center, false, text);
+            let why = format!("rain failed for {length} years");
+            let drought = self.log_why(event::COLLAPSE, &[owner], center, false, text, 0, &why);
+            self.trace_set(trace::HUNGER, u32::from(owner), drought);
         }
     }
 }

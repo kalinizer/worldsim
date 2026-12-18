@@ -21,6 +21,39 @@ use crate::{
 /// The second number applies once oceans can be crossed.
 const MOST_CIVS: [usize; 2] = [16, 24];
 pub const CIV_COLORS: u8 = 12;
+
+/// Slots of `History::traces`: what kind of earlier event is remembered, and under which key
+/// (a civ id, a region id or a packed pair of civs, see `pair_key`).
+pub mod trace {
+    /// A war declared, by pair.
+    pub const WAR: u8 = 0;
+    /// A capital lost, by the civ that lost it.
+    pub const LOST_CAPITAL: u8 = 1;
+    /// A drought or hunger that struck a civ.
+    pub const HUNGER: u8 = 2;
+    /// A dead ruler, a crown in dispute or a line that died out, by civ.
+    pub const SUCCESSION: u8 = 3;
+    /// A realm that fell or broke up, by the realm.
+    pub const FALL: u8 = 4;
+    /// A plague, by region.
+    pub const PLAGUE: u8 = 5;
+    /// A revolt or coup in a civ.
+    pub const UPHEAVAL: u8 = 6;
+    /// A new faith or a split in one, by faith.
+    pub const FAITH: u8 = 8;
+    /// A war lost or peace made, by civ.
+    pub const DEFEAT: u8 = 9;
+    /// A civ reaching an age, by civ and age (see `age_key`).
+    pub const AGE: u8 = 11;
+    /// The first civ to make a discovery, by discovery.
+    pub const DISCOVERY: u8 = 12;
+}
+
+/// A key for a pair of civs, for `History::traces`.
+pub fn pair_key(a: u16, b: u16) -> u32 {
+    let (a, b) = if a < b { (a, b) } else { (b, a) };
+    u32::from(a) << 16 | u32::from(b)
+}
 /// Settlements keep at least this many cells between them.
 const SETTLEMENT_GAP: i32 = 27;
 
@@ -172,6 +205,9 @@ pub struct History {
     /// How many civs know each named discovery.
     pub discoveries: Vec<u16>,
     pub event_count: u32,
+    /// The latest event of some kind for a civ, pair or region, so later events can name
+    /// their cause. Keys are a `trace` slot and an id.
+    pub traces: BTreeMap<(u8, u32), (u32, i32)>,
     /// Indexed by civ id. See effects.rs.
     pub effects: Vec<Effect>,
     /// Highest age any civ has ever reached.
@@ -284,6 +320,7 @@ impl History {
             pacts: BTreeMap::new(),
             discoveries: vec![0; crate::learning::DISCOVERIES.len()],
             event_count: 0,
+            traces: BTreeMap::new(),
             effects: Vec::new(),
             furthest: 0,
             persons: vec![nobody()],
@@ -682,6 +719,52 @@ impl History {
         id
     }
 
+    /// Writes an event that says why it happened and which earlier event led to it.
+    /// `cause` is 0 when no earlier event is known. `why` is a few plain words: at most 60
+    /// characters, starts lower case, no full stop.
+    #[allow(clippy::too_many_arguments)]
+    pub fn log_why(
+        &mut self,
+        kind: u8,
+        civs: &[u16],
+        region: u16,
+        major: bool,
+        text: String,
+        cause: u32,
+        why: &str,
+    ) -> u32 {
+        let id = self.log(kind, civs, region, major, text);
+        self.set_why(cause, why);
+        id
+    }
+
+    /// Adds a cause and a why to the event written last. Call it right after `log`.
+    pub fn set_why(&mut self, cause: u32, why: &str) {
+        debug_assert!(why.chars().count() <= 60, "why too long: {why}");
+        debug_assert!(
+            why.chars().next().is_none_or(|c| !c.is_uppercase()) && !why.ends_with('.'),
+            "bad why: {why}"
+        );
+        if let Some(event) = self.events.last_mut() {
+            event.cause = cause;
+            event.why = why.to_owned();
+        }
+    }
+
+    /// Remembers an event as the latest of its kind for a key.
+    pub fn trace_set(&mut self, slot: u8, key: u32, event: u32) {
+        self.traces.insert((slot, key), (event, self.year));
+    }
+
+    /// The latest event remembered under a slot and key, or 0 when there is none or it is
+    /// more than `years` old.
+    pub fn trace_of(&self, slot: u8, key: u32, years: i32) -> u32 {
+        match self.traces.get(&(slot, key)) {
+            Some(&(event, year)) if self.year - year <= years => event,
+            _ => 0,
+        }
+    }
+
     /// This year's events so far: id, type, civs, region and text.
     pub fn news_of_year(&self) -> Vec<(u32, u8, Vec<u16>, u16, String)> {
         let news = self.events.iter().rev().take_while(|e| e.year == self.year);
@@ -992,6 +1075,12 @@ impl History {
             hasher.u16(count);
         }
         hasher.u32(self.event_count);
+        for (&(slot, key), &(event, year)) in &self.traces {
+            hasher.bytes(&[slot]);
+            hasher.u32(key);
+            hasher.u32(event);
+            hasher.i32(year);
+        }
         hasher.bytes(&[self.furthest]);
         hash_records(&self.persons, hasher);
         hash_records(&self.sites, hasher);

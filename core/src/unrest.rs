@@ -2,9 +2,23 @@
 
 use crate::{
     contract::{event, size, stage},
-    history::{Civ, History},
+    history::{Civ, History, trace},
     realms::{governable, stage_name},
 };
+
+/// What brought a realm down, which decides how it breaks.
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    /// An empty treasury: many small states.
+    Debt,
+    /// A lost war: the winner takes the border lands.
+    Conquest(u16),
+    /// A fight over the crown: two halves.
+    Succession,
+    /// Hunger: the people scatter and the towns empty.
+    Famine,
+    Unrest,
+}
 
 impl History {
     pub fn face_unrest(&mut self) {
@@ -94,12 +108,81 @@ impl History {
             1 => format!("*{place}* rose against *{old}* and crowned a ruler of *{new}*."),
             _ => format!("Unpaid soldiers in *{place}* left *{old}* and founded *{new}*."),
         };
-        let event = self.log(event::COLLAPSE, &[rebel, id], seat, true, text);
+        let hunger = self.trace_of(trace::HUNGER, u32::from(id), 15);
+        let (cause, why) = if hunger != 0 {
+            (hunger, "hunger and anger at the capital")
+        } else {
+            (0, "a province too far from its rulers")
+        };
+        let event = self.log_why(event::COLLAPSE, &[rebel, id], seat, true, text, cause, why);
         self.mark_key(rebel, event);
+        self.trace_set(trace::UPHEAVAL, u32::from(id), event);
+    }
+
+    /// What brought a realm down: its shape, the earlier event behind it and a few words why.
+    fn why_collapse(&self, id: u16) -> (Shape, u32, String) {
+        let civ = self.civ(id);
+        let id32 = u32::from(id);
+        let fight = self.trace_of(trace::SUCCESSION, id32, 25);
+        let hunger = self.trace_of(trace::HUNGER, id32, 20);
+        let lost = self.trace_of(trace::LOST_CAPITAL, id32, 40);
+        let winner = self
+            .conqueror_of(id)
+            .filter(|&w| self.is_alive(w) && self.civ(w).stage > stage::TRIBE);
+        match winner {
+            Some(w) if lost != 0 || civ.weariness > 0.4 => {
+                let why = crate::war::fit("a lost war with ", &self.civ(w).name);
+                (Shape::Conquest(w), lost, why)
+            }
+            _ if civ.treasury < -0.5 => (Shape::Debt, 0, "an empty treasury".to_owned()),
+            _ if fight != 0 || self.crown_in_dispute(id) => (
+                Shape::Succession,
+                fight,
+                "a fight over the crown".to_owned(),
+            ),
+            _ if hunger != 0 => (Shape::Famine, hunger, "famine and hungry people".to_owned()),
+            _ => {
+                let room = governable(civ.knowledge, civ.vigor) * self.effect(id).governs;
+                let why = if f64::from(civ.regions) > 1.3 * room {
+                    "a realm too big for its rulers to govern"
+                } else if civ.weariness > 0.3 {
+                    "years of war and weariness"
+                } else if self.year - civ.founded > 900 {
+                    "an old realm whose rulers had lost their grip"
+                } else {
+                    "years of unrest"
+                };
+                (Shape::Unrest, 0, why.to_owned())
+            }
+        }
+    }
+
+    /// The winner of a war takes every border land it can reach. Returns how many.
+    fn carve_up(&mut self, land: &mut Vec<u16>, winner: u16) -> usize {
+        let mut taken = 0;
+        // Two passes, so the winner's new land can pull in the next ring.
+        for _ in 0..2 {
+            let reach: Vec<u16> = land
+                .iter()
+                .copied()
+                .filter(|&r| {
+                    self.world.regions[r as usize]
+                        .neighbors
+                        .iter()
+                        .any(|&n| self.owner[n as usize] == winner)
+                })
+                .collect();
+            for region in reach {
+                self.give(region, winner);
+                land.retain(|&r| r != region);
+                taken += 1;
+            }
+        }
+        taken
     }
 
     /// Makes a new realm out of part of an old one.
-    fn raise_realm(&mut self, parent: u16, town: u16, land: &[u16], kept: f64) -> u16 {
+    pub(crate) fn raise_realm(&mut self, parent: u16, town: u16, land: &[u16], kept: f64) -> u16 {
         let seat = self.settlements[town as usize].region;
         let culture = self.world.regions[seat as usize].culture;
         let name = self.namer.people(culture);
@@ -171,8 +254,13 @@ impl History {
     /// The realm ends. Its larger towns may each carry on alone. They take all of its land, but
     /// what lies far from them slips away again over the next decades.
     pub fn collapse(&mut self, id: u16) {
+        let (shape, cause, why) = self.why_collapse(id);
         self.end_wars_of(id);
-        let land = self.regions_of(id);
+        let mut land = self.regions_of(id);
+        let mut taken = 0;
+        if let Shape::Conquest(winner) = shape {
+            taken = self.carve_up(&mut land, winner);
+        }
         let mut towns: Vec<(u32, u16)> = self
             .settlements_of(id)
             .into_iter()
@@ -184,15 +272,21 @@ impl History {
         towns.sort_unstable_by_key(|&(people, town)| (std::cmp::Reverse(people), town));
 
         let others = self.realms().len() - 1;
-        let wanted = (land.len() / 26)
-            .clamp(0, 4)
-            .min((self.most_civs() - 2).saturating_sub(others));
+        let wanted = match shape {
+            Shape::Debt => (land.len() / 12).clamp(2, 6),
+            Shape::Conquest(_) => (land.len() / 26).clamp(0, 2),
+            Shape::Succession => 2,
+            Shape::Famine => 0,
+            Shape::Unrest => (land.len() / 26).clamp(0, 4),
+        }
+        .min((self.most_civs() - 2).saturating_sub(others));
+        let gap = if shape == Shape::Debt { 22.0 } else { 34.0 };
         let mut seats: Vec<u16> = Vec::new();
         for &(_, town) in &towns {
             let region = self.settlements[town as usize].region;
             let apart = seats
                 .iter()
-                .all(|&seat| self.distance(self.settlements[seat as usize].region, region) > 34.0);
+                .all(|&seat| self.distance(self.settlements[seat as usize].region, region) > gap);
             if seats.len() < wanted && apart {
                 seats.push(town);
             }
@@ -241,25 +335,52 @@ impl History {
 
         let (old, home) = (self.civ(id).name.clone(), self.civ(id).home);
         let rank = stage_name(self.civ(id).stage);
+        let years = self.year - self.civ(id).founded;
         let names: Vec<String> = heirs
             .iter()
             .map(|&heir| self.civ(heir).name.clone())
             .collect();
-        let text = match names.as_slice() {
-            [] => format!("The {rank} of *{old}* collapsed, and its towns stood empty."),
-            [one] => format!("The {rank} of *{old}* collapsed. *{one}* rose from its ruins."),
-            [one, two] => format!("The {rank} of *{old}* broke in two: *{one}* and *{two}*."),
-            [one, two, rest @ ..] => {
-                let more = rest.len();
-                format!("The {rank} of *{old}* shattered into *{one}*, *{two}* and {more} more.")
+        let winner = match shape {
+            Shape::Conquest(w) => self.civ(w).name.clone(),
+            _ => String::new(),
+        };
+        let head = format!("The {rank} of *{old}* collapsed");
+        let tail = match names.as_slice() {
+            [] if shape == Shape::Famine => ", and famine scattered its people.".to_owned(),
+            [] if taken > 0 => format!(", and *{winner}* took its land."),
+            [] => ", and its towns stood empty.".to_owned(),
+            [one] if taken > 0 => {
+                format!(". *{winner}* took the border, and *{one}* held the rest.")
             }
+            [one] => format!(". *{one}* rose from its ruins."),
+            [one, two] if shape == Shape::Succession => {
+                format!(" in a war between two heirs: *{one}* and *{two}*.")
+            }
+            [one, two] => format!(" and broke in two: *{one}* and *{two}*."),
+            [one, two, rest @ ..] => {
+                format!(
+                    " and shattered into *{one}*, *{two}* and {} more.",
+                    rest.len()
+                )
+            }
+        };
+        let plain = format!("{head}{tail}");
+        let aged = format!(
+            "After {years} years, the {}",
+            plain.trim_start_matches("The ")
+        );
+        let text = if aged.chars().count() <= 120 {
+            aged
+        } else {
+            plain
         };
         let mut involved = vec![id];
         involved.extend(&heirs);
-        let event = self.log(event::COLLAPSE, &involved, home, true, text);
+        let event = self.log_why(event::COLLAPSE, &involved, home, true, text, cause, &why);
         for &civ in &involved {
             self.mark_key(civ, event);
         }
+        self.trace_set(trace::FALL, u32::from(id), event);
         self.end_civ(id);
     }
 }

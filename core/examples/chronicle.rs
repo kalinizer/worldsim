@@ -26,8 +26,21 @@ fn main() {
                 continue;
             }
             let kind = KINDS[event["type"].as_u64().unwrap() as usize];
+            let why = event["why"].as_str().unwrap_or("");
+            let because = if why.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "  [{why}{}]",
+                    if event["cause"].is_null() {
+                        ""
+                    } else {
+                        ", caused"
+                    }
+                )
+            };
             println!(
-                "{:6} {kind:8} {}",
+                "{:6} {kind:8} {}{because}",
                 sim.year(),
                 event["text"].as_str().unwrap()
             );

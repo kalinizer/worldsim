@@ -6,7 +6,7 @@ use crate::{
     contract::{Folk, age, biome, event, land_state, size, stage},
     effects::Effect,
     hash::StateHasher,
-    history::History,
+    history::{History, trace},
     records::hash_records,
 };
 
@@ -1025,7 +1025,23 @@ impl History {
                 _ => format!("Young *{name}* families set out from {from} to find {to}."),
             }
         };
-        self.log(event::CULTURE, &[civ], source, grand, text);
+        let id = u32::from(civ);
+        let (cause, why) = match cause {
+            _ if grand => (
+                self.trace_of(trace::HUNGER, id, 30),
+                "the old land could no longer hold them",
+            ),
+            "plague" => (0, "sickness in the old land"),
+            "war" => (
+                self.trace_of(trace::LOST_CAPITAL, id, 30)
+                    .max(self.trace_of(trace::DEFEAT, id, 30)),
+                "war ruined the old land",
+            ),
+            "drought" => (self.trace_of(trace::HUNGER, id, 20), "the wells ran dry"),
+            "cold" => (0, "winters grew too hard"),
+            _ => (0, "more people than the land could feed"),
+        };
+        self.log_why(event::CULTURE, &[civ], source, grand, text, cause, why);
     }
 
     // ---- Nations ----

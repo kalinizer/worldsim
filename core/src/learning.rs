@@ -3,7 +3,7 @@
 use crate::{
     contract::{age, biome, event, path, stage, status},
     effects::Effect,
-    history::History,
+    history::{History, trace},
 };
 
 /// Level at which each discovery is made, and how the log describes it.
@@ -343,7 +343,27 @@ impl History {
                     }
                 }
             };
-            let event = self.log(event::DISCOVERY, &[id], home, true, text);
+            let teacher = self
+                .contacts_of(id)
+                .into_iter()
+                .filter(|&other| self.is_alive(other) && self.civ(other).age >= fitting)
+                .map(|other| {
+                    (
+                        self.trace_of(trace::AGE, age_key(other, fitting), 3_000),
+                        other,
+                    )
+                })
+                .find(|&(event, _)| event != 0);
+            let (cause, why) = match teacher {
+                Some((event, other)) => (
+                    event,
+                    crate::war::fit("its neighbour had shown the way: ", &self.civ(other).name),
+                ),
+                None if first => (0, "its people found the way before anyone else".to_owned()),
+                None => (0, "years of learning and steady harvests".to_owned()),
+            };
+            let event = self.log_why(event::DISCOVERY, &[id], home, true, text, cause, &why);
+            self.trace_set(trace::AGE, age_key(id, fitting), event);
             self.mark_key(id, event);
             if first && self.furthest < fitting {
                 self.mark_epoch(event);
@@ -360,7 +380,19 @@ impl History {
                     _ => format!("The archives of *{name}* burned, and a dark age followed."),
                 }
             };
-            let event = self.log(event::COLLAPSE, &[id], home, true, text);
+            let key = u32::from(id);
+            let trouble = [
+                trace::FALL,
+                trace::UPHEAVAL,
+                trace::HUNGER,
+                trace::LOST_CAPITAL,
+            ]
+            .into_iter()
+            .map(|slot| self.trace_of(slot, key, 25))
+            .max()
+            .unwrap_or(0);
+            let why = "trouble at home scattered its scholars";
+            let event = self.log_why(event::COLLAPSE, &[id], home, true, text, trouble, why);
             self.mark_key(id, event);
         }
     }
@@ -380,11 +412,15 @@ impl History {
         match self.discoveries[next] {
             1 => {
                 let text = format!("*{name}* was the first to {skill}.");
-                self.log(event::DISCOVERY, &[id], home, true, text);
+                let why = "its people tried what no one had tried";
+                let event = self.log_why(event::DISCOVERY, &[id], home, true, text, 0, why);
+                self.trace_set(trace::DISCOVERY, next as u32, event);
             }
             2 | 3 => {
                 let text = format!("*{name}* learned to {skill}.");
-                self.log(event::DISCOVERY, &[id], home, false, text);
+                let first = self.trace_of(trace::DISCOVERY, next as u32, 3_000);
+                let why = "the idea spread from those who knew it";
+                self.log_why(event::DISCOVERY, &[id], home, false, text, first, why);
             }
             _ => {}
         }
@@ -518,4 +554,9 @@ fn path_text(kind: u8, name: &str, variant: u32) -> String {
         ],
     };
     lines[variant as usize % 3].replace("NAME", name)
+}
+
+/// The key of a civ reaching an age, for `History::traces`.
+fn age_key(civ: u16, age: u8) -> u32 {
+    u32::from(civ) << 8 | u32::from(age)
 }
