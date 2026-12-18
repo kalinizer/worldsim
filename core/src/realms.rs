@@ -84,7 +84,15 @@ impl History {
             1 => format!("The clans around *{place}* swore loyalty to the chief of *{name}*."),
             _ => format!("A single chief now rules all the *{name}* from *{place}*."),
         };
-        let event = self.log(event::FOUNDING, &[id], home, true, text);
+        let event = self.log_why(
+            event::FOUNDING,
+            &[id],
+            home,
+            true,
+            text,
+            0,
+            "farmland that fed many clans",
+        );
         self.mark_key(id, event);
     }
 
@@ -228,7 +236,15 @@ impl History {
             6 => format!("A marriage brought the *{lost}* of {place} under *{name}*."),
             _ => format!("*{name}* claimed {place}, and the *{lost}* became its subjects."),
         };
-        self.log(event::DIPLOMACY, &[id, tribe], region, false, text);
+        self.log_why(
+            event::DIPLOMACY,
+            &[id, tribe],
+            region,
+            false,
+            text,
+            0,
+            "a stronger neighbour closed in",
+        );
         let town = &mut self.settlements[settlement as usize];
         if town.size == size::CAMP {
             town.size = size::VILLAGE;
@@ -250,7 +266,15 @@ impl History {
                 let place = self.settlements[town as usize].name.clone();
                 let name = self.civ(id).name.clone();
                 let text = format!("The last families left *{place}* in *{name}*.");
-                self.log(event::COLLAPSE, &[id], region, false, text);
+                self.log_why(
+                    event::COLLAPSE,
+                    &[id],
+                    region,
+                    false,
+                    text,
+                    0,
+                    "too few people to hold the town",
+                );
                 continue;
             }
             let wanted = self.fitting_size(id, town, people);
@@ -360,7 +384,9 @@ impl History {
                 _ => format!("*{name}* declared itself an empire."),
             }
         };
-        let event = self.log(event::FOUNDING, &[id], home, true, text);
+        let regions = self.civ(id).regions;
+        let why = format!("it now held {regions} regions");
+        let event = self.log_why(event::FOUNDING, &[id], home, true, text, 0, &why);
         self.mark_key(id, event);
     }
 }

@@ -12,7 +12,7 @@ use crate::{
     contract::{age, event, government as gov, land_state, size, stage},
     effects::Effect,
     hash::StateHasher,
-    history::History,
+    history::{History, trace},
 };
 
 /// Years a realm is left alone after a revolution or a reform.
@@ -465,12 +465,39 @@ impl History {
         let civs: Vec<u16> = catching.into_iter().chain([id]).collect();
         let major = self.civ(id).stage >= stage::KINGDOM;
         let capital = self.settlements[self.civ(id).capital as usize].region;
-        let event = self.log(event::POLITICS, &civs, capital, major, text);
+        let (cause, why) = self.revolt_cause(id, cause, catching);
+        let event = self.log_why(event::POLITICS, &civs, capital, major, text, cause, &why);
+        self.trace_set(trace::UPHEAVAL, u32::from(id), event);
         self.note_firsts(id, event, before, next);
         // A wave only travels one step, or the whole world would never rest.
         if self.civ(id).age >= age::INFORMATION && catching.is_none() {
             self.schedule_spread(id);
         }
+    }
+
+    /// The earlier event behind a revolt, and a few words on why.
+    fn revolt_cause(&self, id: u16, cause: Cause, catching: Option<u16>) -> (u32, String) {
+        let id32 = u32::from(id);
+        if let Some(from) = catching {
+            let earlier = self.trace_of(trace::UPHEAVAL, u32::from(from), 5);
+            return (
+                earlier,
+                crate::war::fit("the revolution in ", &self.civ(from).name),
+            );
+        }
+        let hunger = self.trace_of(trace::HUNGER, id32, 15);
+        let defeat = self.trace_of(trace::DEFEAT, id32, 15);
+        let lost = self.trace_of(trace::LOST_CAPITAL, id32, 25);
+        let (event, why) = match cause {
+            Cause::Hunger => (hunger, "hunger in the cities"),
+            Cause::Army if lost != 0 => (lost, "an army shamed by a lost capital"),
+            Cause::Army if defeat != 0 => (defeat, "an army shamed by a lost war"),
+            Cause::Army => (0, "an army the court could not control"),
+            Cause::Nobles => (0, "nobles who wanted a bigger share"),
+            Cause::People if hunger != 0 => (hunger, "a people tired of hunger and its rulers"),
+            Cause::People => (0, "a people tired of its rulers"),
+        };
+        (event, why.to_owned())
     }
 
     /// Marks a few regions as in revolt for a handful of years.
@@ -699,7 +726,11 @@ impl History {
         };
         let major = self.civ(id).stage >= stage::KINGDOM && next != now;
         let capital = self.settlements[self.civ(id).capital as usize].region;
-        let event = self.log(event::POLITICS, &[id], capital, major, text);
+        let (cause, why) = match self.trace_of(trace::UPHEAVAL, u32::from(id), 12) {
+            0 => (0, "pressure from a restless people"),
+            revolt => (revolt, "a revolt that rulers had to answer"),
+        };
+        let event = self.log_why(event::POLITICS, &[id], capital, major, text, cause, why);
         self.note_firsts(id, event, now, next);
     }
 
@@ -743,7 +774,13 @@ impl History {
         };
         let major = matches!(next, gov::DEMOCRACY | gov::REPUBLIC | gov::THEOCRACY);
         let capital = self.settlements[self.civ(id).capital as usize].region;
-        let event = self.log(event::POLITICS, &[id], capital, major, text);
+        let why = match next {
+            gov::DEMOCRACY => "a people who wanted a vote",
+            gov::REPUBLIC => "great houses who tired of kings",
+            gov::THEOCRACY => "a priesthood grown strong",
+            _ => "a ruler who outgrew the old laws",
+        };
+        let event = self.log_why(event::POLITICS, &[id], capital, major, text, 0, why);
         self.note_firsts(id, event, before, next);
     }
 

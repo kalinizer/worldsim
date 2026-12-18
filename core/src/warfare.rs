@@ -321,6 +321,12 @@ impl History {
         effect
     }
 
+    /// Who took this civ's capital in the last 40 years, if anyone.
+    pub fn conqueror_of(&self, loser: u16) -> Option<u16> {
+        let (enemy, year, _) = self.warfare.grudges.get(&loser)?;
+        (self.year - year < 40).then_some(*enemy)
+    }
+
     /// Whether the attacker lost its capital to the defender not long ago, and by which town.
     pub fn grudge_against(&self, attacker: u16, defender: u16) -> Option<String> {
         let (enemy, year, place) = self.warfare.grudges.get(&attacker)?;
