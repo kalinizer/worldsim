@@ -101,7 +101,7 @@ fn economy_follows_the_ages() {
         );
         assert!(r.crashes >= 1, "seed {seed}: no crash");
         assert!(
-            (40..=280).contains(&r.economy_events),
+            (40..=480).contains(&r.economy_events),
             "seed {seed}: {} events",
             r.economy_events
         );

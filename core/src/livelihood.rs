@@ -495,7 +495,7 @@ impl History {
     fn cooled(&mut self, civ: u16, kind: usize, years: i32) -> bool {
         let year = self.year;
         let last = &mut self.livelihood.books[civ as usize].cool[kind];
-        if year - *last < years {
+        if year.saturating_sub(*last) < years {
             return false;
         }
         *last = year;
@@ -1027,7 +1027,10 @@ impl History {
         }
         let civ = self.civ(owner);
         if !(1.0..4.8).contains(&civ.knowledge)
-            || self.year - self.livelihood.books[owner as usize].plague_seen > 80
+            || self
+                .year
+                .saturating_sub(self.livelihood.books[owner as usize].plague_seen)
+                > 80
         {
             return;
         }
@@ -1497,10 +1500,10 @@ impl History {
             event::DISCOVERY
         };
         let epoch = first && matches!(bit, VACCINES | FERTILIZER | ANTIBIOTICS);
-        if let Some(event) = self.report_living(kind, &[id], home, first, &texts) {
-            if epoch {
-                self.mark_epoch(event);
-            }
+        if let Some(event) = self.report_living(kind, &[id], home, first, &texts)
+            && epoch
+        {
+            self.mark_epoch(event);
         }
     }
 
@@ -1609,7 +1612,11 @@ impl History {
     fn keep_quarantine(&mut self, id: u16) {
         let b = &self.livelihood.books[id as usize];
         let k = self.civ(id).knowledge;
-        if b.lore & QUARANTINE != 0 || k < 2.0 || !b.coast || self.year - b.plague_seen > 100 {
+        if b.lore & QUARANTINE != 0
+            || k < 2.0
+            || !b.coast
+            || self.year.saturating_sub(b.plague_seen) > 100
+        {
             return;
         }
         if !self.dice.livelihood.chance(0.03) {
@@ -1915,7 +1922,7 @@ impl History {
         let short = thin && (1.5..4.8).contains(&k) && b.coal == 0.0;
         let (was, told) = (b.short, b.short_told);
         self.livelihood.books[id as usize].short = short;
-        if !short || was || self.year - told < 60 {
+        if !short || was || self.year.saturating_sub(told) < 60 {
             return;
         }
         self.livelihood.books[id as usize].short_told = self.year;
