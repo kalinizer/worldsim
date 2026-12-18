@@ -8,6 +8,7 @@ import { formatYear } from "../year";
 import "./city.css";
 import { paintTown, type TownColors } from "./city-paint";
 import { H, planTown, W, type Plan } from "./city-plan";
+import { lifeView } from "./city-life";
 import { abandonedText, drawnAge, formerNamesText, holdings, lookKey, yearsText } from "./city-text";
 
 /** One settlement up close, with its streets and its story. */
@@ -19,6 +20,7 @@ export function setUp(world: World): Feature {
   body.append(canvas, text);
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
+  const life = lifeView(world);
   let current: number | null = null;
   let detail: CityDetail | null = null;
   let key = "";
@@ -79,6 +81,7 @@ export function setUp(world: World): Feature {
     if (detail && detail.goods.length > 0) {
       facts.push(make("dt", {}, "Goods"), make("dd", { class: "city-goods" }, ...detail.goods.map((good) => make("span", {}, good))));
     }
+    if (detail) life.update(s, detail);
     const owners = detail ? holdings(detail, s).slice().reverse() : [];
     const events = detail ? [...detail.events].reverse().slice(0, 40).map((id) => world.store.event(id)).filter((e) => e !== undefined) : [];
     refill(
@@ -87,6 +90,7 @@ export function setUp(world: World): Feature {
       former ? make("p", { class: "city-former" }, eventText(former)) : null,
       make("dl", { class: "city-facts" }, ...facts),
       detail && detail.populationHistory.length > 1 ? make("div", {}, make("h3", {}, "People over time"), sparkline(detail.populationHistory, `Population of ${s.name} over time`)) : null,
+      detail ? life.element : null,
       owners.length > 0 ? make("h3", {}, owners.length === 1 ? "Held by" : "Held by, newest first") : null,
       owners.length > 0
         ? make(
