@@ -1,6 +1,7 @@
 //! World history simulation. Owns all state and knows nothing about browsers.
 
 mod blocs;
+mod campaigns;
 mod climate;
 pub mod contract;
 mod diplomacy;

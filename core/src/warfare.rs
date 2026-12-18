@@ -195,7 +195,7 @@ impl History {
     }
 
     /// Share of the realm's home and the regions around it that is steppe or desert.
-    fn steppe_share(&self, id: u16) -> f64 {
+    pub fn steppe_share(&self, id: u16) -> f64 {
         let home = self.civ(id).home;
         let land = &self.world.regions[home as usize];
         let dry = |region: u16| {
@@ -321,84 +321,10 @@ impl History {
         effect
     }
 
-    /// Why a war starts, if the state of the two realms gives a reason. Then, now and then, says so.
-    pub fn cause_line(
-        &mut self,
-        attacker: u16,
-        defender: u16,
-        focus: u16,
-        war: &str,
-    ) -> Option<String> {
-        let (a, d) = (
-            self.civ(attacker).name.clone(),
-            self.civ(defender).name.clone(),
-        );
-        let (fa, fd) = (self.civ(attacker).faith, self.civ(defender).faith);
-        let warmth = self
-            .pacts
-            .get(&crate::diplomacy::pair(attacker, defender))
-            .map_or(0.0, |pact| pact.warmth);
-        let grudge = self.warfare.grudges.get(&attacker).cloned();
-        let goods = self.goods_of(focus);
-        let place = self.region_name(focus).to_owned();
-        let revenge = grudge.filter(|g| g.0 == defender && self.year - g.1 < 90);
-        // Gods are called on less often once states grow modern.
-        let odds = if self.civ(attacker).age <= 3 {
-            0.3
-        } else {
-            0.06
-        };
-        let holy = fa != 0 && fd != 0 && fa != fd && self.dice.warfare.chance(odds);
-        let options: [&str; 3];
-        let town;
-        let good;
-        if let Some((_, _, lost)) = revenge {
-            town = lost;
-            options = [
-                "*{a}* declared war on *{d}* to avenge the fall of *{t}*.",
-                "*{a}* marched on *{d}* to take revenge for *{t}*.",
-                "*{a}* never forgave the loss of *{t}*, and the {w} began.",
-            ];
-            good = String::new();
-        } else if holy {
-            town = String::new();
-            good = String::new();
-            options = [
-                "*{a}* called a holy war against the faith of *{d}*.",
-                "*{a}* declared a holy war on *{d}*, and its priests blessed the host.",
-                "The priests of *{a}* called for war on *{d}*, and the {w} began.",
-            ];
-        } else if (-0.86..-0.74).contains(&warmth) {
-            town = String::new();
-            good = String::new();
-            options = [
-                "*{a}* pressed a claim to the throne of *{d}* by force.",
-                "*{d}* refused the claim of *{a}* to its crown, and war followed.",
-                "*{a}* went to war over the succession to the crown of *{d}*.",
-            ];
-        } else {
-            let first = goods.first()?;
-            town = String::new();
-            good = first.to_lowercase();
-            options = [
-                "*{a}* went to war with *{d}* for the {g} of {p}.",
-                "*{a}* marched on *{d}* to seize the {g} of {p}.",
-                "*{a}* fought *{d}* over the {g} of {p}, and the {w} began.",
-            ];
-        }
-        if !self.dice.warfare.chance(0.5) {
-            return None;
-        }
-        let template = *self.dice.warfare.pick(&options);
-        Some(
-            template
-                .replace("{a}", &a)
-                .replace("{d}", &d)
-                .replace("{t}", &town)
-                .replace("{g}", &good)
-                .replace("{p}", &place)
-                .replace("{w}", war),
-        )
+    /// Whether the attacker lost its capital to the defender not long ago, and by which town.
+    pub fn grudge_against(&self, attacker: u16, defender: u16) -> Option<String> {
+        let (enemy, year, place) = self.warfare.grudges.get(&attacker)?;
+        (*enemy == defender && self.year - year < 90).then(|| place.clone())
     }
 
     /// A text for a war event that fits the winner's age of war. None in the early ages,
