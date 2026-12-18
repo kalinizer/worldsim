@@ -480,7 +480,6 @@ impl History {
             .map(|i| &texts[(start + i) % texts.len()])
             .find(|text| text.chars().count() <= 120)?
             .clone();
-        eprintln!("LIV {} {}", self.year, text); // TEMP
         Some(self.log(kind, civs, region, major, text))
     }
 
@@ -590,7 +589,7 @@ impl History {
         let place = self.region_name(r).to_owned();
         if good == Good::Gold {
             self.gold_rush(r, owner, &civ, &place);
-        } else if matches!(good, Good::Copper | Good::Iron) && self.dice.livelihood.chance(0.25) {
+        } else if matches!(good, Good::Copper | Good::Iron) && self.dice.livelihood.chance(0.1) {
             let texts = [
                 format!("Miners of *{civ}* sank the first {name} pits at {place}."),
                 format!("A {name} mine opened at {place}, and *{civ}* had ore to work."),
@@ -1004,7 +1003,7 @@ impl History {
 
     fn tell_granary(&mut self, r: u16, owner: u16) {
         // One story per realm and drought is enough.
-        if !self.cooled(owner, COOL_GRANARY, 20) || !self.dice.livelihood.chance(0.6) {
+        if !self.cooled(owner, COOL_GRANARY, 40) || !self.dice.livelihood.chance(0.5) {
             return;
         }
         let civ = self.civ_name(owner);
@@ -1219,7 +1218,7 @@ impl History {
     }
 
     fn tell_method(&mut self, r: u16, owner: u16, method: u16) {
-        if !self.dice.livelihood.chance(0.25) {
+        if !self.dice.livelihood.chance(0.15) {
             return;
         }
         let civ = self.civ_name(owner);
@@ -1251,7 +1250,7 @@ impl History {
     }
 
     fn tell_silting(&mut self, r: u16, owner: u16) {
-        if !self.cooled(owner, COOL_CANAL, 60) {
+        if !self.cooled(owner, COOL_CANAL, 60) || !self.dice.livelihood.chance(0.5) {
             return;
         }
         let civ = self.civ_name(owner);
@@ -1265,7 +1264,7 @@ impl History {
     }
 
     fn tell_mill(&mut self, r: u16, owner: u16) {
-        if !self.dice.livelihood.chance(0.15) {
+        if !self.dice.livelihood.chance(0.08) {
             return;
         }
         let civ = self.civ_name(owner);
@@ -1281,7 +1280,7 @@ impl History {
     }
 
     fn tell_fleet(&mut self, r: u16, owner: u16) {
-        if !self.dice.livelihood.chance(0.12) {
+        if !self.dice.livelihood.chance(0.06) {
             return;
         }
         let civ = self.civ_name(owner);
@@ -1323,20 +1322,20 @@ impl History {
             let best = (0..CROPS)
                 .map(|c| s.fit[r][c] * ramp[c])
                 .fold(0.0, f64::max);
-            food *= 0.92 + (0.16 + 0.14 * cold_of(b)) * best;
+            food *= 0.90 + (0.16 + 0.14 * cold_of(b)) * best;
         }
         if works & TERRACE != 0 {
-            food *= 1.10;
+            food *= 1.07;
         }
         if works & CANAL != 0 {
             food *= if matches!(b, biome::DESERT | biome::STEPPE) {
-                1.18
+                1.12
             } else {
                 1.06
             };
         }
         if works & PADDY != 0 {
-            food *= 1.10;
+            food *= 1.07;
         }
         if works & MILL != 0 {
             food *= 1.03;
@@ -1347,7 +1346,7 @@ impl History {
             } else {
                 0.0
             };
-            food *= 1.0 + 0.07 * s.fish[r] + gift;
+            food *= 1.0 + 0.05 * s.fish[r] + gift;
         }
         if self.year < s.scar_until[r] {
             food *= s.scar[r];
@@ -1360,7 +1359,7 @@ impl History {
         if owner != 0 {
             let book = &s.books[owner];
             food *= grain_lore(book.lore, b);
-            food *= 1.0 + 0.05 * medicine(book);
+            food *= 1.0 + 0.03 * medicine(book);
             if book.lore & AGED != 0 {
                 food *= 0.94;
             }
@@ -1769,6 +1768,9 @@ impl History {
     }
 
     fn tell_famine(&mut self, id: u16) {
+        if !self.dice.livelihood.chance(0.5) {
+            return;
+        }
         let regions = self.regions_of(id);
         let dry = regions.iter().any(|&r| self.drought[r as usize] >= 2);
         let rot = regions.iter().any(|&r| {
@@ -2098,7 +2100,7 @@ impl History {
                 .squabbles
                 .get(&key)
                 .is_some_and(|&until| until > self.year)
-                || !self.dice.livelihood.chance(0.4)
+                || !self.dice.livelihood.chance(0.15)
             {
                 continue;
             }
@@ -2239,13 +2241,13 @@ fn grain_lore(lore: u16, b: u8) -> f64 {
     let farmland = matches!(b, biome::GRASSLAND | biome::FOREST | biome::STEPPE);
     let mut food = 1.0;
     if lore & ROTATION != 0 && farmland {
-        food *= 1.04;
+        food *= 1.03;
     }
     if lore & FERTILIZER != 0 && !matches!(b, biome::DESERT | biome::SNOW | biome::TUNDRA) {
-        food *= 1.05;
+        food *= 1.03;
     }
     if lore & TRACTORS != 0 && farmland {
-        food *= 1.03;
+        food *= 1.02;
     }
     food
 }
