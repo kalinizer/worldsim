@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **5** (changed 2026-12-18: events carry a cause and a why)
+Contract version: **5** (changed 2026-12-18: events carry a cause and a why; world settings)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 
@@ -58,7 +58,8 @@ New codes go at the end. Existing codes never change meaning.
 #[wasm_bindgen]
 impl Sim {
     #[wasm_bindgen(constructor)]
-    pub fn new(seed: u32) -> Sim;          // generates the world
+    pub fn new(seed: u32) -> Sim;          // generates the world with default settings
+    pub fn with_settings(seed: u32, settings: &str) -> Sim; // WorldSettings as JSON
 
     pub fn contract_version() -> u32;
     pub fn year(&self) -> i32;
@@ -84,6 +85,25 @@ impl Sim {
     pub fn region_development_ptr(&self) -> *const u8;
 }
 ```
+
+`with_settings` takes a `WorldSettings` record. Every field is optional, and a missing field takes its default. With all defaults the world is exactly the one `new(seed)` makes, so the golden run does not change. A saved game or shared timeline holds the seed and the settings, never the world itself.
+
+```ts
+interface WorldSettings {
+  /** Share of the map that is land, 0.2 to 0.6. Default: what the seed gives. */
+  land?: number;
+  /** Number of large landmasses, 1 to 8. 0 or missing: what the seed gives. */
+  continents?: number;
+  /** Colder or warmer than the seed's climate, -1 to 1. Default 0. */
+  temperature?: number;
+  /** Drier or wetter, -1 to 1. Default 0. */
+  rain?: number;
+  /** How worn the land is, 0 (young, sharp mountains) to 1 (old, low hills). Default 0.5. */
+  age?: number;
+}
+```
+
+If the settings make a world that fails the core's own checks (too little land to live on, one region holding most of the land, no river), the core tries the next variation of the same seed and settings, up to 8 times, and uses the first world that passes. This is deterministic: the same seed and settings always end in the same world. `world_json` reports the settings that were used in `WorldInfo.settings`.
 
 `take_changes_json` returns everything that changed since the last call, then clears that list. How often it is called must never affect the history or `state_hash`. The first call returns every live civ and settlement.
 
@@ -128,6 +148,10 @@ interface WorldInfo {
   regions: RegionInfo[];
   labels: MapLabel[];
   plates: Plate[];
+  /** The settings this world was made with, defaults filled in. */
+  settings: WorldSettings;
+  /** How many variations were tried before one passed the checks, 0 for the first. */
+  retries: number;
 }
 
 /** A piece of the crust: its middle in cells, and the way it drifts as a unit arrow. */
