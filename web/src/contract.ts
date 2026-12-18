@@ -70,6 +70,45 @@ export interface Changes {
   /** One per decade. */
   stats: Stat[];
   climate: Climate;
+  /** Every army in the field, in each year the list changes. Missing when unchanged. */
+  armies?: Army[];
+  /** Battles fought since the last call. */
+  battles: Battle[];
+}
+
+/** An army in the field. Ids are never reused. */
+export interface Army {
+  id: number;
+  civ: number;
+  /** The realm it fights. */
+  enemy: number;
+  /** The region it stands in this year. */
+  region: number;
+  /** The region it marches on; the same as `region` while it holds or besieges. */
+  toward: number;
+  /** 0 to 1, against the largest army in the field this year. */
+  strength: number;
+  /** 0 foot, 1 riders, 2 siege train, 3 fleet, 4 modern columns, 5 air. */
+  kind: number;
+  /** The general's person id, or 0. */
+  general: number;
+  /** The settlement it besieges, or 0. */
+  besieging: number;
+}
+
+/** A battle fought this year. */
+export interface Battle {
+  id: number;
+  year: number;
+  region: number;
+  winner: number;
+  loser: number;
+  /** "The Battle of X", or empty for a small fight. */
+  name: string;
+  /** About how many died, both sides together. */
+  fallen: number;
+  /** The event that tells of it, or 0. */
+  event: number;
 }
 
 export interface Civ {

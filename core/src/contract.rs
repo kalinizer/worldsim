@@ -129,6 +129,41 @@ pub struct Changes {
     pub blocs: Vec<Bloc>,
     pub stats: Vec<Stat>,
     pub climate: Climate,
+    /// Every army in the field, in each year the list changes; left out when unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub armies: Option<Vec<Army>>,
+    /// Battles fought since the last call.
+    pub battles: Vec<Battle>,
+}
+
+/// An army in the field. Ids are never reused.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Army {
+    pub id: u32,
+    pub civ: u16,
+    pub enemy: u16,
+    pub region: u16,
+    pub toward: u16,
+    pub strength: f32,
+    /// 0 foot, 1 riders, 2 siege train, 3 fleet, 4 modern columns, 5 air.
+    pub kind: u8,
+    pub general: u32,
+    pub besieging: u16,
+}
+
+/// A battle fought this year.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Battle {
+    pub id: u32,
+    pub year: i32,
+    pub region: u16,
+    pub winner: u16,
+    pub loser: u16,
+    pub name: String,
+    pub fallen: u32,
+    pub event: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

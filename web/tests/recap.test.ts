@@ -25,7 +25,7 @@ const lands = (owner: number[], faith: number[] = [], population: number[] = [])
   development: new Uint8Array(owner.length),
 });
 const changes = (year: number, civs: Civ[] = [], settlements: Settlement[] = []): Changes => ({
-  year, civs, settlements, events: [], faiths: [], folks: [], persons: [], routes: [], sites: [], blocs: [], stats: [],
+  year, civs, settlements, events: [], faiths: [], folks: [], persons: [], routes: [], sites: [], blocs: [], stats: [], battles: [],
   climate: { temperature: 0, era: 0, warming: 0 },
 });
 

@@ -19,7 +19,7 @@ const event = (id: number, more: Partial<HistoryEvent> = {}): HistoryEvent => ({
   id, year: 0, type: 0, civs: [1], region: 1, major: false, epoch: false, text: "*Civ1* did it.", ...more,
 });
 const changes = (more: Partial<Changes>): Changes => ({
-  year: 0, civs: [], settlements: [], events: [], faiths: [], folks: [], persons: [], routes: [], sites: [], blocs: [], stats: [],
+  year: 0, civs: [], settlements: [], events: [], faiths: [], folks: [], persons: [], routes: [], sites: [], blocs: [], stats: [], battles: [],
   climate: { temperature: 0, era: 0, warming: 0 }, ...more,
 });
 

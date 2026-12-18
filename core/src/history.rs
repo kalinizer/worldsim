@@ -895,6 +895,8 @@ impl History {
             blocs: self.sent_blocs.news(&self.blocs.blocs),
             stats: std::mem::take(&mut self.stats),
             climate: self.climate.clone(),
+            armies: None,
+            battles: Vec::new(),
         }
     }
 
