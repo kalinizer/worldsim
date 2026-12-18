@@ -119,21 +119,6 @@ export const SCHOOL: readonly (readonly string[])[] = [
   ["Children learn in the same domes where they live, and lessons come from far-off teachers by link.", "School is part lesson, part shift, and children learn to repair the air plant from twelve."],
 ];
 
-/** How long a factory day was, by age at which factories exist. Index 0 is for age 4 and later, per pace. */
-export const FACTORY: readonly (readonly string[])[] = [
-  ["Shifts run twelve to fourteen hours, six days a week, with a half hour for a meal.", "The whistle starts the day at five and ends it at seven in the evening, with Sunday off if the owner allows.", "Fourteen hours at the loom or the furnace is common, and no one is paid when the machine stops."],
-  ["Ten hours is the legal limit now, and Saturday ends at noon.", "A law limits the day to ten hours, and the inspector comes twice a year.", "The union has won ten hours, and fights for less."],
-  ["Eight hours is the norm, and the weekend is two days.", "The day is eight hours, with a paid break, and overtime is counted.", "Work is eight hours by law, and a union steward knows the rules."],
-  ["Hours are fixed on paper, but many work from home and answer messages late.", "Shifts are shorter than ever, though the phone is never fully off.", "A week is four days for some, and gig work for others."],
-];
-
-/** Children and work, per pace. `pace` 0 is slow to change and 2 is quick. */
-export const CHILD_WORK: readonly (readonly string[])[] = [
-  ["Children of nine and ten work the looms and the coal carts, and no law says they must not.", "Many children are in the factory by eight, and the school bench is empty.", "Children crawl under machines to clear lint and are the first hurt."],
-  ["A law bars work under ten, and the inspector counts heads at the gate.", "Children under twelve work only half days, and spend the rest at school.", "A new law bans night work for the young, and the owners complain."],
-  ["Children under fourteen may not work at all, and school is required.", "The law keeps the young out of the factory, and truant officers walk the streets.", "Children work only in the family fields at harvest, and by law that must end by noon."],
-];
-
 /** Women's place, five steps. A realm may be early or late for its age. */
 export const WOMEN: readonly string[] = [
   "Women have no say in law. Fathers and husbands speak for them, and what they own is theirs only by custom.",
@@ -144,27 +129,25 @@ export const WOMEN: readonly string[] = [
   "Women vote and hold any office. The law names no difference, though pay and habit still do.",
 ];
 
-/** Bondage, in steps. Written plainly. */
+/** Bondage as the core reports it, by level: 0 none, 1 debt, 2 serfdom, 3 slavery. Written plainly. */
 export const BONDAGE: readonly string[] = [
-  "No one is owned. Captives of a raid may be kept as bonded workers, and are often adopted in a few years.",
-  "People are bought and sold in the market. They work the fields, the mines and the houses, and have no say in who owns them.",
-  "Many people here are bound to the land or to a master for life, and the children are bound too. The law backs the owner.",
-  "Ships and traders carry people in chains. The town profits from it, and the people carried suffer for it.",
-  "A movement to end it has grown. Some speak against it from pulpits, and some hide the runaways.",
-  "The practice is forbidden in law here. Some work is still forced by debt, and the courts hear cases of it.",
-  "Owning people is banned everywhere in the realm, and a court and a police unit prosecute those who force others to work.",
+  "No one is held in bondage here by law.",
+  "Debt can bind a person to a creditor, and a family can be held until the sum is paid. The courts enforce it.",
+  "Many people here are bound to the land or to a master, and their children are bound too. The law backs the owner.",
+  "People are bought and sold here, and the law protects the owner. Those held have no say in who owns them.",
 ];
 
-/** Which ages belong to which step of bondage, per pace (0 slow, 1 average, 2 quick). */
-export const BONDAGE_STEP: readonly (readonly number[])[] = [
-  [0, 1, 2, 3, 4, 5, 6, 6],
-  [0, 1, 2, 3, 5, 6, 6, 6],
-  [0, 1, 2, 4, 5, 6, 6, 6],
+/** After bondage has ended, a few plain lines about what came next. */
+export const AFTER_BONDAGE: readonly string[] = [
+  "Many of those freed had no land and no pay, and some went back to work for their old owners.",
+  "The old owners were slow to give up what they held, and the law was often ignored for years.",
+  "Forced work still hides in debts and contracts, and the courts hear cases of it.",
 ];
 
-/** Women's step per age, per pace. */
-export const WOMEN_STEP: readonly (readonly number[])[] = [
-  [0, 0, 1, 1, 2, 3, 4, 5],
-  [0, 1, 1, 2, 3, 4, 5, 5],
-  [0, 1, 2, 3, 4, 5, 5, 5],
+/** Children and factory work, for the ages before there are factories. */
+export const CHILD_EARLY: readonly string[] = [
+  "Children work from the age they can carry a basket, and no one calls it work.",
+  "Children herd, fetch and carry from five, and are taken for a season to the field at eight.",
+  "Children of ten are bound to a master for a term, and the family is paid in goods.",
+  "Boys of ten go to sea as cabin boys, and girls go into service in the houses of the rich.",
 ];

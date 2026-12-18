@@ -1,3 +1,4 @@
+import type { Livelihood } from "../contract";
 import type { Fact } from "./city-life-facts";
 
 /** A town and what it knew, everything the text of its ordinary life is made from. */
@@ -26,6 +27,12 @@ export interface TownContext {
   owners: Owner[];
   facts: Fact[];
   populationHistory: number[];
+  /** What the core says about the realm's ordinary life, once it has answered. */
+  life: Livelihood | null;
+  /** The year the latest value of `life` is for: now, or the year the realm ended. */
+  lifeYear: number;
+  /** The same for the nearest foreign realm. */
+  foreignLife: Livelihood | null;
   /** A town of another realm, the nearest one. */
   foreign: Foreign | null;
   /** A town it trades with along a route. */

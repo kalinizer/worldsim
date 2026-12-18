@@ -165,6 +165,7 @@ pub struct Dice {
     pub nomads: Rng,
     pub envoys: Rng,
     pub landscape: Rng,
+    pub customs: Rng,
 }
 
 pub struct History {
@@ -244,6 +245,7 @@ pub struct History {
     pub nomads: crate::nomads::NomadState,
     pub envoys: crate::envoys::EnvoyState,
     pub landscape: crate::landscape::LandscapeState,
+    pub customs: crate::customs::CustomsState,
     pub space: crate::space::SpaceState,
     /// None as long as nobody plays god.
     pub gods: Option<Box<crate::gods::Gods>>,
@@ -298,6 +300,7 @@ impl History {
                 nomads: Rng::new(seed, Stream::Nomads),
                 envoys: Rng::new(seed, Stream::Envoys),
                 landscape: Rng::new(seed, Stream::Landscape),
+                customs: Rng::new(seed, Stream::Customs),
             },
             owner: vec![0; slots],
             people: vec![0.0; slots],
@@ -356,6 +359,7 @@ impl History {
             nomads: Default::default(),
             envoys: Default::default(),
             landscape: Default::default(),
+            customs: Default::default(),
             space: Default::default(),
             gods: None,
             events: Vec::new(),
@@ -438,6 +442,7 @@ impl History {
         self.remember();
         self.grow_old();
         self.count_totals();
+        self.keep_customs();
         self.weigh_effects();
     }
 
@@ -966,6 +971,7 @@ impl History {
             troubles: self.troubles_of(id),
             goods: self.goods_of(civ.home),
             plan: self.plan_text(id),
+            life: self.life_of(id),
         })
     }
 
@@ -1002,6 +1008,7 @@ impl History {
             &dice.nomads,
             &dice.envoys,
             &dice.landscape,
+            &dice.customs,
         ] {
             hasher.u128(rng.position());
         }
@@ -1129,6 +1136,7 @@ impl History {
         self.nomads.hash(hasher);
         self.envoys.hash(hasher);
         self.landscape.hash(hasher);
+        self.customs.hash(hasher);
         self.space.hash(hasher);
         if let Some(gods) = &self.gods {
             gods.hash(hasher);

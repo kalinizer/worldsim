@@ -1,7 +1,6 @@
 import { formatYear } from "../year";
 import { GOOD_JOBS, JOBS } from "./city-life-ages";
 import { DRESS, FOOD, PETS } from "./city-life-culture";
-import type { Fact } from "./city-life-facts";
 import { hash } from "./city-life-hash";
 import type { TownContext } from "./city-life-types";
 
@@ -34,11 +33,6 @@ export const dressOf = (culture: number): { cloth: string; warm: string; head: s
 
 export const petsOf = (culture: number): readonly string[] => row(PETS, culture);
 
-/** How early or late a realm is with a change: 0 slow, 1 average, 2 quick. Different realms differ. */
-export function pace(civId: number, topic: number): number {
-  return hash(civId, topic) % 3;
-}
-
 const GOOD_FROM: Readonly<Record<string, number>> = { Coal: 3, Oil: 4, "Rare earths": 5 };
 
 /** What a person of this age may do for a living in this town. Jobs of the town's own goods are likelier. */
@@ -57,40 +51,15 @@ export function jobChanges(ctx: Pick<TownContext, "civAge" | "river" | "coast">)
   };
 }
 
-const EXPECT = [28, 30, 32, 38, 50, 72, 79, 83];
-
-/** Years a newborn could hope for, from the age alone. Fractions of an age blend. */
-export function baseExpectancy(age: number): number {
-  const low = Math.max(0, Math.min(7, Math.floor(age)));
-  const high = Math.min(7, low + 1);
-  return EXPECT[low]! + (EXPECT[high]! - EXPECT[low]!) * (age - low);
+/** Expected years of life in the town's realm at a year, from the core's record kept for every decade. Null when it is not on record. */
+export function lifeAt(ctx: Pick<TownContext, "life" | "lifeYear">, at: number): number | null {
+  const life = ctx.life;
+  if (!life) return null;
+  const back = Math.round((ctx.lifeYear - at) / 10);
+  if (back <= 0) return life.lifeExpectancy;
+  const value = life.lifeHistory[life.lifeHistory.length - 1 - back];
+  return value ?? null;
 }
-
-const BLOW: Readonly<Record<string, number>> = { plague: 9, famine: 6, drought: 3, flood: 2, quake: 3, ash: 3, fire: 1.5, sack: 4, war: 3 };
-
-/** How much a hard year takes off, fading over ten years. */
-export function toll(facts: readonly Fact[], at: number): number {
-  let lost = 0;
-  for (const fact of facts) {
-    const since = at - fact.year;
-    if (since < 0 || since > 10) continue;
-    lost += (BLOW[fact.tag] ?? 0) * (1 - since / 10);
-  }
-  return lost;
-}
-
-/** Expected years of life in a town at a given year: the age's base, less what plague, hunger and war took. */
-export function expectancyAt(ctx: Pick<TownContext, "civAge" | "foundedYear" | "facts">, at: number, now: number): number {
-  const span = Math.max(1, now - ctx.foundedYear);
-  const progress = Math.max(0, Math.min(1, (at - ctx.foundedYear) / span));
-  // The age grows toward the town's own, quickly at the end.
-  const age = ctx.civAge * progress * progress;
-  return Math.max(12, Math.round(baseExpectancy(age) - toll(ctx.facts, at)));
-}
-
-export const GRAIN_NAMES = ["rye", "wheat", "barley", "barley", "oats", "taro", "millet", "rice", "lentils", "barley", "millet", "maize", "maize", "potatoes", "rice", "barley", "barley", "maize"];
-
-export const crop = (culture: number): string => row(GRAIN_NAMES, culture);
 
 const KIN = ["uncle", "sister", "two cousins", "grandmother", "neighbor's whole family", "brother", "aunt", "closest friend"];
 const KIN_A = ["an uncle", "a sister", "two cousins", "a grandmother", "a neighbor's whole family", "a brother", "an aunt", "a close friend"];

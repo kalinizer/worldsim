@@ -372,6 +372,32 @@ pub struct CivDetail {
     pub goods: Vec<String>,
     /// What it is up to, such as "Wants the land of *Ithaan*". Empty for tribes and the dead.
     pub plan: String,
+    /// How ordinary people live in the realm, worked out from its real state.
+    pub life: Livelihood,
+}
+
+/// Everyday life in a realm this year.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Livelihood {
+    /// Years a newborn can expect to live, this year.
+    pub life_expectancy: u8,
+    /// The same, one value per decade, the same length as `population_history`.
+    pub life_history: Vec<u8>,
+    /// Share of children who go to school, 0 to 1.
+    pub schooling: f64,
+    /// 0 none at all, 5 full equal rights.
+    pub women_rights: u8,
+    /// 0 none or ended, 1 debt bondage, 2 serfdom, 3 slavery is legal.
+    pub bondage: u8,
+    /// The year bondage ended here, or null if it never existed or still does.
+    pub bondage_ended: Option<i32>,
+    /// The year children were barred from factory work, or null.
+    pub child_work_banned: Option<i32>,
+    /// Usual working hours a week.
+    pub work_hours: u8,
+    /// The main food crop, such as "rice", or empty.
+    pub staple: String,
 }
 
 #[derive(Clone, Debug, Serialize)]

@@ -275,6 +275,30 @@ export interface CivDetail {
   goods: string[];
   /** What it is up to. Empty for tribes and the dead. */
   plan: string;
+  /** How ordinary people live, worked out by the core from the realm's real state. */
+  life: Livelihood;
+}
+
+/** Everyday life in a realm this year. Simulated, never guessed by the page. */
+export interface Livelihood {
+  /** Years a newborn can expect to live, this year. */
+  lifeExpectancy: number;
+  /** The same, one value per decade, the same length as `populationHistory`. */
+  lifeHistory: number[];
+  /** Share of children who go to school, 0 to 1. */
+  schooling: number;
+  /** 0 none at all, 5 full equal rights. */
+  womenRights: number;
+  /** 0 none or ended, 1 debt bondage, 2 serfdom, 3 slavery is legal. */
+  bondage: number;
+  /** The year bondage ended here, or null if it never existed or still does. */
+  bondageEnded: number | null;
+  /** The year children were barred from factory work, or null. */
+  childWorkBanned: number | null;
+  /** Usual working hours a week. */
+  workHours: number;
+  /** The main food crop, such as "rice", or empty. */
+  staple: string;
 }
 
 export interface Telling {

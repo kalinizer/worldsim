@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { factsUntil, tagOf, type Fact, type Tag } from "../src/features/city-life-facts";
 import { buildLife, meetingYear } from "../src/features/city-life-build";
-import { baseExpectancy, expectancyAt, jobChanges, jobsOf } from "../src/features/city-life-base";
+import { jobChanges, jobsOf, lifeAt } from "../src/features/city-life-base";
 import { popularNames } from "../src/features/city-life-names";
-import { bondageStep, womenStep } from "../src/features/city-life-world";
+import type { Livelihood } from "../src/contract";
 import type { Item, Life, TownContext } from "../src/features/city-life-types";
 
 const fact = (id: number, tag: Tag, year: number, text: string): Fact => ({ id, tag, year, major: true, text });
@@ -20,11 +20,15 @@ const FACTS: Fact[] = [
   fact(8, "peace", 700, "After 6 years of war, Ostrava and Verran made peace."),
 ];
 
+const LIFE: Livelihood = {
+  lifeExpectancy: 41, lifeHistory: [30, 31, 32, 22, 30, 33, 34, 35, 38, 41], schooling: 0.3, womenRights: 2, bondage: 0, bondageEnded: 700, childWorkBanned: null, workHours: 62, staple: "rice",
+};
+
 const base: TownContext = {
   id: 12, name: "Ostrava", civId: 3, civName: "Verlund", civAge: 2, government: 1, culture: 0, biome: 2, river: true, coast: false, goods: ["Grain", "Salt"], size: 3, population: 2000,
   foundedYear: -800, endedYear: null, nowYear: 900, formerNames: ["Ostra"],
   owners: [{ civ: 3, name: "Verlund", from: -800, to: -120, gone: false }, { civ: 5, name: "Kharan", from: -120, to: null, gone: true }],
-  facts: FACTS, populationHistory: [100, 300, 900, 2000],
+  facts: FACTS, populationHistory: [100, 300, 900, 2000], life: LIFE, lifeYear: 900, foreignLife: { ...LIFE, womenRights: 4, bondage: 3, bondageEnded: null },
   foreign: { town: "Calona", civName: "Sefar", civId: 9, culture: 1, civAge: 3, government: 2 },
   link: { town: "Calona", civName: "Sefar", culture: 1, kind: 0, openedYear: 100, news: "A great fire burned in Calona." },
 };
@@ -124,30 +128,38 @@ describe("culture and age", () => {
     expect(jobsOf({ ...early, goods: ["Fish"] })).toContain("fisher");
   });
 
-  it("puts women's say and bondage at different places for different realms", () => {
-    const steps = new Set<number>();
-    const ends = new Set<number>();
-    for (let civ = 1; civ <= 12; civ++) {
-      steps.add(womenStep(civ, 4));
-      ends.add(bondageStep(civ, 4, true));
-    }
-    expect(steps.size).toBeGreaterThan(1);
-    expect(ends.size).toBeGreaterThan(1);
-    for (let civ = 1; civ <= 12; civ++) for (let age = 1; age < 8; age++) {
-      expect(womenStep(civ, age)).toBeGreaterThanOrEqual(womenStep(civ, age - 1));
-      expect(bondageStep(civ, age, true)).toBeGreaterThanOrEqual(bondageStep(civ, age - 1, true) - 0);
-    }
+  it("shows rights, bondage, schools and hours exactly as the core reports them", () => {
+    const dump = (life: Partial<Livelihood>) => JSON.stringify(buildLife(make({ civAge: 4, life: { ...LIFE, ...life } }), { nth: 0, year: 900 }).sections);
+    expect(dump({ womenRights: 0 })).not.toBe(dump({ womenRights: 5 }));
+    expect(dump({ bondage: 3, bondageEnded: null })).toContain("bought and sold");
+    expect(dump({ bondage: 0, bondageEnded: 700 })).toContain("ended here in 700 CE");
+    expect(dump({ bondage: 0, bondageEnded: null })).toContain("No one is held in bondage");
+    expect(dump({ schooling: 0.97 })).toContain("Nearly every child");
+    expect(dump({ workHours: 40 })).toContain("40 hours");
+    expect(dump({ childWorkBanned: 850 })).toContain("barred from factory work since 850 CE");
+    expect(dump({ childWorkBanned: null })).toContain("No law yet bars children");
+    expect(dump({})).toContain("more say");
+  });
+
+  it("says nothing about rights or life until the core has answered", () => {
+    const keys = buildLife(make({ life: null, foreignLife: null }), { nth: 0, year: 900 }).sections.map((section) => section.key);
+    expect(keys).not.toContain("rights");
+    expect(keys).not.toContain("years");
   });
 });
 
 describe("life expectancy", () => {
-  it("rises with the age and falls after a plague", () => {
-    expect(baseExpectancy(5)).toBeGreaterThan(baseExpectancy(2));
+  it("is read from the core's record, with the dips in it", () => {
     const ctx = make();
-    const before = expectancyAt(ctx, -430, 900);
-    const during = expectancyAt(ctx, -418, 900);
-    expect(during).toBeLessThan(before);
-    expect(expectancyAt(ctx, -300, 900)).toBeGreaterThan(during);
+    expect(lifeAt(ctx, 900)).toBe(41);
+    expect(lifeAt(ctx, 870)).toBe(34);
+    expect(lifeAt(ctx, 900 - 60)).toBe(22);
+    expect(lifeAt(ctx, 0)).toBeNull();
+    expect(lifeAt(make({ life: null }), 900)).toBeNull();
+    const years = buildLife(ctx, { nth: 0, year: 900 }).sections.find((section) => section.key === "years")!;
+    expect(years.items.some((item) => item.kind === "spark")).toBe(true);
+    expect(JSON.stringify(years.items)).toContain("41 years");
+    expect(JSON.stringify(years.items)).toContain("lowest, at about 22");
   });
 });
 

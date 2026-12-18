@@ -116,6 +116,9 @@ function markOpen(): void {
   document.body.classList.toggle("civ-open", selected !== 0 || sidePanels.isOpen);
 }
 
+const civRequests = new Map<number, (detail: Extract<FromWorker, { kind: "civ" }>["detail"]) => void>();
+/** Requests of features count from here, so they never look like the civ panel's own. */
+let featureRequestId = 1_000_000_000;
 const cityRequests = new Map<number, (detail: Extract<FromWorker, { kind: "city" }>["detail"]) => void>();
 
 function addTool(label: string, key: string, path: string, press: () => void): HTMLButtonElement {
@@ -176,6 +179,11 @@ function startFeatures(message: Ready, view: MapView): void {
       new Promise((resolve) => {
         cityRequests.set(++requestId, resolve);
         send({ kind: "getCity", requestId, id });
+      }),
+    askCiv: (id) =>
+      new Promise((resolve) => {
+        civRequests.set(++featureRequestId, resolve);
+        send({ kind: "getCiv", requestId: featureRequestId, id });
       }),
     god: god!,
     loaded,
@@ -391,7 +399,10 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
       showFrame(message);
       break;
     case "civ":
-      showDetail(message);
+      if (civRequests.has(message.requestId)) {
+        civRequests.get(message.requestId)?.(message.detail);
+        civRequests.delete(message.requestId);
+      } else showDetail(message);
       break;
     case "city":
       cityRequests.get(message.requestId)?.(message.detail);

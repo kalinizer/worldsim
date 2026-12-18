@@ -1,4 +1,4 @@
-import type { Changes, CityDetail, HistoryEvent, Lands, Speed, WorldInfo } from "./contract";
+import type { Changes, CityDetail, CivDetail, HistoryEvent, Lands, Speed, WorldInfo } from "./contract";
 import type { GodLink } from "./god-link";
 import type { Save } from "./god-saves";
 import type { MapView } from "./map/view";
@@ -39,6 +39,8 @@ export interface World {
   /** Shows the past, or the present again with null. */
   showPast(view: View | null): void;
   askCity(id: number): Promise<CityDetail | null>;
+  /** What the core says about a realm, without opening its panel. */
+  askCiv(id: number): Promise<CivDetail | null>;
   /** The god game: what the core says about it, and how to ask for something. */
   readonly god: GodLink;
   /** The saved game this page started from, or null. */

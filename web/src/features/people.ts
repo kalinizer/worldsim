@@ -4,7 +4,7 @@ import { make, refill } from "../ui/dom";
 import { civColor, eventText, plainText, plural } from "../ui/text";
 import { CIV_COLORS } from "../map/palette";
 import { formatYear } from "../year";
-import { portrait } from "./people-face";
+import { portrait } from "../sprites/face";
 import {
   ageOf, buildTree, fullName, kindName, NO_ONE_YET, NO_RULERS_YET, noteSentence, PAGE, PeopleIndex, reignText, reignYears, type HouseRow,
 } from "./people-logic";

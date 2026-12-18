@@ -1,4 +1,4 @@
-import type { CityDetail, Settlement } from "../contract";
+import type { CityDetail, Livelihood, Settlement } from "../contract";
 import type { World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
 import { make } from "../ui/dom";
@@ -7,7 +7,7 @@ import { formatYear } from "../year";
 import { buildLife, meetingYear, townContext } from "./city-life-build";
 import { memorable } from "./city-life-facts";
 import type { Item, Life, TownContext } from "./city-life-types";
-import { portrait } from "./people-face";
+import { portrait } from "../sprites/face";
 import "./city-life.css";
 
 const WORLD_WIDTH = 960;
@@ -21,6 +21,26 @@ export function lifeView(world: World): { element: HTMLElement; update(s: Settle
   let town = -1;
   let signature = "";
   let last: { s: Settlement; detail: CityDetail } | null = null;
+  let base: TownContext | null = null;
+  let baseSignature = "";
+  const lives = new Map<number, { year: number; life: Livelihood }>();
+  const asking = new Set<number>();
+
+  /** The core's record of a realm's ordinary life, asked for once and again every 25 years. */
+  const livesOf = (civ: number): Livelihood | null => {
+    const have = lives.get(civ);
+    if ((!have || world.store.year - have.year > 25) && !asking.has(civ)) {
+      asking.add(civ);
+      void world.askCiv(civ).then((answer) => {
+        asking.delete(civ);
+        if (!answer) return;
+        lives.set(civ, { year: world.store.year, life: answer.life });
+        signature = "";
+        if (last) update(last.s, last.detail);
+      });
+    }
+    return have?.life ?? null;
+  };
 
   const render = (ctx: TownContext, life: Life, at: number): void => {
     const { person } = life;
@@ -85,10 +105,18 @@ export function lifeView(world: World): { element: HTMLElement; update(s: Settle
       signature = "";
     }
     const at = chosen ?? meetingYear(world.store.year, s.endedYear, s.foundedYear);
-    const next = [s.id, at, detail.events.length, nth, detail.owners.length, s.civ].join("|");
+    const sees = [s.id, at, detail.events.length, detail.owners.length, s.civ].join("|");
+    if (base === null || sees !== baseSignature) {
+      baseSignature = sees;
+      base = townContext(world.store, s, detail, WORLD_WIDTH, world.store.year);
+    }
+    const life = livesOf(base.civId);
+    const foreignLife = base.foreign ? livesOf(base.foreign.civId) : null;
+    const next = [sees, nth, lives.get(base.civId)?.year, foreignLife ? 1 : 0].join("|");
     if (next === signature) return;
     signature = next;
-    const ctx = townContext(world.store, s, detail, WORLD_WIDTH, world.store.year);
+    const civ = world.store.civs.get(base.civId);
+    const ctx: TownContext = { ...base, life, foreignLife, lifeYear: civ?.endedYear ?? world.store.year };
     render(ctx, buildLife(ctx, { nth, year: at }), at);
   };
 

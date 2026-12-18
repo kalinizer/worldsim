@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Person } from "../src/contract";
 import { CIV_COLORS } from "../src/map/palette";
-import { cacheSize, CACHE_LIMIT, hatFor, portraitPixels, SIZE, type Look } from "../src/features/people-face";
+import { cacheSize, CACHE_LIMIT, hatFor, portraitPixels, SIZE, type Look } from "../src/sprites/face";
 import {
   ageOf, buildTree, fullName, noteSentence, NO_ONE_YET, PeopleIndex, reignText, reignYears,
 } from "../src/features/people-logic";

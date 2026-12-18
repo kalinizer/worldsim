@@ -2264,6 +2264,43 @@ fn curse_of(b: &Books) -> f64 {
     b.oil + 0.5 * b.gold
 }
 
+/// What the customs of a realm need to know about its health and food.
+pub struct LifeFacts {
+    pub medicine: f64,
+    pub hunger: f64,
+    pub plague_year: i32,
+    pub sick_until: i32,
+    pub famine_until: i32,
+    pub staple: &'static str,
+}
+
+impl History {
+    /// Medicine, hunger, plague and the main crop of a realm, for `customs.rs`.
+    pub fn life_facts(&self, civ: u16) -> Option<LifeFacts> {
+        let b = self.books(civ)?;
+        let home = usize::from(self.civ(civ).home);
+        let s = &self.livelihood;
+        let ramp = s
+            .ramp
+            .get(usize::from(self.world.regions.get(home)?.landmass))?;
+        let staple = (0..CROPS)
+            .map(|c| (s.fit.get(home).map_or(0.0, |fit| fit[c]) * ramp[c], c))
+            .fold(
+                (-1.0, 0),
+                |best, now| if now.0 > best.0 { now } else { best },
+            )
+            .1;
+        Some(LifeFacts {
+            medicine: medicine(b),
+            hunger: b.hunger,
+            plague_year: b.plague_seen,
+            sick_until: b.sick_until,
+            famine_until: b.famine_until,
+            staple: CROP_NAMES[staple],
+        })
+    }
+}
+
 /// How far medicine has come, 0 to 1.
 fn medicine(b: &Books) -> f64 {
     let has = |bit: u16, worth: f64| if b.lore & bit != 0 { worth } else { 0.0 };

@@ -4,6 +4,7 @@ mod blocs;
 mod campaigns;
 mod climate;
 pub mod contract;
+mod customs;
 mod diplomacy;
 mod disasters;
 mod dynasty;

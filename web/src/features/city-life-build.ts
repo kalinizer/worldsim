@@ -58,7 +58,7 @@ export function townContext(store: Store, s: Settlement, detail: CityDetail, wid
     id: s.id, name: s.name, civId: s.civ, civName: civ?.name ?? "no one", civAge: Math.max(0, Math.min(7, civ?.age ?? 0)), government: civ?.government ?? 0, culture,
     biome: detail.biome, river: detail.river, coast: detail.coast, goods: detail.goods, size: s.size, population: s.population,
     foundedYear: s.foundedYear, endedYear: s.endedYear, nowYear: s.endedYear ?? at, formerNames: s.formerNames, owners, facts,
-    populationHistory: detail.populationHistory, foreign: nearestForeign(store, s, width), link: routeLink(store, s, at),
+    populationHistory: detail.populationHistory, life: null, lifeYear: at, foreignLife: null, foreign: nearestForeign(store, s, width), link: routeLink(store, s, at),
   };
 }
 

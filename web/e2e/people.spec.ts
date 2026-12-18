@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { renderFace, SIZE } from "../src/features/people-face";
+import { renderFace, SIZE } from "../src/sprites/face";
 import { CIV_COLORS } from "../src/map/palette";
 
 test("contact sheet of 60 portraits", async ({ page }) => {

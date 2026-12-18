@@ -1,8 +1,8 @@
 import { GOVERNMENTS } from "../ui/text";
 import { TRADITIONS } from "../map/deep/traditions";
-import { BONDAGE, BONDAGE_STEP, CHILD_WORK, DAY, FACTORY, SCHOOL, WOMEN, WOMEN_STEP } from "./city-life-ages";
+import { AFTER_BONDAGE, BONDAGE, CHILD_EARLY, DAY, SCHOOL, WOMEN } from "./city-life-ages";
 import { COMING, COMING_AGE, FUNERAL, FUNERAL_AGE, WEDDING, WEDDING_AGE } from "./city-life-culture";
-import { crop, climateOf, dressOf, expectancyAt, foodOf, jobChanges, lower, pace, petsOf, row, year } from "./city-life-base";
+import { climateOf, dressOf, foodOf, jobChanges, lower, petsOf, row, year } from "./city-life-base";
 import { factsUntil, isHard, TAG_NAME } from "./city-life-facts";
 import { article, capital, fill, hash, pick, pickSome } from "./city-life-hash";
 import { ERA, popularNames, personName } from "./city-life-names";
@@ -34,7 +34,7 @@ export function meals(ctx: TownContext): Item[] {
   if (ctx.river && !ctx.coast) extras.push(pick(["river fish fried in a pan", "eels and reed shoots", "mud-baked carp"], seed, 2));
   if (goods.includes("spices")) extras.push("spices in everything, even the porridge");
   if (goods.includes("salt")) extras.push("meat salted in the autumn to last the year");
-  if (goods.includes("grain")) extras.push(`${crop(ctx.culture)} in more shapes than anyone can count`);
+  if (goods.includes("grain") && ctx.life?.staple) extras.push(`${ctx.life.staple} in more shapes than anyone can count`);
   const kitchen = ["cooked on an open fire", "cooked in a clay pot", "cooked in a pot on the hearth", "cooked on a coal range", "cooked on gas rings", "heated in a box with a timer", "ordered by phone and brought to the door", "grown in trays in the next corridor"][age]!;
   const morning = pick([`${capital(food.grain)} with ${food.drink}.`, `A slice of ${food.grain}, and ${food.drink}.`, `${capital(food.drink)} and ${food.grain}, standing up.`], seed, 3);
   const main = pick([`${capital(food.side)} and ${food.grain}, ${kitchen}.`, `A bowl of ${food.side}, ${kitchen}, with ${food.grain} to mop it up.`, `${capital(food.grain)} and ${food.side}, ${kitchen}.`], seed, 4);
@@ -72,21 +72,36 @@ export function customs(ctx: TownContext): Item[] {
   ];
 }
 
-const FACTORY_STEP = [[0, 1, 2, 3], [0, 2, 2, 3], [1, 2, 3, 3]];
-const CHILD_STEP = [[0, 1, 2, 2], [1, 2, 2, 2], [1, 2, 2, 2]];
+const schoolWords = (share: number): string => {
+  if (share < 0.02) return "Almost no child goes to school.";
+  const about = Math.round(share * 100);
+  if (share < 0.2) return `Only about ${about} in 100 children go to school.`;
+  if (share < 0.6) return `About ${about} in 100 children go to school.`;
+  if (share < 0.95) return `About ${about} in 100 children go to school, and most of the rest are working.`;
+  return "Nearly every child goes to school.";
+};
 
-/** School (363), the jobs that come and go (364), factory hours (365), children freed from work (366). */
+const hoursWords = (hours: number): string => {
+  if (hours >= 66) return `A usual working week is ${hours} hours, with one day of rest at best.`;
+  if (hours >= 55) return `A usual working week is ${hours} hours, most of it on one's feet.`;
+  if (hours >= 45) return `A usual working week is ${hours} hours.`;
+  return `A usual working week is ${hours} hours, and getting shorter.`;
+};
+
+/** School (363), the jobs that come and go (364), factory hours (365), children freed from work (366). The numbers are the core's. */
 export function workAndSchool(ctx: TownContext): Item[] {
   const age = clampAge(ctx.civAge);
   const seed = hash(ctx.id, 363);
-  const p = pace(ctx.civId, 366);
+  const life = ctx.life;
   const items: Item[] = [{ kind: "label", text: "School" }, para(pick(SCHOOL[age]!, seed, 1))];
-  if (age >= 4) {
-    const step = Math.min(3, age - 4);
-    items.push({ kind: "label", text: "Hours of work" }, para(pick(FACTORY[FACTORY_STEP[p]![step]!]!, seed, 2)));
-    items.push({ kind: "label", text: "Children and work" }, para(pick(CHILD_WORK[CHILD_STEP[p]![step]!]!, seed, 3)));
-  } else {
-    items.push({ kind: "label", text: "Children and work" }, para(["Children work from the age they can carry a basket, and no one calls it work.", "Children herd, fetch and carry from five, and are taken for a season to the field at eight.", "Children of ten are bound to a master for a term, and the family is paid in goods.", "Boys of ten go to sea as cabin boys, and girls go into service in the houses of the rich."][age]!));
+  if (life) items.push(para(schoolWords(life.schooling)));
+  if (life) items.push({ kind: "label", text: "Hours of work" }, para(hoursWords(life.workHours)));
+  if (age >= 4 && life) {
+    const banned = life.childWorkBanned;
+    items.push({ kind: "label", text: "Children and work" });
+    items.push(para(banned !== null ? `Children have been barred from factory work since ${year(banned)}, and school has taken their place.` : "No law yet bars children from factory work, and many work in mills and mines."));
+  } else if (age < 4) {
+    items.push({ kind: "label", text: "Children and work" }, para(CHILD_EARLY[age]!));
   }
   const { gone, fresh } = jobChanges(ctx);
   if (fresh.length > 0) items.push({ kind: "label", text: "New work" }, para(`In this age ${ctx.name} has its first ${pickSome(fresh, 3, seed, 4).join(", ")}.`.replace(/, ([^,]*)\.$/, " and $1.")));
@@ -94,47 +109,45 @@ export function workAndSchool(ctx: TownContext): Item[] {
   return items;
 }
 
-/** Women's place (367) and bondage (368), as plainly as the sources allow. The realm's own pace sets when. */
+const womenText = (rights: number): string => WOMEN[Math.max(0, Math.min(5, rights))]!;
+
+function bondageText(life: { bondage: number; bondageEnded: number | null }, seed: number): string {
+  if (life.bondage === 0 && life.bondageEnded !== null) return `Bondage ended here in ${year(life.bondageEnded)}. ${pick(AFTER_BONDAGE, seed, 1)}`;
+  return BONDAGE[Math.max(0, Math.min(3, life.bondage))]!;
+}
+
+/** Women's place (367) and bondage (368), as plainly as the sources allow. All of it from the core's record of the realm, as of now. */
 export function rights(ctx: TownContext): Item[] {
-  const age = clampAge(ctx.civAge);
-  const own = womenStep(ctx.civId, age);
-  const items: Item[] = [{ kind: "label", text: "Women" }, para(WOMEN[own]!)];
-  if (ctx.foreign) {
-    const other = womenStep(ctx.foreign.civId, clampAge(ctx.foreign.civAge));
-    items.push(para(other === own ? `In ${ctx.foreign.civName}, the law is much the same.` : other > own ? `In ${ctx.foreign.civName}, women have more say: ${lower(WOMEN[other]!)}` : `In ${ctx.foreign.civName}, women have less say: ${lower(WOMEN[other]!)}`));
+  const life = ctx.life;
+  if (!life) return [];
+  const now = year(ctx.nowYear);
+  const items: Item[] = [{ kind: "label", text: `Women, in ${ctx.civName} as of ${now}` }, para(womenText(life.womenRights))];
+  const far = ctx.foreign;
+  const other = ctx.foreignLife;
+  if (far && other) {
+    items.push(para(other.womenRights === life.womenRights ? `In ${far.civName}, the law is much the same.` : `In ${far.civName}, women have ${other.womenRights > life.womenRights ? "more" : "less"} say: ${lower(womenText(other.womenRights))}`));
   }
-  items.push({ kind: "label", text: "Bondage" }, para(bondageText(ctx)));
-  if (ctx.foreign) {
-    const a = bondageStep(ctx.civId, age, ctx.coast);
-    const b = bondageStep(ctx.foreign.civId, clampAge(ctx.foreign.civAge), true);
-    if (a !== b) items.push(para(b > a ? `In ${ctx.foreign.civName}, the practice is further along toward its end.` : `In ${ctx.foreign.civName}, the practice still holds.`));
+  items.push({ kind: "label", text: `Bondage, in ${ctx.civName} as of ${now}` }, para(bondageText(life, hash(ctx.id, 368))));
+  if (far && other && (other.bondage !== life.bondage || other.bondageEnded !== life.bondageEnded)) {
+    items.push(para(other.bondage === 0 ? `In ${far.civName}, ${other.bondageEnded !== null ? `bondage ended in ${year(other.bondageEnded)}.` : "no one is held in bondage."}` : `In ${far.civName}, bondage still holds, ${["", "by debt", "as serfdom", "as slavery"][other.bondage]}.`));
   }
   return items;
 }
 
-export const womenStep = (civId: number, age: number): number => WOMEN_STEP[pace(civId, 367)]![age]!;
-
-export function bondageStep(civId: number, age: number, coast: boolean): number {
-  const step = BONDAGE_STEP[pace(civId, 368)]![age]!;
-  return step === 3 && !coast ? 2 : step;
-}
-
-const bondageText = (ctx: TownContext): string => BONDAGE[bondageStep(ctx.civId, clampAge(ctx.civAge), ctx.coast)]!;
-
-/** How long people live (356): a line over time that falls with each plague, famine and war. */
+/** How long people live (356): the core's own record, which dips in plague, hunger and war years. */
 export function lifeExpectancy(ctx: TownContext): Item[] {
-  const now = ctx.nowYear;
-  const steps = Math.min(40, Math.max(2, Math.floor((now - ctx.foundedYear) / 10)));
-  const years = Array.from({ length: steps + 1 }, (_, i) => Math.round(ctx.foundedYear + ((now - ctx.foundedYear) * i) / steps));
-  const values = years.map((at) => expectancyAt(ctx, at, now));
-  const low = Math.min(...values);
-  const lowYear = years[values.indexOf(low)]!;
-  const high = Math.max(...values);
-  const last = values.at(-1)!;
-  const items: Item[] = [{ kind: "p", text: `A child born in ${ctx.name} in ${year(now)} could hope for about ${last} years. This is a rough figure from the age and from what happened here.` }];
-  if (values.length > 3) items.push({ kind: "spark", values, text: `Expected years of life in ${ctx.name} over time` });
-  const dip = ctx.facts.filter((fact) => fact.year <= lowYear && fact.year >= lowYear - 10 && isHard(fact)).at(-1);
-  if (dip && low < high - 3) items.push(para(`The lowest was about ${low}, around ${year(lowYear)}, in the years of ${TAG_NAME[dip.tag]}.`));
+  const life = ctx.life;
+  if (!life) return [];
+  const history = life.lifeHistory;
+  const items: Item[] = [{ kind: "p", text: `A child born in ${ctx.civName} this year can expect about ${life.lifeExpectancy} years of life.` }];
+  if (history.length > 3) {
+    items.push({ kind: "spark", values: history, text: `Expected years of life in ${ctx.civName}, one value for each ten years` });
+    const low = Math.min(...history);
+    const high = Math.max(...history);
+    const at = ctx.lifeYear - (history.length - 1 - history.lastIndexOf(low)) * 10;
+    const dip = ctx.facts.filter((fact) => fact.year <= at && fact.year >= at - 10 && isHard(fact)).at(-1);
+    if (low < high - 3) items.push(para(`It was lowest, at about ${low}, around ${year(at)}${dip ? `, in the years of ${TAG_NAME[dip.tag]}` : ""}.`));
+  }
   return items;
 }
 
@@ -160,7 +173,7 @@ export function diary(ctx: TownContext, at: number): Item[] {
   const seed = hash(ctx.id, at, 352);
   const age = clampAge(ctx.civAge);
   const climate = climateOf(ctx.biome);
-  const grain = crop(ctx.culture);
+  const grain = ctx.life?.staple || "grain";
   const near = factsUntil(ctx.facts, at).filter((fact) => fact.year === at || fact.year === at - 1);
   const names = ["Spring", "Summer", "Autumn", "Winter"];
   const farmer = personName(ctx.culture, at - 30, seed);

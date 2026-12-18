@@ -1,6 +1,6 @@
 import { factsUntil, isHard, memorable, TAG_NAME, type Fact, type Tag } from "./city-life-facts";
 import { article, capital, fill, hash, pick, pickFresh } from "./city-life-hash";
-import { crop, dressOf, expectancyAt, foodOf, jobsOf, petsOf, relative, year } from "./city-life-base";
+import { dressOf, foodOf, jobsOf, lifeAt, petsOf, relative, year } from "./city-life-base";
 import { familyName, personName } from "./city-life-names";
 import type { Item, Owner, PersonCard, Pick, TownContext } from "./city-life-types";
 
@@ -118,7 +118,7 @@ export function jobOf(ctx: TownContext, age: number, seed: number): string {
 export function buildPerson(ctx: TownContext, pickOf: Pick): PersonCard {
   const at = Math.min(pickOf.year, ctx.endedYear ?? pickOf.year);
   const seed = hash(ctx.id, pickOf.nth, at);
-  const ceiling = Math.round(expectancyAt(ctx, at, ctx.nowYear) * 1.3);
+  const ceiling = Math.round((lifeAt(ctx, at) ?? 60) * 1.3);
   const eligible = AGES.filter((age) => age <= Math.max(14, ceiling));
   const age = pick(eligible, seed, 4);
   const born = at - age;
@@ -219,7 +219,7 @@ export function kindnesses(ctx: TownContext, at: number): Item[] {
     const who = someone(ctx, hash(ctx.id, fact.id, 375), fact.year, 30);
     const tag = fact.tag;
     items.push({ kind: "label", text: `${year(fact.year)}: ${fact.text}` });
-    items.push({ kind: "p", text: fill(pickFresh(KIND[tag]!, used, ctx.id, fact.id, 4), { name: who.name, job: who.job, town: ctx.name, grain: crop(ctx.culture) }) });
+    items.push({ kind: "p", text: fill(pickFresh(KIND[tag]!, used, ctx.id, fact.id, 4), { name: who.name, job: who.job, town: ctx.name, grain: ctx.life?.staple || "grain" }) });
   }
   return items;
 }
