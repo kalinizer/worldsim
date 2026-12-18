@@ -250,6 +250,26 @@ Branch `v5/god-mode`, finished 2026-12-17. Asked for by the user: "be the god of
 - Nudges and going back are off the "Cut for now" list. The rest of it stays cut.
 - `IDEAS.md` and `GOD-IDEAS.md` now mark which ideas work. The rest comes in waves.
 
+## Version 6: a proper civ sim (in progress, paused 2026-12-18)
+
+The god game stays as an optional extra; new work goes into the simulation itself. Player research behind the choices is in `player-research.md`. Contract version 5.
+
+Done and merged:
+
+- How wars are fought (`campaigns.rs`): war goals, peace terms and vassals, generals, winter, supply, passes, mercenaries, levies, guerrillas, spies, ransom, last stands, buffer states, peace conferences, pirates, blockades, storms, straits, and a temperament per realm.
+- Food, health and resources (`livelihood.rs`): mines that run out, gold towns, crops that spread, terraces, canals, granaries, fishing, medicine, quarantine, cholera, scurvy.
+- Why things happen: events carry a `cause` and a `why`, fallen realms say how long they lasted, collapses take the shape of their cause, civil wars with two capitals, guards who choose the ruler.
+- Nomads (`nomads.rs`), world settings and the check that rejects broken worlds.
+- Diplomacy (`envoys.rs`) and the land (`landscape.rs`).
+- Page: the recap panel with awards, the story panel (age cards, bookmarks, photo mode, screensaver), why lines and cause links.
+
+Paused mid-job, saved on branches, not tested and not merged:
+
+- `wip/armies-on-the-map`: armies, sieges and battles on the map. The contract (`Army`, `Battle`, `Changes.armies`, `Changes.battles`) is in; the core sends empty lists until this lands.
+- `wip/daily-life`: ordinary people in the city panel. Waiting on: computing `CivDetail.life` (`Livelihood` in `contracts.md`) in the core instead of guessing on the page, a browser test that runs in the normal suite, and moving `portrait` out of `people-face.ts` into a shared module. The contract text is in; `contract.rs` and `contract.ts` don't have `life` yet.
+
+Next after those: idea sections with nothing built yet (wars you can see is the armies branch; ships at war on the map; sound; secrets and fun), then the rest of `IDEAS.md`.
+
 ## Not built
 
 Saving a world nobody plays in, editing the world and phone layouts. The "Cut for now" list in `VISION.md` stays out of version 2 as well.
