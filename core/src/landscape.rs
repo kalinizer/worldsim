@@ -288,12 +288,10 @@ impl History {
         let stats = cell_stats(self);
         let mut marks = vec![0u16; slots];
         let mut landmass: BTreeMap<u16, u32> = BTreeMap::new();
-        for region in 1..slots {
-            *landmass
-                .entry(self.world.regions[region].landmass)
-                .or_default() += 1;
+        for land in self.world.regions.iter().skip(1) {
+            *landmass.entry(land.landmass).or_default() += 1;
         }
-        for region in 1..slots {
+        for (region, mark) in marks.iter_mut().enumerate().skip(1) {
             let land = &self.world.regions[region];
             let s = &stats[region];
             let lat = latitude(f64::from(land.y));
@@ -336,7 +334,7 @@ impl History {
             if landmass[&land.landmass] <= 6 {
                 m |= ISLAND;
             }
-            marks[region] = m;
+            *mark = m;
         }
         self.landscape.flow = (0..slots)
             .map(|r| f64::from(u8::from(r != 0 && self.world.regions[r].river)))
@@ -1041,16 +1039,12 @@ impl History {
         let mut owners: Vec<u16> = Vec::new();
         for side in &bridge.sides {
             let first = side.iter().find_map(|&r| self.realm_at(r));
-            if let Some(owner) = first {
-                if !owners.contains(&owner) {
-                    owners.push(owner);
-                }
+            if let Some(owner) = first.filter(|o| !owners.contains(o)) {
+                owners.push(owner);
             }
         }
-        if let Some(owner) = self.realm_at(region) {
-            if !owners.contains(&owner) {
-                owners.insert(0, owner);
-            }
+        if let Some(owner) = self.realm_at(region).filter(|o| !owners.contains(o)) {
+            owners.insert(0, owner);
         }
         owners.truncate(2);
         let Some(&a) = owners.first() else {
