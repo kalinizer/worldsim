@@ -1,6 +1,6 @@
 # 1000 things we could add
 
-**✅ = works in the game now: 214 of 1,000.** Checked against the code on 2026-12-18, and only ticked when you can see, read or do it. Everything else is still just an idea.
+**✅ = works in the game now: 237 of 1,000.** Checked against the code on 2026-12-18, and only ticked when you can see, read or do it. Everything else is still just an idea.
 
 None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
@@ -538,31 +538,31 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
 ## Diplomacy
 
-476. Ambassadors in foreign capitals
+476. ✅ Ambassadors in foreign capitals
 477. ✅ Gifts between rulers
-478. Insults that start wars
-479. Hostages raised at a foreign court
-480. Secret treaties revealed later
-481. Trade deals with terms you can read
+478. ✅ Insults that start wars
+479. ✅ Hostages raised at a foreign court
+480. ✅ Secret treaties revealed later
+481. ✅ Trade deals with terms you can read
 482. Borders drawn with a ruler by distant powers
-483. Neutral countries
-484. A world council
-485. Small countries that trade their votes for favors
-486. Sanctions
-487. Spies caught and traded
-488. Cultural exchange
-489. Recognized and unrecognized states
-490. Disputed regions with two names
-491. Border villages split by a treaty
-492. Peace prizes
-493. Diplomatic marriages that go badly
-494. Hotlines between nuclear powers
-495. Summits on neutral islands
-496. Buying land from another country
-497. Leasing a port for 99 years
-498. Apologies centuries later
-499. Returned treasures
-500. A friendship that outlives both dynasties
+483. ✅ Neutral countries
+484. ✅ A world council
+485. ✅ Small countries that trade their votes for favors
+486. ✅ Sanctions
+487. ✅ Spies caught and traded
+488. ✅ Cultural exchange
+489. ✅ Recognized and unrecognized states
+490. ✅ Disputed regions with two names
+491. ✅ Border villages split by a treaty
+492. ✅ Peace prizes
+493. ✅ Diplomatic marriages that go badly
+494. ✅ Hotlines between nuclear powers
+495. ✅ Summits on neutral islands
+496. ✅ Buying land from another country
+497. ✅ Leasing a port for 99 years
+498. ✅ Apologies centuries later
+499. ✅ Returned treasures
+500. ✅ A friendship that outlives both dynasties
 
 ## Colonies and empires
 
