@@ -1,0 +1,204 @@
+/* Title cards, the story panel, photo mode and the screensaver. */
+.story-slot {
+  position: fixed;
+  top: 256px;
+  left: 50%;
+  z-index: 19;
+  width: min(520px, 100vw - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.story-card {
+  display: grid;
+  gap: 4px;
+  padding: 16px 24px;
+  border-top: 2px solid var(--brass);
+  text-align: center;
+  animation: story-in 400ms ease-out;
+}
+
+.story-title {
+  font: 500 30px/34px var(--serif);
+  color: var(--text-primary);
+}
+
+.story-line {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@keyframes story-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-card {
+    animation: none;
+  }
+}
+
+#story-panel {
+  width: min(440px, 100vw - 48px);
+}
+
+.story-group {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.story-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.story-option input {
+  margin-top: 3px;
+  accent-color: var(--brass);
+}
+
+.story-option .caption {
+  display: block;
+}
+
+.story-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#story-panel button,
+.story-bar button,
+.story-name {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  font: 500 13px/18px var(--sans);
+}
+
+#story-panel button,
+.story-bar button {
+  cursor: pointer;
+}
+
+.story-name {
+  flex: 1;
+  min-width: 120px;
+  cursor: text;
+}
+
+#story-panel button:hover,
+.story-bar button:hover {
+  border-color: var(--brass);
+}
+
+#story-panel button[aria-pressed="true"] {
+  border-color: var(--brass);
+  color: var(--brass);
+}
+
+#story-panel button:focus-visible,
+.story-bar button:focus-visible,
+.story-name:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+#story-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#story-panel kbd {
+  margin-left: 8px;
+}
+
+.story-wide {
+  text-align: left;
+}
+
+.story-marks {
+  display: grid;
+  gap: 4px;
+}
+
+.story-marks li {
+  display: flex;
+  gap: 4px;
+}
+
+.story-go {
+  flex: 1;
+  text-align: left;
+}
+
+.story-chapters {
+  display: grid;
+  gap: 10px;
+}
+
+.story-chapters li {
+  display: grid;
+  gap: 2px;
+}
+
+.story-chapters strong {
+  font: 600 17px/22px var(--serif);
+}
+
+/* Photo mode: only the map stays, with a caption and a way out. */
+body.photo > :not(#map):not(.story-bar) {
+  display: none !important;
+}
+
+.story-bar {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  left: 24px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.story-caption {
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  font: 500 20px/26px var(--serif);
+}
+
+.story-bar button {
+  pointer-events: auto;
+  opacity: 0.7;
+}
+
+.story-bar button:hover,
+.story-bar button:focus-visible {
+  opacity: 1;
+}
+
+/* The screensaver hides the pointer and the way out until something moves. */
+body.saver {
+  cursor: none;
+}
+
+body.saver .story-bar button {
+  opacity: 0;
+}
+
+body.saver .story-bar button:focus-visible {
+  opacity: 1;
+}
