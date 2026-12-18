@@ -73,7 +73,7 @@ mod told {
 
 /// Years that must pass between two stories of the same kind anywhere in the world.
 const WORLD_GAP: [i32; 16] = [
-    40, 60, 50, 30, 120, 90, 45, 60, 40, 50, 60, 35, 20, 60, 120, 120,
+    40, 60, 50, 30, 120, 90, 40, 60, 40, 100, 60, 35, 20, 60, 120, 120,
 ];
 
 const PEAK_STARTS: [&str; 12] = [
@@ -313,7 +313,7 @@ impl History {
                 .neighbors
                 .iter()
                 .any(|&n| self.world.regions[n as usize].biome == biome::MOUNTAIN);
-            if land.coast && lat >= 0.55 && (m & CLIFF != 0 || steep) {
+            if land.coast && lat >= 0.45 && (m & CLIFF != 0 || steep) {
                 m |= FJORD;
             }
             if !matches!(land.biome, biome::MOUNTAIN | biome::SNOW)
@@ -856,7 +856,7 @@ impl History {
             Some((_, town)) if big => vec![
                 format!("Silt built a wide delta below *{town}*, and *{name}* sowed the new land."),
                 format!(
-                    "The delta at {place} grew a mile into the sea, and *{town}* grew with it."
+                    "The delta below *{town}* grew a mile into the sea, and the town grew with it."
                 ),
                 format!("Rich mud from the river fed the people of *{town}* in *{name}*."),
             ],
@@ -1187,7 +1187,9 @@ impl History {
         let (texts, why) = if advance {
             (
                 vec![
-                    format!("The ice crept down from {peak} and shut the high passes of {place}."),
+                    format!(
+                        "The ice crept down from {peak} and shut the high passes of {place} to *{name}*."
+                    ),
                     format!(
                         "A glacier ground out of the hills at {place}, and *{name}* lost its summer pastures."
                     ),
@@ -1444,7 +1446,7 @@ impl History {
             if !welcomed && self.land_said(told::SPRING, region, 100_000) {
                 let texts = vec![
                     format!(
-                        "Pilgrims and bathers came to the hot springs at {place}, and *{town}* grew around them."
+                        "Pilgrims and bathers came to the hot springs by *{town}*, and the town grew around them."
                     ),
                     format!(
                         "The hot springs of {place} drew the sick from all over *{name}*, and *{town}* swelled."
@@ -1470,9 +1472,7 @@ impl History {
                     format!(
                         "*{town}* in *{name}* became a spa, and sick and rich came for the springs."
                     ),
-                    format!(
-                        "Trains brought bathers to the springs at {place}, and *{town}* prospered."
-                    ),
+                    format!("Trains brought bathers to the springs by *{town}*, and it prospered."),
                 ];
                 self.land_story(
                     event::ECONOMY,
@@ -1505,7 +1505,7 @@ impl History {
                 continue;
             }
             let m = self.landscape.marks[slot];
-            let mut rate = 0.0035;
+            let mut rate = 0.0018;
             if self.world.regions[slot].river {
                 rate *= 2.0;
             }
@@ -1529,7 +1529,7 @@ impl History {
         if self.civ(civ).age >= age::INDUSTRIAL && self.civ(civ).wealth > 25.0 {
             self.landscape.silt[region as usize] = 0.2;
             self.civ_mut(civ).treasury -= 0.05;
-            if self.land_said(told::SILT, region, 150) {
+            if self.land_said(told::SILT, region, 300) {
                 let texts = vec![
                     format!(
                         "Steam dredgers cleared the harbor of *{town}*, and *{name}* paid for it every year."
@@ -1552,7 +1552,7 @@ impl History {
         }
         self.mark(region, SILTED, true);
         let port = self.new_port_for(region, civ);
-        if !self.land_said(told::SILT, region, 150) {
+        if !self.land_said(told::SILT, region, 300) {
             return;
         }
         let place = port.map(|p| self.region_name(p).to_owned());
@@ -1827,23 +1827,22 @@ impl History {
         reach.extend(land.neighbors.iter().copied());
         reach.sort_unstable();
         reach.dedup();
-        let mut best: Option<(u32, u16)> = None;
+        let mut targets: Vec<u16> = Vec::new();
         for target in reach {
             let victim = self.owner[target as usize];
-            if victim == 0
-                || victim == civ
-                || !self.world.regions[target as usize].coast
-                || self.civ(victim).stage == stage::TRIBE
-                || self.status_between(civ, victim) == status::ALLIED
+            if victim != 0
+                && victim != civ
+                && self.world.regions[target as usize].coast
+                && self.civ(victim).stage != stage::TRIBE
+                && self.status_between(civ, victim) != status::ALLIED
             {
-                continue;
-            }
-            let people = self.people_rounded[target as usize];
-            if best.is_none_or(|(most, _)| people > most) {
-                best = Some((people, target));
+                targets.push(target);
             }
         }
-        let Some((_, target)) = best else { return };
+        if targets.is_empty() {
+            return;
+        }
+        let target = *self.dice.landscape.pick(&targets);
         let victim = self.owner[target as usize];
         let slot = target as usize;
         self.ruin[slot] = (self.ruin[slot] + 0.1).min(0.8);
@@ -1892,7 +1891,7 @@ impl History {
                 continue;
             }
             let (name, home) = (c.name.clone(), c.home);
-            if !self.land_said(told::LONELY, civ, 300) {
+            if !self.land_said(told::LONELY, civ, 700) {
                 continue;
             }
             let place = self.region_name(home).to_owned();
