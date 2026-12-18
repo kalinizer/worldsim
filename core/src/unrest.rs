@@ -135,7 +135,7 @@ impl History {
                 (Shape::Conquest(w), lost, why)
             }
             _ if civ.treasury < -0.5 => (Shape::Debt, 0, "an empty treasury".to_owned()),
-            _ if fight != 0 => (
+            _ if fight != 0 || self.crown_in_dispute(id) => (
                 Shape::Succession,
                 fight,
                 "a fight over the crown".to_owned(),

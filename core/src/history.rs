@@ -39,14 +39,10 @@ pub mod trace {
     pub const PLAGUE: u8 = 5;
     /// A revolt or coup in a civ.
     pub const UPHEAVAL: u8 = 6;
-    /// A civ's treasury running dry.
-    pub const DEBT: u8 = 7;
     /// A new faith or a split in one, by faith.
     pub const FAITH: u8 = 8;
     /// A war lost or peace made, by civ.
     pub const DEFEAT: u8 = 9;
-    /// A people driven out by famine, flood or war, by civ.
-    pub const EXODUS: u8 = 10;
     /// A civ reaching an age, by civ and age (see `age_key`).
     pub const AGE: u8 = 11;
     /// The first civ to make a discovery, by discovery.

@@ -598,7 +598,8 @@ impl History {
                     continue;
                 }
                 let text = Self::money_text(bit, &name, first, self.dice.economy.below(2));
-                let event = self.log(event::ECONOMY, &[id], home, first, text);
+                let why = "trade had outgrown the old ways";
+                let event = self.log_why(event::ECONOMY, &[id], home, first, text, 0, why);
                 if first {
                     self.mark_epoch(event);
                     self.mark_key(id, event);

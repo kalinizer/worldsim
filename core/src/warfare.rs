@@ -295,7 +295,14 @@ impl History {
         };
         let text = capital(&text);
         let first = count == 1;
-        let id_event = self.log(event::DISCOVERY, &[id], home, first, text);
+        let why = if first {
+            "war pressed its smiths to invent"
+        } else if copied {
+            "its rivals' soldiers already had them"
+        } else {
+            "its own smiths worked it out"
+        };
+        let id_event = self.log_why(event::DISCOVERY, &[id], home, first, text, 0, why);
         if first && (index == CANNON || index == TANKS) {
             self.mark_epoch(id_event);
         }

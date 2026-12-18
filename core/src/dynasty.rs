@@ -888,7 +888,7 @@ impl History {
             if town == capital || self.distance(home, region) < 24.0 {
                 continue;
             }
-            let people = f64::from(self.people[region as usize]);
+            let people = self.people[region as usize];
             if rival.is_none_or(|(most, _)| people > most) {
                 rival = Some((people, town));
             }
