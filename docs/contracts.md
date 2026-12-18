@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **5** (changed 2026-12-18: events carry a cause and a why; world settings; armies and battles)
+Contract version: **5** (changed 2026-12-18: events carry a cause and a why; world settings; armies and battles; everyday life)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 
@@ -399,6 +399,30 @@ interface CivDetail {
   goods: string[];
   /** What it is up to, names in asterisks. Empty for tribes and the dead. */
   plan: string;
+  /** How ordinary people live, worked out by the core from the realm's real state. */
+  life: Livelihood;
+}
+
+/** Everyday life in a realm this year. Simulated, never guessed by the page. */
+interface Livelihood {
+  /** Years a newborn can expect to live, this year. */
+  lifeExpectancy: number;
+  /** The same, one value per decade, the same length as `populationHistory`. */
+  lifeHistory: number[];
+  /** Share of children who go to school, 0 to 1. */
+  schooling: number;
+  /** 0 none at all, 5 full equal rights. */
+  womenRights: number;
+  /** 0 none or ended, 1 debt bondage, 2 serfdom, 3 slavery is legal. */
+  bondage: number;
+  /** The year bondage ended here, or null if it never existed or still does. */
+  bondageEnded: number | null;
+  /** The year children were barred from factory work, or null. */
+  childWorkBanned: number | null;
+  /** Usual working hours a week. */
+  workHours: number;
+  /** The main food crop, such as "rice", or empty. */
+  staple: string;
 }
 
 interface Telling {
