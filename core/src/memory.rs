@@ -823,6 +823,7 @@ impl History {
         let parent_name = self.civ(parent).name.clone();
         let event = self.shared_event(&[id, parent]);
         if self.is_alive(parent) {
+            self.envoys_breakaway(id, parent);
             self.tell(
                 id,
                 event,
@@ -1240,6 +1241,11 @@ impl History {
         for site in buried {
             self.end_site(site);
         }
+    }
+
+    /// An apology ends the grudge between two realms.
+    pub fn forgive_grudge(&mut self, key: (u16, u16)) {
+        self.memory.grudges.remove(&key);
     }
 
     fn keep_grudges(&mut self) {
