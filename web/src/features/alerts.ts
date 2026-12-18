@@ -3,6 +3,7 @@ import type { Feature, View, World } from "../feature";
 import { across } from "../map/round";
 import { make } from "../ui/dom";
 import { eventText } from "../ui/text";
+import { whyLine } from "../ui/why";
 import { formatYear } from "../year";
 import { endedIn, endText, glideAt, involves, type Follow, type Ground, placeOf, remember, successorOf, type Spot } from "./alerts-follow";
 import { type AlertSettings, counts, greatPowers, loadSettings, Moments, saveSettings, SHOW_MS } from "./alerts-logic";
@@ -50,7 +51,8 @@ export function setUp(world: World): Feature {
   const showButton = make("button", { type: "button" }, "Show on the map");
   const continueButton = make("button", { type: "button", class: "primary" }, "Continue");
   const more = make("span", { class: "caption" });
-  const banner = make("div", { class: "panel alert-banner", hidden: true }, bannerYear, bannerText, make("div", { class: "alert-actions" }, showButton, continueButton, more));
+  const bannerWhy = make("div", { class: "alert-why" });
+  const banner = make("div", { class: "panel alert-banner", hidden: true }, bannerYear, bannerText, bannerWhy, make("div", { class: "alert-actions" }, showButton, continueButton, more));
   // The slot is always there, so a screen reader notices what appears in it.
   const slot = make("div", { class: "alert-slot", role: "status", "aria-live": "polite" }, banner);
   document.body.append(slot);
@@ -72,6 +74,7 @@ export function setUp(world: World): Feature {
     }
     bannerYear.textContent = formatYear(shown.event.year);
     bannerText.replaceChildren(eventText(shown.event.text));
+    bannerWhy.replaceChildren(...[whyLine(shown.event, store, (earlier) => world.showEvent(earlier))].filter((line) => line !== null));
     more.textContent = moments.waiting > 0 ? `${moments.waiting} more waiting` : "";
     banner.hidden = false;
     banner.classList.toggle("waiting", shown.pause);
@@ -173,7 +176,7 @@ export function setUp(world: World): Feature {
       ...recent.map((event) => {
         const button = make("button", { type: "button" }, make("span", { class: "year" }, formatYear(event.year)), eventText(event.text));
         button.addEventListener("click", () => world.showEvent(event));
-        return make("li", {}, button);
+        return make("li", {}, button, whyLine(event, store, (earlier) => world.showEvent(earlier)));
       }),
     );
     refreshButtons();

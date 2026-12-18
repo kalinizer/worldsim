@@ -6,6 +6,7 @@ import { matches, type Filter } from "./chronicle-filter";
 import { dot, element, make, refill } from "./dom";
 import { eventIcon, pinIcon } from "./icons";
 import { EVENT_TYPES, civColor, eventText, plural } from "./text";
+import { whyLine } from "./why";
 
 /** Rows added at a time while scrolling. */
 const PAGE = 100;
@@ -167,21 +168,26 @@ export class Chronicle {
     }
     const row = make(
       "button",
-      { type: "button", class: event.epoch ? "log-row epoch" : "log-row", title: "Show on the map", "aria-pressed": String(event.id === this.#picked) },
+      { type: "button", class: event.epoch ? "log-row epoch" : "log-row", title: "Show on the map", "data-id": String(event.id), "aria-pressed": String(event.id === this.#picked) },
       make("span", { class: "caption when" }, formatYear(event.year)),
       eventIcon(event.type),
       eventText(event.text),
       pinIcon() as unknown as HTMLElement,
     );
-    row.addEventListener("click", () => {
-      this.#picked = event.id;
-      for (const other of this.#scroll.querySelectorAll('[aria-pressed="true"]')) other.setAttribute("aria-pressed", "false");
-      row.setAttribute("aria-pressed", "true");
-      this.#jump(event);
-    });
-    const item = make("li", {}, row);
+    row.addEventListener("click", () => this.#pick(event));
+    const item = make("li", {}, row, whyLine(event, this.#store, (earlier) => this.#pick(earlier, true)));
     if (side === "top") century.list.prepend(item);
     else century.list.append(item);
+  }
+
+  /** Marks the row of an event and shows the event on the map. `scroll` also brings its row into view, if it has one. */
+  #pick(event: HistoryEvent, scroll = false): void {
+    this.#picked = event.id;
+    for (const other of this.#scroll.querySelectorAll('[aria-pressed="true"]')) other.setAttribute("aria-pressed", "false");
+    const row = this.#scroll.querySelector<HTMLElement>(`[data-id="${event.id}"]`);
+    row?.setAttribute("aria-pressed", "true");
+    if (scroll) row?.scrollIntoView({ block: "center" });
+    this.#jump(event);
   }
 
   #drawCounts(): void {

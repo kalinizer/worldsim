@@ -1178,3 +1178,39 @@ main {
   display: block;
   color: var(--text-secondary);
 }
+
+/* Why an event happened, and the earlier event behind it. */
+.why {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 8px var(--why-indent, 0);
+  font: 400 14px/20px var(--sans);
+  color: var(--text-secondary);
+}
+
+#chronicle-scroll .why {
+  --why-indent: 126px;
+  margin-right: 14px;
+}
+
+.timeline .why {
+  --why-indent: 108px;
+}
+
+.why .label {
+  margin-right: 6px;
+}
+
+.why-cause {
+  font: 400 14px/20px var(--sans);
+  text-align: left;
+}
+
+.why-cause strong {
+  font-weight: 600;
+}
+
+.why-cause:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}

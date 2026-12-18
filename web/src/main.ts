@@ -76,6 +76,7 @@ const civPanel = new CivPanel(store, {
   fullHistory: (civ) => openChronicle(true, civ),
   person: (id) => openPerson(id),
   jump: (region) => map?.jumpTo(region, covered()),
+  showEvent: (event) => showEvent(event),
 });
 
 function select(civ: number): void {
