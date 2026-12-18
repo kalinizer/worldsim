@@ -1268,8 +1268,8 @@ impl History {
         let land = &self.world.regions[region as usize];
         let points = &self.routes.routes[lane as usize].points;
         points
-            .chunks_exact(2)
-            .step_by(2)
+            .windows(2)
+            .step_by(4)
             .map(|p| {
                 let dx = crate::plates::across(f64::from(land.x), f64::from(p[0]));
                 let dy = f64::from(land.y) - f64::from(p[1]);
@@ -1999,7 +1999,7 @@ impl History {
             }
             let at_war = !self.wars_of(id).is_empty();
             let civ = self.civ_mut(id);
-            let step = if at_war { 0.003 } else { -0.0012 };
+            let step = if at_war { 0.0015 } else { -0.001 };
             civ.temper = (civ.temper + step).clamp(0.08, 0.95);
         }
     }
