@@ -1142,6 +1142,28 @@ impl History {
     }
 
     /// Multiplies what a region gives. 1 is neutral.
+    /// Regions of the volcanoes, in the order they were made.
+    pub fn volcano_regions(&self) -> Vec<u16> {
+        self.disasters.volcanoes.iter().map(|v| v.1).collect()
+    }
+
+    /// Regions and names of the volcanoes.
+    pub fn volcano_names(&self) -> Vec<(u16, String)> {
+        let list = &self.disasters.volcanoes;
+        list.iter()
+            .map(|&(site, region)| (region, self.sites[site as usize].name.clone()))
+            .collect()
+    }
+
+    /// Years of ash still to lie on a region.
+    pub fn ash_years_left(&self, region: u16) -> u8 {
+        self.disasters
+            .ash_left
+            .get(region as usize)
+            .copied()
+            .unwrap_or(0)
+    }
+
     pub fn disasters_food(&self, region: u16) -> f64 {
         self.disasters
             .ash_food
