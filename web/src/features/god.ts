@@ -5,6 +5,7 @@ import type { SkipEnd } from "../god-link";
 import { askToLoad, branchAt, dropSave, fromCode, keepSave, nextId, readSaves, toCode, type Round, type Save } from "../god-saves";
 import { FIRST_LAND_BIOME } from "../map/palette";
 import { pixelTexture } from "../map/view";
+import { getRequested } from "../settings";
 import { dot, make, refill } from "../ui/dom";
 import { civColor, formatPeople, plural, STAGES } from "../ui/text";
 import { formatYear } from "../year";
@@ -41,7 +42,7 @@ export function setUp(world: World): Feature {
     const view = god.frame?.view;
     if (!view || god.acts.length === 0) return;
     save = {
-      id: save?.id ?? nextId(readSaves(localStorage)), seed: info.seed, world: info.name, god: view.name, year: view.year,
+      id: save?.id ?? nextId(readSaves(localStorage)), seed: info.seed, settings: getRequested(), world: info.name, god: view.name, year: view.year,
       acts: [...god.acts], rounds, from: save?.from ?? 0,
     };
     keepSave(localStorage, save);
