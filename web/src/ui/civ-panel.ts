@@ -3,7 +3,7 @@ import type { Store } from "../store";
 import { formatYear } from "../year";
 import { TRADITIONS } from "../map/deep/traditions";
 import { dot, element, make, refill } from "./dom";
-import { formatWealth, ordinal, subjectsOf, blocsOf, wealthOf } from "./facts";
+import { formatWealth, lifespan, ordinal, subjectsOf, blocsOf, wealthOf } from "./facts";
 import { banner, sparkline } from "./icons";
 import { whyLine } from "./why";
 import { AGES, BLOC_KINDS, GOVERNMENTS, PATHS, RELATIONS, STAGES, civColor, eventText, formatPeople, paletteColor, plural } from "./text";
@@ -55,7 +55,7 @@ export class CivPanel {
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
     const ended = civ.endedYear;
     const capital = this.#store.settlements.get(civ.capital);
-    const lasted = (ended ?? this.#store.year) - civ.foundedYear;
+    const lasted = lifespan(civ, this.#store.year).years;
     const growth = Math.round(detail.growthPerDecade * 1000) / 10;
     const stat = (label: string, value: string, note: string, tone = "") =>
       make(

@@ -1198,6 +1198,7 @@ main {
 }
 
 .why .label {
+  display: inline;
   margin-right: 6px;
 }
 
