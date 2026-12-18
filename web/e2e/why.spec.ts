@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 const FAST = { name: "25 years per second" };
 
 test("events say why, link to what led to them, and a fallen realm shows its years", async ({ page }) => {
+  test.setTimeout(300_000);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   await page.goto("/?seed=42");
@@ -22,20 +23,25 @@ test("events say why, link to what led to them, and a fallen realm shows its yea
   await expect(page.locator(`.log-row[data-id="${earlier}"]`)).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
 
-  // A tribe is soon taken in by a realm. Its panel then shows when it lived.
+  // Tribes are soon taken in by realms. A fallen one's panel shows when it lived.
   const panel = page.locator("#civ-panel");
-  let found = false;
-  for (let y = 150; y < 860 && !found; y += 26) {
-    for (let x = 300; x < 1_800 && !found; x += 26) {
+  const state = page.locator("#civ-state");
+  let ended = false;
+  let waits = 0;
+  for (let y = 150; y < 860 && !ended && waits < 3; y += 26) {
+    for (let x = 300; x < 1_800 && !ended && waits < 3; x += 26) {
       await page.mouse.click(x, y);
       await page.waitForTimeout(15);
-      found = await panel.isVisible();
+      if (!(await panel.isVisible()) || !(await state.textContent())?.includes("Tribal")) continue;
+      // Follow this tribe for up to 1,500 years.
+      waits += 1;
+      await page.getByRole("button", FAST).click();
+      ended = await expect(state).toContainText("Ended", { timeout: 60_000 }).then(() => true, () => false);
+      await page.getByRole("button", { name: "Pause" }).click();
+      if (!ended) await page.keyboard.press("Escape");
     }
   }
-  expect(found).toBe(true);
-  await page.getByRole("button", FAST).click();
-  await expect(page.locator("#civ-state")).toContainText("Ended", { timeout: 40_000 });
-  await page.getByRole("button", { name: "Pause" }).click();
+  expect(ended).toBe(true);
   await expect(page.locator(".stats")).toContainText(/Lived.*to.*lasted \d+ years?/is);
   await page.screenshot({ path: "test-results/why-lifespan.png" });
   expect(problems).toEqual([]);

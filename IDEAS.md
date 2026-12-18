@@ -1,6 +1,6 @@
 # 1000 things we could add
 
-**✅ = works in the game now: 209 of 1,000.** Checked against the code on 2026-12-18, and only ticked when you can see, read or do it. Everything else is still just an idea.
+**✅ = works in the game now: 214 of 1,000.** Checked against the code on 2026-12-18, and only ticked when you can see, read or do it. Everything else is still just an idea.
 
 None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
@@ -50,10 +50,10 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 39. ✅ Ransom for captured kings
 40. ✅ Truces that end on a set year
 41. ✅ Proxy wars fought through smaller states
-42. Civil wars with two capitals
+42. ✅ Civil wars with two capitals
 43. ✅ War exhaustion that forces a peace
 44. ✅ Spies who open a city gate
-45. Elite guards who choose the next ruler
+45. ✅ Elite guards who choose the next ruler
 46. ✅ Desertion when pay runs out
 47. ✅ Veterans who settle conquered land
 48. ✅ Famous last stands by small armies
@@ -286,8 +286,8 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
 ## World creation
 
-251. A slider for how much ocean there is
-252. One giant continent
+251. ✅ A slider for how much ocean there is
+252. ✅ One giant continent
 253. Hundreds of small islands
 254. A frozen world
 255. A desert world
@@ -1048,7 +1048,7 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 929. A trade flow diagram
 930. A scoreboard by power
 931. A scoreboard by happiness
-932. A why button that explains each collapse
+932. ✅ A why button that explains each collapse
 933. Cause and effect chains for each event
 934. A glossary of words and names
 935. ✅ A page for each city, like an encyclopedia
