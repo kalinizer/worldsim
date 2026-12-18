@@ -395,6 +395,7 @@ impl History {
         history.begin_livelihood();
         history.begin_landscape();
         history.count_totals();
+        history.keep_customs();
         history.weigh_effects();
         history
     }

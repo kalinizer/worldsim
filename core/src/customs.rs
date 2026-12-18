@@ -125,12 +125,17 @@ impl History {
                 // Keep step with the population record, whatever put its first values there.
                 let want = self.civs[id as usize].record.len();
                 let w = &mut self.customs.ways[id as usize];
-                while w.history.len() < want {
-                    w.history.push(w.life.round() as u8);
+                if want == 0 {
+                    w.history.clear();
+                    continue;
                 }
-                while w.history.len() > want {
+                while w.history.len() >= want {
                     w.history.remove(0);
                 }
+                while w.history.len() + 1 < want {
+                    w.history.push(w.life.round() as u8);
+                }
+                w.history.push(w.life.round() as u8);
             }
         }
     }
@@ -207,7 +212,6 @@ impl History {
         w.schooling = (k - 1.3).max(0.0) / 8.0;
         if k >= 5.0 {
             w.flags |= DECIDED | MOVEMENT | SCHOOL_LAW;
-            w.banned = NONE;
         }
     }
 
@@ -216,9 +220,19 @@ impl History {
         if !major && self.civ(id).regions < 5 {
             return;
         }
-        let at = self.dice.customs.below(texts.len() as u32) as usize;
+        let start = self.dice.customs.below(texts.len() as u32) as usize;
+        let Some(text) = (0..texts.len())
+            .map(|i| &texts[(start + i) % texts.len()])
+            .find(|text| {
+                let len = text.chars().count();
+                len <= 120 && !text.contains("**") && !text.contains("  ")
+            })
+            .cloned()
+        else {
+            return;
+        };
         let region = self.civ(id).home;
-        self.log(event::POLITICS, &[id], region, major, texts[at].clone());
+        self.log(event::POLITICS, &[id], region, major, text);
     }
 
     fn reform_women(&mut self, id: u16) {
@@ -373,15 +387,25 @@ impl History {
             .get(id as usize)
             .cloned()
             .unwrap_or_default();
+        let mut history = w.history;
+        if let Some(civ) = self.civs.get(id as usize) {
+            let want = civ.record.len();
+            if history.len() > want {
+                history.drain(0..history.len() - want);
+            }
+            while history.len() < want {
+                history.insert(0, w.life.round().clamp(12.0, 90.0) as u8);
+            }
+        }
         contract::Livelihood {
-            life_expectancy: w.life as u8,
-            life_history: w.history,
+            life_expectancy: w.life.round().clamp(12.0, 90.0) as u8,
+            life_history: history,
             schooling: (w.schooling * 100.0).round() / 100.0,
             women_rights: w.women,
             bondage: w.bondage,
             bondage_ended: (w.bondage_ended != NONE).then_some(w.bondage_ended),
             child_work_banned: (w.banned != NONE).then_some(w.banned),
-            work_hours: w.hours as u8,
+            work_hours: w.hours.round().clamp(0.0, 255.0) as u8,
             staple: self
                 .life_facts(id)
                 .map(|f| f.staple.to_owned())

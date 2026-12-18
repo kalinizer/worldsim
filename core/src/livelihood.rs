@@ -2280,23 +2280,27 @@ impl History {
         let b = self.books(civ)?;
         let home = usize::from(self.civ(civ).home);
         let s = &self.livelihood;
+        let fit = s.fit.get(home)?;
         let ramp = s
             .ramp
             .get(usize::from(self.world.regions.get(home)?.landmass))?;
         let staple = (0..CROPS)
-            .map(|c| (s.fit.get(home).map_or(0.0, |fit| fit[c]) * ramp[c], c))
-            .fold(
-                (-1.0, 0),
-                |best, now| if now.0 > best.0 { now } else { best },
-            )
-            .1;
+            .map(|c| (fit[c] * ramp[c], c))
+            .filter(|&(score, _)| score > 0.0)
+            .fold(None, |best: Option<(f64, usize)>, now| {
+                if best.is_none_or(|b| now.0 > b.0) {
+                    Some(now)
+                } else {
+                    best
+                }
+            });
         Some(LifeFacts {
             medicine: medicine(b),
             hunger: b.hunger,
             plague_year: b.plague_seen,
             sick_until: b.sick_until,
             famine_until: b.famine_until,
-            staple: CROP_NAMES[staple],
+            staple: staple.map_or("", |(_, crop)| CROP_NAMES[crop]),
         })
     }
 }
