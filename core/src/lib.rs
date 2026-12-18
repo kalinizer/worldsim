@@ -15,6 +15,7 @@ mod gods;
 mod hash;
 mod history;
 mod learning;
+mod livelihood;
 mod memory;
 mod minds;
 mod names;

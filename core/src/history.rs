@@ -127,6 +127,7 @@ pub struct Dice {
     pub genius: Rng,
     pub warfare: Rng,
     pub minds: Rng,
+    pub livelihood: Rng,
 }
 
 pub struct History {
@@ -196,6 +197,7 @@ pub struct History {
     pub folk: crate::folk::FolkState,
     pub genius: crate::genius::GeniusState,
     pub minds: crate::minds::MindsState,
+    pub livelihood: crate::livelihood::LivelihoodState,
     pub blocs: crate::blocs::BlocState,
     pub warfare: crate::warfare::WarfareState,
     pub space: crate::space::SpaceState,
@@ -246,6 +248,7 @@ impl History {
                 memory: Rng::new(seed, Stream::Memory),
                 genius: Rng::new(seed, Stream::Genius),
                 minds: Rng::new(seed, Stream::Minds),
+                livelihood: Rng::new(seed, Stream::Livelihood),
                 warfare: Rng::new(seed, Stream::Warfare),
             },
             owner: vec![0; slots],
@@ -297,6 +300,7 @@ impl History {
             folk: Default::default(),
             genius: Default::default(),
             minds: Default::default(),
+            livelihood: Default::default(),
             blocs: Default::default(),
             warfare: Default::default(),
             space: Default::default(),
@@ -328,6 +332,7 @@ impl History {
         history.begin_blocs();
         history.begin_warfare();
         history.begin_space();
+        history.begin_livelihood();
         history.count_totals();
         history.weigh_effects();
         history
@@ -352,6 +357,7 @@ impl History {
         self.work_and_trade();
         self.keep_routes();
         self.build_works();
+        self.earn_a_living();
         self.reach_for_space();
         // Power.
         self.make_plans();
@@ -880,6 +886,7 @@ impl History {
             &dice.genius,
             &dice.minds,
             &dice.warfare,
+            &dice.livelihood,
         ] {
             hasher.u128(rng.position());
         }
@@ -994,6 +1001,7 @@ impl History {
         self.folk.hash(hasher);
         self.genius.hash(hasher);
         self.minds.hash(hasher);
+        self.livelihood.hash(hasher);
         self.blocs.hash(hasher);
         self.warfare.hash(hasher);
         self.space.hash(hasher);
