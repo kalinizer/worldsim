@@ -81,6 +81,7 @@ impl History {
                 self.space_effect(id),
                 self.minds_effect(id),
                 self.livelihood_effect(id),
+                self.envoys_effect(id),
                 self.gods_effect(id),
             ]
             .into_iter()

@@ -66,8 +66,9 @@ impl History {
             * temper
             * edge.min(2.5)
             * if rival { 2.6 } else { 0.5 }
-            * self.will_to_fight(attacker, defender);
-        if self.dice.war.chance(odds) {
+            * self.will_to_fight(attacker, defender)
+            * self.envoys_war_odds(attacker, defender);
+        if self.dice.war.chance(odds) && !self.envoys_talk_down(attacker, defender) {
             self.declare_war(attacker, defender);
         }
     }
@@ -97,6 +98,9 @@ impl History {
         };
         let major = self.civ(attacker).stage.min(self.civ(defender).stage) >= stage::KINGDOM;
         let (cause, why) = self.war_cause(goal, attacker);
+        let (cause, why) = self
+            .envoys_cause(attacker, defender)
+            .unwrap_or((cause, why.to_owned()));
         let declared = self.log_why(
             event::WAR,
             &[attacker, defender],
@@ -104,8 +108,9 @@ impl History {
             major,
             text,
             cause,
-            why,
+            &why,
         );
+        self.envoys_war_declared(attacker, defender, declared);
         self.trace_set(trace::WAR, pair_key(attacker, defender), declared);
 
         // Friends of the defender may step in.
@@ -523,6 +528,7 @@ impl History {
         );
         self.trace_set(trace::DEFEAT, u32::from(loser), peace);
         self.note_peace(winner, loser, gained, years);
+        self.envoys_after_peace(winner, loser, gained, years, peace);
     }
 
     /// Ends every war of a civ, for example before it splits apart.

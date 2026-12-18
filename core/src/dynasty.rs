@@ -310,6 +310,23 @@ impl History {
     }
 
     /// Whether the crown of a realm is in dispute right now.
+    /// The name of the ruling house of a realm, if it has one.
+    pub fn house_of(&self, civ: u16) -> Option<&str> {
+        let court = self.dynasty.courts.get(&civ)?;
+        Some(court.house.as_str()).filter(|house| !house.is_empty())
+    }
+
+    /// Counts a person among the kin of a realm's ruler, so the crown may pass to them.
+    pub fn adopt_kin(&mut self, civ: u16, person: u32) -> bool {
+        match self.dynasty.courts.get_mut(&civ) {
+            Some(court) => {
+                court.kin.push(person);
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn crown_in_dispute(&self, id: u16) -> bool {
         self.dynasty
             .courts
@@ -1141,6 +1158,7 @@ impl History {
                 _ => format!("The rulers of *{na}* and *{nb}* were wed."),
             };
             let region = self.pacts[&(a, b)].focus;
+            self.envoys_wed(a, b);
             self.speak(&[a, b], region, false, 0.12, text);
         }
     }
