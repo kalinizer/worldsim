@@ -3,7 +3,7 @@
 use crate::{
     contract::{biome, event, size, stage, status},
     diplomacy::{War, pair},
-    history::History,
+    history::{History, pair_key, trace},
     warfare::{Fields, Line},
 };
 
@@ -96,7 +96,17 @@ impl History {
             _ => self.goal_line(goal, attacker, defender, focus, &name),
         };
         let major = self.civ(attacker).stage.min(self.civ(defender).stage) >= stage::KINGDOM;
-        self.log(event::WAR, &[attacker, defender], focus, major, text);
+        let (cause, why) = self.war_cause(goal, attacker);
+        let declared = self.log_why(
+            event::WAR,
+            &[attacker, defender],
+            focus,
+            major,
+            text,
+            cause,
+            why,
+        );
+        self.trace_set(trace::WAR, pair_key(attacker, defender), declared);
 
         // Friends of the defender may step in.
         for ally in self.contacts_of(defender) {
@@ -114,7 +124,17 @@ impl History {
                 self.begin_war(ally, attacker, name.clone());
                 let helper = self.civ(ally).name.clone();
                 let text = format!("*{helper}* honored its oath and joined *{d}* against *{a}*.");
-                self.log(event::WAR, &[ally, defender, attacker], focus, false, text);
+                let oath = "an oath to defend its ally";
+                let declared = self.trace_of(trace::WAR, pair_key(attacker, defender), 1);
+                self.log_why(
+                    event::WAR,
+                    &[ally, defender, attacker],
+                    focus,
+                    false,
+                    text,
+                    declared,
+                    oath,
+                );
             }
         }
     }
@@ -340,8 +360,12 @@ impl History {
                             _ => format!("*{w}* sacked *{place}*, and the court of *{l}* fled."),
                         },
                     };
-                    let event = self.log(event::WAR, &[winner, loser], region, true, text);
+                    let war = self.trace_of(trace::WAR, pair_key(winner, loser), 400);
+                    let why = fit("lost the war with ", &w);
+                    let event =
+                        self.log_why(event::WAR, &[winner, loser], region, true, text, war, &why);
                     self.mark_key(loser, event);
+                    self.trace_set(trace::LOST_CAPITAL, u32::from(loser), event);
                 }
             } else if walled || self.dice.war.chance(0.4) {
                 let fields = Fields {
@@ -411,8 +435,22 @@ impl History {
                 _ => format!("The last ruler of *{l}* surrendered the crown to *{w}*."),
             },
         };
-        let event = self.log(event::WAR, &[winner, loser], region, true, text);
+        // A lost capital is the nearer cause, if there was one.
+        let lost = self.trace_of(trace::LOST_CAPITAL, u32::from(loser), 60);
+        let war = self.trace_of(trace::WAR, pair_key(winner, loser), 400);
+        let cause = if lost != 0 { lost } else { war };
+        let why = fit("lost the war with ", &w);
+        let event = self.log_why(
+            event::WAR,
+            &[winner, loser],
+            region,
+            true,
+            text,
+            cause,
+            &why,
+        );
         self.mark_key(loser, event);
+        self.trace_set(trace::FALL, u32::from(loser), event);
         // What the conquered knew is not lost.
         let gain = 0.25 * (self.civ(loser).knowledge - self.civ(winner).knowledge).max(0.0);
         self.civ_mut(winner).knowledge += gain;
@@ -468,7 +506,22 @@ impl History {
                 (None, _) => format!("After {years} years of war, *{w}* and *{l}* made peace."),
             }
         };
-        self.log(event::WAR, &[winner, loser], focus, gained >= 3, text);
+        let war = self.trace_of(trace::WAR, pair_key(winner, loser), 400);
+        let why = if gained >= 3 {
+            format!("the victor kept {gained} border lands")
+        } else {
+            "neither side could win".to_owned()
+        };
+        let peace = self.log_why(
+            event::WAR,
+            &[winner, loser],
+            focus,
+            gained >= 3,
+            text,
+            war,
+            &why,
+        );
+        self.trace_set(trace::DEFEAT, u32::from(loser), peace);
         self.note_peace(winner, loser, gained, years);
     }
 
@@ -484,5 +537,15 @@ impl History {
             self.make_peace(key);
         }
         debug_assert!(self.civ(id).stage > stage::TRIBE);
+    }
+}
+
+/// `lead` followed by a name, or `lead` alone when the two would not fit in a why.
+pub fn fit(lead: &str, name: &str) -> String {
+    let text = format!("{lead}{name}");
+    if text.chars().count() <= 60 {
+        text
+    } else {
+        lead.trim_end().to_owned()
     }
 }

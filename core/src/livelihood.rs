@@ -19,7 +19,7 @@ use crate::{
     economy::Good,
     effects::Effect,
     hash::StateHasher,
-    history::History,
+    history::{History, trace},
     worldgen::latitude,
 };
 
@@ -481,6 +481,23 @@ impl History {
             .find(|text| text.chars().count() <= 120)?
             .clone();
         Some(self.log(kind, civs, region, major, text))
+    }
+
+    /// Like `report_living`, with the earlier event behind the story and a few words on why.
+    #[allow(clippy::too_many_arguments)]
+    fn report_why(
+        &mut self,
+        kind: u8,
+        civs: &[u16],
+        region: u16,
+        major: bool,
+        texts: &[String],
+        cause: u32,
+        why: &str,
+    ) -> Option<u32> {
+        let event = self.report_living(kind, civs, region, major, texts)?;
+        self.set_why(cause, why);
+        Some(event)
     }
 
     /// Counts one more civ with this story. Returns whether it is the world's first, and
@@ -1785,6 +1802,16 @@ impl History {
                 && self.livelihood.scar[r as usize] <= 0.7
         });
         let (civ, home) = (self.civ_name(id), self.civ(id).home);
+        let (why, cause) = if rot {
+            ("a harvest lost to blight", 0)
+        } else if dry {
+            (
+                "the rains failed",
+                self.trace_of(trace::HUNGER, u32::from(id), 15),
+            )
+        } else {
+            ("more mouths than the fields could feed", 0)
+        };
         let texts = if rot {
             vec![
                 format!("The crops rotted in the fields, and famine spread through *{civ}*."),
@@ -1803,7 +1830,11 @@ impl History {
                 format!("*{civ}* had grown past what its fields could feed, and famine followed."),
             ]
         };
-        self.report_living(event::COLLAPSE, &[id], home, false, &texts);
+        if let Some(famine) =
+            self.report_why(event::COLLAPSE, &[id], home, false, &texts, cause, why)
+        {
+            self.trace_set(trace::HUNGER, u32::from(id), famine);
+        }
     }
 
     /// Rich in oil and gold, poor in order.
