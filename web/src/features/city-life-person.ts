@@ -1,10 +1,22 @@
 import { factsUntil, isHard, memorable, TAG_NAME, type Fact, type Tag } from "./city-life-facts";
 import { article, capital, fill, hash, pick, pickFresh } from "./city-life-hash";
-import { dressOf, foodOf, jobsOf, lifeAt, petsOf, relative, year } from "./city-life-base";
+import { dressOf, jobsOf, lifeAt, petsOf, relative, stapleOf, year } from "./city-life-base";
 import { familyName, personName } from "./city-life-names";
 import type { Item, Owner, PersonCard, Pick, TownContext } from "./city-life-types";
 
 const AGES = [11, 16, 21, 26, 31, 36, 42, 49, 56, 64, 73];
+
+/** Keeps a witness or bystander's age within what the core says people live in that year. */
+function capAge(ctx: TownContext, at: number, age: number): number {
+  const expected = lifeAt(ctx, at);
+  return expected === null ? age : Math.max(5, Math.min(age, Math.round(expected * 1.3)));
+}
+
+/** Oldest age a town could plausibly hold in a year, or 0 when the core has not said. */
+function oldestAge(ctx: TownContext, at: number): number {
+  const expected = lifeAt(ctx, at);
+  return expected === null ? 0 : Math.max(5, Math.round(expected * 1.3));
+}
 
 /** A lived moment, in the person's own words, for each kind of thing that can happen to a town. Three or more each. */
 const MOMENTS: Readonly<Record<Tag, readonly string[]>> = {
@@ -106,20 +118,20 @@ function slots(ctx: TownContext, name: string, fact: Fact, born: number, seed: n
 /** The job of a person of this age. Children and the very old have their own. */
 export function jobOf(ctx: TownContext, age: number, seed: number): string {
   if (age < 13) {
-    if (ctx.civAge >= 5) return "a schoolchild";
-    if (ctx.civAge === 4 && ctx.size >= 6) return "a child hired at the mill";
-    return pick(["a child who minds the animals", "a child who carries water", "a child who helps in the shop", "a child who runs errands"], seed, 5);
+    if (ctx.life && ctx.life.schooling >= 0.8) return "a schoolchild";
+    return "a child";
   }
   const trade = pick(jobsOf(ctx), seed, 6);
-  return age >= 62 && hash(seed, 8) % 2 === 0 ? `a retired ${trade}` : article(trade);
+  return article(trade);
 }
 
 /** Someone who lives in the town in the given year: a name, a trade, a short life tied to what happened. */
 export function buildPerson(ctx: TownContext, pickOf: Pick): PersonCard {
   const at = Math.min(pickOf.year, ctx.endedYear ?? pickOf.year);
   const seed = hash(ctx.id, pickOf.nth, at);
-  const ceiling = Math.round((lifeAt(ctx, at) ?? 60) * 1.3);
-  const eligible = AGES.filter((age) => age <= Math.max(14, ceiling));
+  const expected = lifeAt(ctx, at);
+  const ceiling = expected === null ? null : Math.round(expected * 1.3);
+  const eligible = ceiling === null ? AGES : AGES.filter((age) => age <= Math.max(14, ceiling));
   const age = pick(eligible, seed, 4);
   const born = at - age;
   const name = personName(ctx.culture, born, seed);
@@ -144,22 +156,20 @@ export function buildPerson(ctx: TownContext, pickOf: Pick): PersonCard {
   for (const fact of lived) story.push(fill(pickFresh(MOMENTS[fact.tag], used, seed, fact.id), slots(ctx, name, fact, born, seed)));
   if (lived.length === 0) story.push(fill(pick(CALM, seed, 10), { name, town: ctx.name }));
 
-  const food = foodOf(ctx.culture);
+  const food = stapleOf(ctx);
   const pet = pick(petsOf(ctx.culture), seed, 12);
-  story.push(
-    fill(
-      pick(
-        [
-          "{name} is {job}. Supper is {food}, and at home there is {pet}.",
-          "These days {name} is {job}, eats {food} most nights, and keeps {pet}.",
-          "{name} is {job}. The house has {pet} and a pot of {food} on the fire.",
-        ],
-        seed,
-        13,
-      ),
-      { name, job, food: food.grain, pet },
-    ),
-  );
+  const lines = food
+    ? [
+        "{name} is {job}. Supper is {food}, and at home there is {pet}.",
+        "These days {name} is {job}, eats {food} most nights, and keeps {pet}.",
+        "{name} is {job}. The house has {pet} and a pot of {food} on the fire.",
+      ]
+    : [
+        "{name} is {job}, and at home there is {pet}.",
+        "These days {name} is {job}, and keeps {pet}.",
+        "{name} is {job}. The house has {pet}.",
+      ];
+  story.push(fill(pick(lines, seed, 13), { name, job, food: food ?? "", pet }));
   return { name, age, job, year: at, story, facts: [...earlier, ...lived], look: { id: hash(ctx.id, pickOf.nth, at, 77) % 100000 + 1, age } };
 }
 
@@ -190,7 +200,7 @@ export function witnesses(ctx: TownContext, at: number): Item[] {
   const items: Item[] = [];
   const used = new Set<string>();
   for (const fact of memorable(factsUntil(ctx.facts, at), 4)) {
-    const age = pick([9, 14, 19, 24, 31, 40], ctx.id, fact.id);
+    const age = capAge(ctx, fact.year, pick([9, 14, 19, 24, 31, 40], ctx.id, fact.id));
     const who = someone(ctx, hash(ctx.id, fact.id, 370), fact.year, age);
     items.push({ kind: "label", text: `${year(fact.year)}: ${fact.text}` });
     items.push({ kind: "quote", text: fill(pickFresh(WITNESS[fact.tag], used, ctx.id, fact.id, 3), { age, kin: relative(ctx.id, fact.id, 5).bare }), by: `${who.name}, ${who.job}` });
@@ -214,12 +224,15 @@ const KIND: Readonly<Record<string, readonly string[]>> = {
 export function kindnesses(ctx: TownContext, at: number): Item[] {
   const items: Item[] = [];
   const used = new Set<string>();
+  const grain = stapleOf(ctx);
   const hard = memorable(factsUntil(ctx.facts, at).filter((fact) => fact.tag in KIND), 4);
   for (const fact of hard) {
-    const who = someone(ctx, hash(ctx.id, fact.id, 375), fact.year, 30);
+    const age = capAge(ctx, fact.year, 30);
+    const who = someone(ctx, hash(ctx.id, fact.id, 375), fact.year, age);
     const tag = fact.tag;
+    const lines = KIND[tag]!.filter((line) => grain !== null || (!line.includes("{grain}") && !line.includes("grain")));
     items.push({ kind: "label", text: `${year(fact.year)}: ${fact.text}` });
-    items.push({ kind: "p", text: fill(pickFresh(KIND[tag]!, used, ctx.id, fact.id, 4), { name: who.name, job: who.job, town: ctx.name, grain: ctx.life?.staple || "grain" }) });
+    items.push({ kind: "p", text: fill(pickFresh(lines, used, ctx.id, fact.id, 4), { name: who.name, job: who.job, town: ctx.name, grain: grain ?? "" }) });
   }
   return items;
 }
@@ -240,9 +253,9 @@ export function oneStreet(ctx: TownContext, at: number): Item[] {
   const seed = hash(ctx.id, at, 369);
   const age = Math.max(0, Math.min(7, ctx.civAge));
   const fact = memorable(factsUntil(ctx.facts, at).filter(isHard), 1)[0];
-  const beggar = someone(ctx, hash(seed, 1), at, 60);
-  const lord = someone(ctx, hash(seed, 2), at, 45);
-  const trader = someone(ctx, hash(seed, 3), at, 38);
+  const beggar = someone(ctx, hash(seed, 1), at, capAge(ctx, at, 60));
+  const lord = someone(ctx, hash(seed, 2), at, capAge(ctx, at, 45));
+  const trader = someone(ctx, hash(seed, 3), at, capAge(ctx, at, 38));
   const rank = pick(NOBLE[age]!, seed, 4);
   const goods = ctx.goods[0]?.toLowerCase() ?? "cloth";
   const cause = fact ? `lost everything in ${TAG_NAME[fact.tag]} of ${year(fact.year)}` : "has no kin left in town";
@@ -266,16 +279,23 @@ export function remembered(ctx: TownContext, at: number): Item[] {
 }
 
 function rememberLost(ctx: TownContext, at: number, lost: Owner): Item[] {
-  const ago = at - (lost.to ?? at);
   const seed = hash(ctx.id, lost.civ, 371);
-  const old = someone(ctx, seed, at, 74);
-  const years = Math.max(1, ago);
+  const oldest = oldestAge(ctx, at);
+  const years = Math.max(1, at - (lost.to ?? at));
+  // The name shown is a resident's name; the age comes only from what the core says
+  // people live, and a memory that must be older than any resident is told as a story kept.
+  const oldAge = oldest === 0 ? 30 : Math.max(13, oldest);
+  const old = someone(ctx, seed, at, oldAge);
   const ended = lost.gone ? `${lost.name} is no more` : `${ctx.name} belongs to another realm now`;
-  if (years < 72) {
-    const age = Math.max(5, Math.min(35, 74 - years));
+  if (oldest === 0 || years <= oldest - 5) {
+    const age = oldAge - years;
+    const was = oldest === 0 ? "" : `I was ${age} when `;
+    const line = oldest === 0
+      ? pick([`My parents told me of the day their banners came down in ${year(lost.to!)}. The day after, the tax collector had a new coat.`, `${lost.name} was ours for ${lost.to! - lost.from} years, and the old ones still miss the way the roads were kept.`, `The old ones remember when it ended, in ${year(lost.to!)}. Children now ask what it was like, as if it were a story.`], seed, 2)
+      : pick([`${was}their banners came down in ${year(lost.to!)}. The day after, the tax collector had a new coat.`, `${was}${lost.name} was ours for ${lost.to! - lost.from} years, and I miss the way the roads were kept.`, `${was}it ended, in ${year(lost.to!)}. Children now ask me what it was like, as if it were a story.`], seed, 2);
     return [
-      { kind: "p", text: `${old.name}, a retired ${old.job}, is the last in ${ctx.name} who remembers ${lost.name}. ${capital(ended)}.` },
-      { kind: "quote", text: pick([`I was ${age} when their banners came down in ${year(lost.to!)}. The day after, the tax collector had a new coat.`, `I was ${age}. ${lost.name} was ours for ${lost.to! - lost.from} years, and I miss the way the roads were kept.`, `I was ${age} when it ended, in ${year(lost.to!)}. Children now ask me what it was like, as if it were a story.`], seed, 2), by: old.name },
+      { kind: "p", text: `${old.name}, ${old.job}, is the last in ${ctx.name} who remembers ${lost.name}. ${capital(ended)}.` },
+      { kind: "quote", text: line, by: old.name },
     ];
   }
   return [
@@ -336,6 +356,6 @@ export function familyShop(ctx: TownContext, at: number): Item[] {
   const stayed = memorable(factsUntil(ctx.facts, at).filter((fact) => fact.year >= since && isHard(fact)), 3);
   const items: Item[] = [{ kind: "p", text: `The ${family} ${trade} on the main street of ${ctx.name} has stayed in one family since about ${year(since)}, ${years} years and ${gens} generations of the family.` }];
   for (const fact of stayed) items.push({ kind: "p", text: pick([`It stayed open through ${TAG_NAME[fact.tag]} of ${year(fact.year)}.`, `The shutters were closed in ${year(fact.year)}, for ${TAG_NAME[fact.tag]}, and opened again.`, `It is said that after ${TAG_NAME[fact.tag]} of ${year(fact.year)}, the family sold the lamps to keep the door.`], seed, fact.id) });
-  items.push({ kind: "p", text: pick(["The sign has been repainted nine times. The counter is the original.", "A child of the house is always at the counter by ten, and takes over by thirty.", "They say the oldest ledger is in a language no one reads now."], seed, 4) });
+  items.push({ kind: "p", text: pick(["The sign has been repainted nine times. The counter is the original.", "The same family has kept the counter through every good and bad year.", "They say the oldest ledger is in a language no one reads now."], seed, 4) });
   return items;
 }

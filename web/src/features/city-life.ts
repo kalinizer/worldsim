@@ -30,11 +30,12 @@ export function lifeView(world: World): { element: HTMLElement; update(s: Settle
   const livesOf = (civ: number): Livelihood | null => {
     const have = lives.get(civ);
     if ((!have || world.store.year - have.year > 25) && !asking.has(civ)) {
+      const at = world.store.year;
       asking.add(civ);
       void world.askCiv(civ).then((answer) => {
         asking.delete(civ);
         if (!answer) return;
-        lives.set(civ, { year: world.store.year, life: answer.life });
+        lives.set(civ, { year: at, life: answer.life });
         signature = "";
         if (last) update(last.s, last.detail);
       });
@@ -105,18 +106,23 @@ export function lifeView(world: World): { element: HTMLElement; update(s: Settle
       signature = "";
     }
     const at = chosen ?? meetingYear(world.store.year, s.endedYear, s.foundedYear);
-    const sees = [s.id, at, detail.events.length, detail.owners.length, s.civ].join("|");
+    const sees = JSON.stringify([
+      s.id, s.name, s.civ, s.size, s.population, s.foundedYear, s.endedYear, s.formerNames,
+      at, detail.biome, detail.river, detail.coast, detail.faith, detail.folk, detail.goods,
+      detail.events.length, detail.owners.length, detail.populationHistory.length,
+      Math.floor(world.store.year / 10),
+    ]);
     if (base === null || sees !== baseSignature) {
       baseSignature = sees;
       base = townContext(world.store, s, detail, WORLD_WIDTH, world.store.year);
     }
     const life = livesOf(base.civId);
     const foreignLife = base.foreign ? livesOf(base.foreign.civId) : null;
-    const next = [sees, nth, lives.get(base.civId)?.year, foreignLife ? 1 : 0].join("|");
+    const next = [sees, nth, lives.get(base.civId)?.year, lives.get(base.foreign?.civId ?? 0)?.year].join("|");
     if (next === signature) return;
     signature = next;
     const civ = world.store.civs.get(base.civId);
-    const ctx: TownContext = { ...base, life, foreignLife, lifeYear: civ?.endedYear ?? world.store.year };
+    const ctx: TownContext = { ...base, life, foreignLife, lifeYear: civ?.endedYear ?? lives.get(base.civId)?.year ?? world.store.year };
     render(ctx, buildLife(ctx, { nth, year: at }), at);
   };
 

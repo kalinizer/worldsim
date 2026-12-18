@@ -107,18 +107,6 @@ export const DAY: readonly (readonly [readonly string[], readonly string[], read
   ],
 ];
 
-/** School, per age: more than one form for the stage at which it first appears. */
-export const SCHOOL: readonly (readonly string[])[] = [
-  ["There are no schools. Elders teach the young at the fire, and children learn by following.", "Children learn the land, the animals and the stories from their kin, and nothing is written."],
-  ["A few boys from rich homes learn to read from a scribe, and the rest learn a trade at home.", "Writing belongs to the temple and the court, and a few learn it in return for service."],
-  ["Monks and priests teach reading to a handful, and a guild takes boys as apprentices at about twelve.", "A church or temple school takes the clever poor, and the rest learn by doing."],
-  ["Dame schools and parish schools teach reading, and merchants hire tutors for their sons.", "Children of seafarers learn numbers and charts from the pilots, and a few go to a grammar school."],
-  ["Charity schools and then free schools open, and night classes fill with tired workers.", "Schooling is patchy: some children attend, some are at the factory by nine."],
-  ["School is required until about fourteen, and it has a bell, a bench and a uniform.", "A state school teaches reading, sums and the national story, and a few go on to college."],
-  ["Most young people study to eighteen or later, and the classroom has screens in it.", "School is long, and degrees are the price of a good job, and of debt."],
-  ["Children learn in the same domes where they live, and lessons come from far-off teachers by link.", "School is part lesson, part shift, and children learn to repair the air plant from twelve."],
-];
-
 /** Women's place, five steps. A realm may be early or late for its age. */
 export const WOMEN: readonly string[] = [
   "Women have no say in law. Fathers and husbands speak for them, and what they own is theirs only by custom.",
@@ -135,19 +123,4 @@ export const BONDAGE: readonly string[] = [
   "Debt can bind a person to a creditor, and a family can be held until the sum is paid. The courts enforce it.",
   "Many people here are bound to the land or to a master, and their children are bound too. The law backs the owner.",
   "People are bought and sold here, and the law protects the owner. Those held have no say in who owns them.",
-];
-
-/** After bondage has ended, a few plain lines about what came next. */
-export const AFTER_BONDAGE: readonly string[] = [
-  "Many of those freed had no land and no pay, and some went back to work for their old owners.",
-  "The old owners were slow to give up what they held, and the law was often ignored for years.",
-  "Forced work still hides in debts and contracts, and the courts hear cases of it.",
-];
-
-/** Children and factory work, for the ages before there are factories. */
-export const CHILD_EARLY: readonly string[] = [
-  "Children work from the age they can carry a basket, and no one calls it work.",
-  "Children herd, fetch and carry from five, and are taken for a season to the field at eight.",
-  "Children of ten are bound to a master for a term, and the family is paid in goods.",
-  "Boys of ten go to sea as cabin boys, and girls go into service in the houses of the rich.",
 ];

@@ -35,8 +35,8 @@ export function buildLife(ctx: TownContext, pickOf: Pick): Life {
 
 /** The year a meeting happens in unless the visitor chooses one: now, in steps of ten years so the text stays put. */
 export function meetingYear(nowYear: number, endedYear: number | null, foundedYear: number): number {
-  if (endedYear !== null) return Math.max(foundedYear + 1, endedYear - 1);
-  return Math.max(foundedYear + 1, Math.min(nowYear, Math.floor(nowYear / 10) * 10));
+  if (endedYear !== null) return Math.min(endedYear, Math.max(foundedYear + 1, endedYear - 1));
+  return Math.min(nowYear, Math.max(foundedYear + 1, Math.min(nowYear, Math.floor(nowYear / 10) * 10)));
 }
 
 /** Everything a town knows, taken from what the page already holds. */

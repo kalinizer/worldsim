@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { factsUntil, tagOf, type Fact, type Tag } from "../src/features/city-life-facts";
 import { buildLife, meetingYear } from "../src/features/city-life-build";
+import { jobOf } from "../src/features/city-life-person";
 import { jobChanges, jobsOf, lifeAt } from "../src/features/city-life-base";
 import { popularNames } from "../src/features/city-life-names";
 import type { Livelihood } from "../src/contract";
@@ -145,6 +146,32 @@ describe("culture and age", () => {
     const keys = buildLife(make({ life: null, foreignLife: null }), { nth: 0, year: 900 }).sections.map((section) => section.key);
     expect(keys).not.toContain("rights");
     expect(keys).not.toContain("years");
+  });
+});
+
+describe("never guesses what the core has not said", () => {
+  it("leaves out schooling, hours, child work, rights and years without life", () => {
+    const life = buildLife(make({ life: null, foreignLife: null }), { nth: 0, year: 900 });
+    const items = life.sections.flatMap((section) => section.items);
+    const labels = items.filter((item) => item.kind === "label").map((item) => item.text);
+    expect(labels).not.toContain("School");
+    expect(labels).not.toContain("Hours of work");
+    expect(labels).not.toContain("Children and work");
+    expect(labels.some((label) => label.startsWith("Women, in"))).toBe(false);
+    expect(labels.some((label) => label.startsWith("Bondage, in"))).toBe(false);
+    expect(items.some((item) => item.kind !== "label" && item.text.includes("years of life"))).toBe(false);
+  });
+
+  it("dates rights by the year the core's record is for, not by the page's clock", () => {
+    const life = buildLife(make({ nowYear: 900, lifeYear: 870 }), { nth: 0, year: 900 });
+    const rights = JSON.stringify(life.sections.find((section) => section.key === "rights")!.items);
+    expect(rights).toContain("870 CE");
+    expect(rights).not.toContain("900 CE");
+  });
+
+  it("calls a child a schoolchild only when the core says most go to school", () => {
+    expect(jobOf(make({ life: { ...LIFE, schooling: 0.2 } }), 8, 3)).toBe("a child");
+    expect(jobOf(make({ life: { ...LIFE, schooling: 0.9 } }), 8, 3)).toBe("a schoolchild");
   });
 });
 

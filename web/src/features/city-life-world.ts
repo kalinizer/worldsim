@@ -1,8 +1,8 @@
 import { GOVERNMENTS } from "../ui/text";
 import { TRADITIONS } from "../map/deep/traditions";
-import { AFTER_BONDAGE, BONDAGE, CHILD_EARLY, DAY, SCHOOL, WOMEN } from "./city-life-ages";
+import { BONDAGE, DAY, WOMEN } from "./city-life-ages";
 import { COMING, COMING_AGE, FUNERAL, FUNERAL_AGE, WEDDING, WEDDING_AGE } from "./city-life-culture";
-import { climateOf, dressOf, foodOf, jobChanges, lower, petsOf, row, year } from "./city-life-base";
+import { climateOf, dressOf, foodOf, jobChanges, lower, petsOf, row, stapleOf, year } from "./city-life-base";
 import { factsUntil, isHard, TAG_NAME } from "./city-life-facts";
 import { article, capital, fill, hash, pick, pickSome } from "./city-life-hash";
 import { ERA, popularNames, personName } from "./city-life-names";
@@ -15,7 +15,7 @@ const clampAge = (age: number): number => Math.max(0, Math.min(7, age));
 export function aDay(ctx: TownContext): Item[] {
   const food = foodOf(ctx.culture);
   const parts = DAY[clampAge(ctx.civAge)]!;
-  const values = { food: food.grain, drink: food.drink, town: ctx.name };
+  const values = { food: stapleOf(ctx) ?? "grain", drink: food.drink, town: ctx.name };
   return parts.map((variants, index) => {
     const label = ["Morning", "Midday", "Evening"][index]!;
     const line = fill(pick(variants, ctx.id, index, 354), values);
@@ -26,6 +26,7 @@ export function aDay(ctx: TownContext): Item[] {
 /** Typical meals (357): from the culture, the coast and river, the town's goods and the age. */
 export function meals(ctx: TownContext): Item[] {
   const food = foodOf(ctx.culture);
+  const grain = stapleOf(ctx) ?? "grain";
   const age = clampAge(ctx.civAge);
   const seed = hash(ctx.id, 357);
   const goods = ctx.goods.map((good) => good.toLowerCase());
@@ -36,8 +37,8 @@ export function meals(ctx: TownContext): Item[] {
   if (goods.includes("salt")) extras.push("meat salted in the autumn to last the year");
   if (goods.includes("grain") && ctx.life?.staple) extras.push(`${ctx.life.staple} in more shapes than anyone can count`);
   const kitchen = ["cooked on an open fire", "cooked in a clay pot", "cooked in a pot on the hearth", "cooked on a coal range", "cooked on gas rings", "heated in a box with a timer", "ordered by phone and brought to the door", "grown in trays in the next corridor"][age]!;
-  const morning = pick([`${capital(food.grain)} with ${food.drink}.`, `A slice of ${food.grain}, and ${food.drink}.`, `${capital(food.drink)} and ${food.grain}, standing up.`], seed, 3);
-  const main = pick([`${capital(food.side)} and ${food.grain}, ${kitchen}.`, `A bowl of ${food.side}, ${kitchen}, with ${food.grain} to mop it up.`, `${capital(food.grain)} and ${food.side}, ${kitchen}.`], seed, 4);
+  const morning = pick([`${capital(grain)} with ${food.drink}.`, `A slice of ${grain}, and ${food.drink}.`, `${capital(food.drink)} and ${grain}, standing up.`], seed, 3);
+  const main = pick([`${capital(food.side)} and ${grain}, ${kitchen}.`, `A bowl of ${food.side}, ${kitchen}, with ${grain} to mop it up.`, `${capital(grain)} and ${food.side}, ${kitchen}.`], seed, 4);
   const items = [para(`Breakfast: ${morning}`), para(`Main meal: ${main}`)];
   if (extras.length > 0) items.push(para(`${capital(extras.join("; "))}.`));
   const poor = ["Hunger is a season, not an accident.", "The poor eat the same meal as the rich without the meat.", "In lean years bread is cut with bark and acorns.", "The ships bring food from afar that few can afford.", "Tinned food has arrived, and cheap sugar.", "Food is cheap and plentiful, and many eat badly by choice.", "Food comes from three continents and spoils in the fridge.", "Every meal is counted in the ledger of the shared kitchen."][age]!;
@@ -74,34 +75,26 @@ export function customs(ctx: TownContext): Item[] {
 
 const schoolWords = (share: number): string => {
   if (share < 0.02) return "Almost no child goes to school.";
-  const about = Math.round(share * 100);
-  if (share < 0.2) return `Only about ${about} in 100 children go to school.`;
-  if (share < 0.6) return `About ${about} in 100 children go to school.`;
-  if (share < 0.95) return `About ${about} in 100 children go to school, and most of the rest are working.`;
-  return "Nearly every child goes to school.";
+  if (share >= 0.95) return "Nearly every child goes to school.";
+  return `About ${Math.round(share * 100)} in 100 children go to school.`;
 };
 
-const hoursWords = (hours: number): string => {
-  if (hours >= 66) return `A usual working week is ${hours} hours, with one day of rest at best.`;
-  if (hours >= 55) return `A usual working week is ${hours} hours, most of it on one's feet.`;
-  if (hours >= 45) return `A usual working week is ${hours} hours.`;
-  return `A usual working week is ${hours} hours, and getting shorter.`;
-};
+const hoursWords = (hours: number): string => `A usual working week is ${hours} hours.`;
 
-/** School (363), the jobs that come and go (364), factory hours (365), children freed from work (366). The numbers are the core's. */
+/** School (363), factory hours (365), children barred from work (366). The numbers are the core's. */
 export function workAndSchool(ctx: TownContext): Item[] {
   const age = clampAge(ctx.civAge);
   const seed = hash(ctx.id, 363);
   const life = ctx.life;
-  const items: Item[] = [{ kind: "label", text: "School" }, para(pick(SCHOOL[age]!, seed, 1))];
-  if (life) items.push(para(schoolWords(life.schooling)));
-  if (life) items.push({ kind: "label", text: "Hours of work" }, para(hoursWords(life.workHours)));
-  if (age >= 4 && life) {
-    const banned = life.childWorkBanned;
-    items.push({ kind: "label", text: "Children and work" });
-    items.push(para(banned !== null ? `Children have been barred from factory work since ${year(banned)}, and school has taken their place.` : "No law yet bars children from factory work, and many work in mills and mines."));
-  } else if (age < 4) {
-    items.push({ kind: "label", text: "Children and work" }, para(CHILD_EARLY[age]!));
+  const items: Item[] = [];
+  if (life) {
+    items.push({ kind: "label", text: "School" }, para(schoolWords(life.schooling)));
+    items.push({ kind: "label", text: "Hours of work" }, para(hoursWords(life.workHours)));
+    if (age >= 4 || life.childWorkBanned !== null) {
+      const banned = life.childWorkBanned;
+      items.push({ kind: "label", text: "Children and work" });
+      items.push(para(banned !== null ? `Children have been barred from factory work since ${year(banned)}.` : "No law yet bars children from factory work."));
+    }
   }
   const { gone, fresh } = jobChanges(ctx);
   if (fresh.length > 0) items.push({ kind: "label", text: "New work" }, para(`In this age ${ctx.name} has its first ${pickSome(fresh, 3, seed, 4).join(", ")}.`.replace(/, ([^,]*)\.$/, " and $1.")));
@@ -111,25 +104,26 @@ export function workAndSchool(ctx: TownContext): Item[] {
 
 const womenText = (rights: number): string => WOMEN[Math.max(0, Math.min(5, rights))]!;
 
-function bondageText(life: { bondage: number; bondageEnded: number | null }, seed: number): string {
-  if (life.bondage === 0 && life.bondageEnded !== null) return `Bondage ended here in ${year(life.bondageEnded)}. ${pick(AFTER_BONDAGE, seed, 1)}`;
+function bondageText(life: { bondage: number; bondageEnded: number | null }): string {
+  if (life.bondage === 0 && life.bondageEnded !== null) return `Bondage ended here in ${year(life.bondageEnded)}.`;
   return BONDAGE[Math.max(0, Math.min(3, life.bondage))]!;
 }
 
-/** Women's place (367) and bondage (368), as plainly as the sources allow. All of it from the core's record of the realm, as of now. */
+/** Women's place (367) and bondage (368), as plainly as the sources allow. All of it from the core's record of the realm. */
 export function rights(ctx: TownContext): Item[] {
   const life = ctx.life;
   if (!life) return [];
-  const now = year(ctx.nowYear);
+  const now = year(ctx.lifeYear);
   const items: Item[] = [{ kind: "label", text: `Women, in ${ctx.civName} as of ${now}` }, para(womenText(life.womenRights))];
   const far = ctx.foreign;
   const other = ctx.foreignLife;
   if (far && other) {
     items.push(para(other.womenRights === life.womenRights ? `In ${far.civName}, the law is much the same.` : `In ${far.civName}, women have ${other.womenRights > life.womenRights ? "more" : "less"} say: ${lower(womenText(other.womenRights))}`));
   }
-  items.push({ kind: "label", text: `Bondage, in ${ctx.civName} as of ${now}` }, para(bondageText(life, hash(ctx.id, 368))));
+  items.push({ kind: "label", text: `Bondage, in ${ctx.civName} as of ${now}` }, para(bondageText(life)));
   if (far && other && (other.bondage !== life.bondage || other.bondageEnded !== life.bondageEnded)) {
-    items.push(para(other.bondage === 0 ? `In ${far.civName}, ${other.bondageEnded !== null ? `bondage ended in ${year(other.bondageEnded)}.` : "no one is held in bondage."}` : `In ${far.civName}, bondage still holds, ${["", "by debt", "as serfdom", "as slavery"][other.bondage]}.`));
+    const level = Math.max(0, Math.min(3, other.bondage));
+    items.push(para(level === 0 ? `In ${far.civName}, ${other.bondageEnded !== null ? `bondage ended in ${year(other.bondageEnded)}.` : "no one is held in bondage."}` : `In ${far.civName}, bondage still holds, ${["", "by debt", "as serfdom", "as slavery"][level]}.`));
   }
   return items;
 }
@@ -139,8 +133,8 @@ export function lifeExpectancy(ctx: TownContext): Item[] {
   const life = ctx.life;
   if (!life) return [];
   const history = life.lifeHistory;
-  const items: Item[] = [{ kind: "p", text: `A child born in ${ctx.civName} this year can expect about ${life.lifeExpectancy} years of life.` }];
-  if (history.length > 3) {
+  const items: Item[] = [{ kind: "p", text: `A child born in ${ctx.civName} in ${year(ctx.lifeYear)} can expect about ${life.lifeExpectancy} years of life.` }];
+  if (history.length > 3 && new Set(history).size > 1) {
     items.push({ kind: "spark", values: history, text: `Expected years of life in ${ctx.civName}, one value for each ten years` });
     const low = Math.min(...history);
     const high = Math.max(...history);
@@ -173,14 +167,14 @@ export function diary(ctx: TownContext, at: number): Item[] {
   const seed = hash(ctx.id, at, 352);
   const age = clampAge(ctx.civAge);
   const climate = climateOf(ctx.biome);
-  const grain = ctx.life?.staple || "grain";
+  const grain = stapleOf(ctx);
   const near = factsUntil(ctx.facts, at).filter((fact) => fact.year === at || fact.year === at - 1);
   const names = ["Spring", "Summer", "Autumn", "Winter"];
   const farmer = personName(ctx.culture, at - 30, seed);
   const lines = [
-    `Sowed the ${grain} with ${TOOLS[age]}. ${SEASON[climate]![0]}`,
+    grain ? `Sowed the ${grain} with ${TOOLS[age]}. ${SEASON[climate]![0]}` : `Sowed the field with ${TOOLS[age]}. ${SEASON[climate]![0]}`,
     `Weeded, mended, and watched the sky. ${SEASON[climate]![1]}`,
-    `Brought in the ${grain}. ${SEASON[climate]![2]}`,
+    grain ? `Brought in the ${grain}. ${SEASON[climate]![2]}` : `Brought in the harvest. ${SEASON[climate]![2]}`,
     `Sat by the fire with the accounts, and mended the tools. ${SEASON[climate]![3]}`,
   ];
   const items: Item[] = [{ kind: "label", text: `Diary of ${farmer}, near ${ctx.name}, ${year(at)}` }];
@@ -204,16 +198,13 @@ export function letters(ctx: TownContext, at: number): Item[] {
   const mine = personName(ctx.culture, at - 30, seed);
   const theirs = personName(link.culture, at - 40, seed + 1);
   const good = ctx.goods[0]?.toLowerCase() ?? "cloth";
-  const back = foodOf(link.culture);
   const haul = fill(HAULS[Math.min(4, link.kind)]!, { n: 5 + (seed % 20) });
   const news = ctx.facts.filter((fact) => fact.year <= at).at(-1);
   const open = pick(["Dear {to}, I write from {town}.", "To {to} of {their}, from {from}.", "{to}, a line from {town} before the post goes."], seed, 1);
-  const first = `${fill(open, { to: theirs, town: ctx.name, their: link.town, from: mine })} ${haul} I send ${good} with this, and ask for ${back.grain} in return. ${news ? `News here: ${news.text}` : "Nothing new here."}`;
+  const first = `${fill(open, { to: theirs, town: ctx.name, their: link.town, from: mine })} ${haul} I send ${good} with this, and ask what your market will give. ${news ? `News here: ${news.text}` : "Nothing new here."}`;
   const reply = `${pick(["Dear {to}.", "{to}, your letter came.", "To {to} in {town}."], seed, 2).replace("{to}", mine).replace("{town}", ctx.name)} The ${KIND_NAME[Math.min(4, link.kind)]} between us has served since ${year(link.openedYear)}. ${link.news ? `Here: ${link.news}` : `${link.town} is as it was.`}`;
   return [{ kind: "label", text: `By ${KIND_NAME[Math.min(4, link.kind)]} between ${ctx.name} and ${link.town} in ${link.civName}` }, { kind: "quote", text: first, by: mine }, { kind: "quote", text: reply, by: theirs }];
 }
-
-const TOOLS_CMP = ["older in its tools than ours", "about our equal in tools", "ahead of us in its tools"];
 
 /** A traveler who wrote about a foreign land (373). */
 export function traveler(ctx: TownContext, at: number): Item[] {
@@ -222,17 +213,16 @@ export function traveler(ctx: TownContext, at: number): Item[] {
   const seed = hash(ctx.id, far.civId, 373);
   const name = personName(ctx.culture, at - 35, seed);
   const food = foodOf(far.culture);
-  const mine = foodOf(ctx.culture);
+  const theirFood = ctx.foreignLife?.staple.trim();
+  const ourFood = stapleOf(ctx);
   const dress = dressOf(far.culture);
   const style = lower(row(TRADITIONS, far.culture).name);
-  const compare = TOOLS_CMP[Math.sign(far.civAge - ctx.civAge) + 1]!;
-  const rule = (GOVERNMENTS[far.government] ?? "Monarchy").toLowerCase();
+  const rule = GOVERNMENTS[far.government]?.toLowerCase();
   const notes = [
     `Their houses are of ${style}, and nothing like ours.`,
-    `They eat ${food.grain} where we eat ${mine.grain}, and drink ${food.drink}.`,
+    ...(theirFood && ourFood ? [`They eat ${theirFood} where we eat ${ourFood}, and drink ${food.drink}.`] : []),
     `They wear ${dress.cloth}.`,
-    `They are ${compare}.`,
-    `They are ruled as a ${rule}, and it is not spoken of loudly.`,
+    ...(rule ? [`They are ruled as a ${rule}, and it is not spoken of loudly.`] : []),
   ];
   const chosen = pickSome(notes, 4, seed, 2);
   return [

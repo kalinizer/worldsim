@@ -5,8 +5,9 @@ const FAST = { name: "25 years per second" };
 /** Moves over the map until a settlement tooltip shows, and returns the spot. */
 async function findTown(page: import("@playwright/test").Page, width: number, height: number): Promise<{ x: number; y: number }> {
   const tooltip = page.locator("#tooltip");
-  for (let y = 150; y < height - 60; y += 26) {
-    for (let x = 20; x < width - 20; x += 26) {
+  // At zoom 1 on a narrow screen a settlement is only about 18 px across, so the sweep is fine.
+  for (let y = 150; y < height - 60; y += 18) {
+    for (let x = 20; x < width - 20; x += 18) {
       await page.mouse.move(x, y);
       if (await tooltip.isVisible()) return { x, y };
     }
@@ -34,7 +35,9 @@ for (const [label, viewport] of [["1920", { width: 1920, height: 1080 }], ["700"
     await expect(panel.locator("summary", { hasText: "How long people live" })).toBeVisible({ timeout: 10_000 });
     await panel.locator("summary", { hasText: "A day in the life" }).click();
     await panel.locator("summary", { hasText: "How long people live" }).click();
-    await expect(panel.locator(".life-spark, .life-text").last()).toBeVisible();
+    const years = panel.locator('details[data-key="s-years"]');
+    await expect(years).toHaveJSProperty("open", true);
+    await expect(years.locator(".life-spark, .life-text").first()).toBeVisible();
     await panel.locator(".life").scrollIntoViewIfNeeded();
     await page.screenshot({ path: `test-results/city-life-${label}.png` });
     const select = panel.locator(".life-select");

@@ -33,6 +33,12 @@ export const dressOf = (culture: number): { cloth: string; warm: string; head: s
 
 export const petsOf = (culture: number): readonly string[] => row(PETS, culture);
 
+/** The main crop from the core's record, or null when the core has not said. */
+export const stapleOf = (ctx: Pick<TownContext, "life">): string | null => {
+  const staple = ctx.life?.staple.trim();
+  return staple ? staple : null;
+};
+
 const GOOD_FROM: Readonly<Record<string, number>> = { Coal: 3, Oil: 4, "Rare earths": 5 };
 
 /** What a person of this age may do for a living in this town. Jobs of the town's own goods are likelier. */
@@ -55,7 +61,7 @@ export function jobChanges(ctx: Pick<TownContext, "civAge" | "river" | "coast">)
 export function lifeAt(ctx: Pick<TownContext, "life" | "lifeYear">, at: number): number | null {
   const life = ctx.life;
   if (!life) return null;
-  const back = Math.round((ctx.lifeYear - at) / 10);
+  const back = Math.floor((ctx.lifeYear - at) / 10);
   if (back <= 0) return life.lifeExpectancy;
   const value = life.lifeHistory[life.lifeHistory.length - 1 - back];
   return value ?? null;

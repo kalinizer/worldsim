@@ -160,7 +160,7 @@ export const COMING_AGE = [
   "The family gives a gift of tools to mark it.",
   "The priest or the guild takes note, and a trade is chosen.",
   "A master takes the youth on for a term of years.",
-  "School ends for most at this age, and a first wage begins.",
+  "A first wage begins, and a trade is chosen in earnest.",
   "A first vote or a first license waits a few years more.",
   "A phone and a first account come at about this time.",
   "A first shift in the greenhouse or on the dock begins.",
