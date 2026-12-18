@@ -11,7 +11,7 @@ use crate::{
     diplomacy::pair,
     effects::Effect,
     hash::StateHasher,
-    history::History,
+    history::{History, trace},
     plates::across,
 };
 
@@ -280,13 +280,41 @@ impl History {
     }
 
     /// Says something, if the world has not talked enough about rulers yet.
-    fn speak(&mut self, civs: &[u16], region: u16, major: bool, odds: f64, text: String) {
+    fn speak(&mut self, civs: &[u16], region: u16, major: bool, odds: f64, text: String) -> u32 {
         let allowed = 20 + EVENT_CAP * (self.year - START_YEAR).max(0) as u32 / 5_500;
         if self.dynasty.spoken >= EVENT_CAP.min(allowed) || !self.dice.dynasty.chance(odds) {
-            return;
+            return 0;
         }
         self.dynasty.spoken += 1;
-        self.log(event::POLITICS, civs, region, major, text);
+        self.log(event::POLITICS, civs, region, major, text)
+    }
+
+    /// Like `speak`, with the earlier event behind it and a few words on why. Returns the event
+    /// id, or 0 when nothing was said.
+    #[allow(clippy::too_many_arguments)]
+    fn speak_why(
+        &mut self,
+        civs: &[u16],
+        region: u16,
+        major: bool,
+        odds: f64,
+        text: String,
+        cause: u32,
+        why: &str,
+    ) -> u32 {
+        let event = self.speak(civs, region, major, odds, text);
+        if event != 0 {
+            self.set_why(cause, why);
+        }
+        event
+    }
+
+    /// Whether the crown of a realm is in dispute right now.
+    pub fn crown_in_dispute(&self, id: u16) -> bool {
+        self.dynasty
+            .courts
+            .get(&id)
+            .is_some_and(|court| self.year < court.dispute_until)
     }
 
     fn bury_the_fallen(&mut self) {
@@ -652,6 +680,9 @@ impl History {
             }
             return true;
         }
+        if self.guards_choose(id, court, cause, scan) {
+            return true;
+        }
         match self.pick_heir(id, court, dead) {
             Some(heir) => {
                 court.kin.retain(|&k| k != heir);
@@ -661,6 +692,58 @@ impl History {
             }
             None => self.house_ends(id, court, scan),
         }
+    }
+
+    /// 45: where the palace guard is stronger than the law, it picks the next ruler, and the
+    /// old house loses the crown.
+    fn guards_choose(&mut self, id: u16, court: &mut Court, cause: Cause, scan: &Scan) -> bool {
+        let civ = self.civ(id);
+        let (gov, age_level) = (civ.government, civ.age);
+        let odds = match gov {
+            government::EMPIRE if age_level < 4 => 0.14,
+            government::DICTATORSHIP => 0.1,
+            _ => return false,
+        };
+        let odds = odds
+            + if cause == Cause::Murder { 0.3 } else { 0.0 }
+            + if scan.at_war[id as usize] { 0.06 } else { 0.0 };
+        if scan.regions[id as usize] < 10 || !self.dice.dynasty.chance(odds) {
+            return false;
+        }
+        court.kin.drain(..).for_each(|kin| self.finish(kin));
+        court.ties.clear();
+        self.crown_stranger(id, court, scan, false);
+        // The guard picks someone it can lead.
+        if let Some(traits) = self.dynasty.traits.get_mut(&court.ruler) {
+            traits.skill = traits.skill.min(0.55);
+        }
+        let paid = self.civ_mut(id);
+        paid.treasury = (paid.treasury - 0.15).max(-3.0);
+        let (name, civ) = (self.full_name(court.ruler), self.civ(id).name.clone());
+        let text = match self.dice.dynasty.below(3) {
+            0 => format!(
+                "The palace guard of *{civ}* chose *{name}* as ruler and set the old house aside."
+            ),
+            1 => format!("*{name}* owed the throne of *{civ}* to the guards who raised them."),
+            _ => format!(
+                "The guards of *{civ}* named *{name}* ruler, and the old line lost the crown."
+            ),
+        };
+        let region = self.civ(id).home;
+        let mourned = self.trace_of(trace::SUCCESSION, u32::from(id), 1);
+        let event = self.speak_why(
+            &[id],
+            region,
+            true,
+            0.7,
+            text,
+            mourned,
+            "the palace guard held the real power",
+        );
+        if event != 0 {
+            self.trace_set(trace::SUCCESSION, u32::from(id), event);
+        }
+        true
     }
 
     fn mourn(&mut self, id: u16, name: &str, cause: Cause, scan: &Scan) {
@@ -689,7 +772,16 @@ impl History {
         };
         let big = scan.regions[id as usize] >= 6;
         let region = self.civ(id).home;
-        self.speak(&[id], region, false, if big { 0.2 } else { 0.02 }, text);
+        let why = match cause {
+            Cause::War => "the ruler rode with the army",
+            Cause::Plague => "plague reached the court",
+            _ => "a plot at court",
+        };
+        let odds = if big { 0.2 } else { 0.02 };
+        let event = self.speak_why(&[id], region, false, odds, text, 0, why);
+        if event != 0 {
+            self.trace_set(trace::SUCCESSION, u32::from(id), event);
+        }
     }
 
     /// Child first, then sibling, then any kin, then a distant cousin.
@@ -744,6 +836,10 @@ impl History {
         court.dispute = self.dice.dynasty.range(0.10, 0.22);
         court.dispute_from = self.year;
         court.dispute_until = self.year + self.dice.dynasty.between(6, 14);
+        let mourned = self.trace_of(trace::SUCCESSION, u32::from(id), 1);
+        if self.civil_war(id, court, dead_name, scan, mourned) {
+            return;
+        }
         let civ = self.civ(id).name.clone();
         let text = match self.dice.dynasty.below(3) {
             0 => format!("*{civ}* split over the crown after *{dead_name}* died."),
@@ -756,7 +852,96 @@ impl History {
             0.0
         };
         let region = self.civ(id).home;
-        self.speak(&[id], region, true, odds, text);
+        let why = if child {
+            "the new ruler was a child"
+        } else if direct {
+            "rivals doubted the heir's claim"
+        } else {
+            "the heir was not the ruler's child"
+        };
+        let event = self.speak_why(&[id], region, true, odds, text, mourned, why);
+        if event != 0 {
+            self.trace_set(trace::SUCCESSION, u32::from(id), event);
+        }
+    }
+
+    /// 42: a great realm splits in two over the crown, each half with its own capital.
+    /// Returns false when the realm is too small or has no second seat.
+    fn civil_war(
+        &mut self,
+        id: u16,
+        court: &mut Court,
+        dead_name: &str,
+        scan: &Scan,
+        cause: u32,
+    ) -> bool {
+        if scan.regions[id as usize] < 14
+            || self.realms().len() >= self.most_civs() - 4
+            || !self.dice.dynasty.chance(0.4)
+        {
+            return false;
+        }
+        let (capital, home) = (self.civ(id).capital, self.civ(id).home);
+        let mut rival: Option<(f64, u16)> = None;
+        for town in self.settlements_of(id) {
+            let region = self.settlements[town as usize].region;
+            if town == capital || self.distance(home, region) < 24.0 {
+                continue;
+            }
+            let people = f64::from(self.people[region as usize]);
+            if rival.is_none_or(|(most, _)| people > most) {
+                rival = Some((people, town));
+            }
+        }
+        let Some((_, town)) = rival else { return false };
+        let seat = self.settlements[town as usize].region;
+        let all = self.regions_of(id);
+        let half: Vec<u16> = all
+            .iter()
+            .copied()
+            .filter(|&r| self.distance(seat, r) < self.distance(home, r))
+            .collect();
+        if half.len() < 6 || all.len() - half.len() < 6 {
+            return false;
+        }
+        let rebel = self.raise_realm(id, town, &half, 0.98);
+        court.dispute_until = self.year;
+        let (old, new) = (self.civ(id).name.clone(), self.civ(rebel).name.clone());
+        let (first, second) = (
+            self.settlements[capital as usize].name.clone(),
+            self.settlements[town as usize].name.clone(),
+        );
+        let text = match self.dice.dynasty.below(3) {
+            0 => format!(
+                "Two heirs of *{dead_name}* were crowned: one at *{first}*, one at *{second}*."
+            ),
+            1 => format!(
+                "After *{dead_name}* died, *{old}* split in two. *{new}* was crowned at *{second}*."
+            ),
+            _ => format!(
+                "Civil war split *{old}* in two, with a capital at *{first}* and one at *{second}*."
+            ),
+        };
+        let text = if text.chars().count() <= 120 {
+            text
+        } else {
+            format!("Civil war split *{old}* in two, and *{new}* took the crown at *{second}*.")
+        };
+        self.dynasty.spoken += 1;
+        let event = self.log_why(
+            event::POLITICS,
+            &[id, rebel],
+            seat,
+            true,
+            text,
+            cause,
+            "two heirs, each with half the realm behind them",
+        );
+        self.mark_key(id, event);
+        self.mark_key(rebel, event);
+        self.trace_set(trace::SUCCESSION, u32::from(id), event);
+        self.trace_set(trace::SUCCESSION, u32::from(rebel), event);
+        true
     }
 
     /// No heir at all. A married foreign house may claim the realm.
@@ -777,7 +962,18 @@ impl History {
             30.. => 0.03,
             _ => 0.0,
         };
-        self.speak(&[id], region, years >= 200, odds, text);
+        let ended = self.speak_why(
+            &[id],
+            region,
+            years >= 200,
+            odds,
+            text,
+            0,
+            "no child or sibling was left to rule",
+        );
+        if ended != 0 {
+            self.trace_set(trace::SUCCESSION, u32::from(id), ended);
+        }
 
         court.ties.retain(|&(_, since)| year - since <= 80);
         let claimant =
@@ -788,7 +984,7 @@ impl History {
             let near = self.pacts.get(&pair(id, b)).is_some_and(|p| p.border > 0);
             let smaller = scan.regions[id as usize].min(scan.regions[b as usize]);
             if near && smaller < 60 && self.dynasty.unions < MOST_UNIONS {
-                return self.unite(id, b, court, scan);
+                return self.unite(id, b, court, scan, ended);
             }
             if let Some(pact) = self.pacts.get_mut(&pair(id, b)) {
                 pact.warmth = -0.8;
@@ -798,7 +994,15 @@ impl History {
                     1 => format!("*{other}* pressed an old marriage claim on *{civ}*."),
                     _ => format!("*{other}* denied that the new ruler of *{civ}* was rightful."),
                 };
-                self.speak(&[id, b], region, true, 0.3, text);
+                self.speak_why(
+                    &[id, b],
+                    region,
+                    true,
+                    0.3,
+                    text,
+                    ended,
+                    "an old royal marriage",
+                );
             }
         }
         court.kin.clear();
@@ -808,7 +1012,7 @@ impl History {
     }
 
     /// The smaller of two realms joins the larger. Returns false if `id` is the one that went.
-    fn unite(&mut self, id: u16, b: u16, court: &mut Court, scan: &Scan) -> bool {
+    fn unite(&mut self, id: u16, b: u16, court: &mut Court, scan: &Scan, ended: u32) -> bool {
         self.dynasty.unions += 1;
         let (small, large) = if scan.regions[id as usize] <= scan.regions[b as usize] {
             (id, b)
@@ -824,7 +1028,15 @@ impl History {
         };
         let region = self.civ(small).home;
         self.dynasty.spoken += 1;
-        let event = self.log(event::POLITICS, &[small, large], region, true, text);
+        let event = self.log_why(
+            event::POLITICS,
+            &[small, large],
+            region,
+            true,
+            text,
+            ended,
+            "a royal marriage and a dead line",
+        );
         self.end_wars_of(small);
         for land in self.regions_of(small) {
             self.give(land, large);

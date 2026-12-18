@@ -170,7 +170,7 @@ impl History {
     }
 
     /// Makes a new realm out of part of an old one.
-    fn raise_realm(&mut self, parent: u16, town: u16, land: &[u16], kept: f64) -> u16 {
+    pub(crate) fn raise_realm(&mut self, parent: u16, town: u16, land: &[u16], kept: f64) -> u16 {
         let seat = self.settlements[town as usize].region;
         let culture = self.world.regions[seat as usize].culture;
         let name = self.namer.people(culture);
