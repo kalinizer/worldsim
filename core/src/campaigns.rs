@@ -942,9 +942,10 @@ impl History {
         self.make_peace(key);
     }
 
-    /// 44: a traitor opens the gate of a walled town.
+    /// 44: a traitor opens the gate of a walled town, while towns still have gates.
     fn open_gate(&mut self, winner: u16, loser: u16) {
-        if self.civ(winner).age < age::ANCIENT || !self.dice.campaigns.chance(0.012) {
+        let era = self.civ(winner).age;
+        if !(age::ANCIENT..age::INDUSTRIAL).contains(&era) || !self.dice.campaigns.chance(0.012) {
             return;
         }
         let capital = self.civ(loser).capital;

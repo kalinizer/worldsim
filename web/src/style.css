@@ -1067,6 +1067,13 @@ main {
   cursor: pointer;
 }
 
+/* A few more tools than fit at full size on mid-width windows */
+@media (max-width: 960px) {
+  #tools button {
+    width: 30px;
+  }
+}
+
 #tools button:hover {
   background: var(--surface-raised);
 }

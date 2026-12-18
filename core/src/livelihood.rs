@@ -1002,8 +1002,8 @@ impl History {
     }
 
     fn tell_granary(&mut self, r: u16, owner: u16) {
-        // One story per realm and drought is enough.
-        if !self.cooled(owner, COOL_GRANARY, 40) || !self.dice.livelihood.chance(0.5) {
+        // A saved city is news, but not every dry spell.
+        if !self.cooled(owner, COOL_GRANARY, 150) || !self.dice.livelihood.chance(0.3) {
             return;
         }
         let civ = self.civ_name(owner);
