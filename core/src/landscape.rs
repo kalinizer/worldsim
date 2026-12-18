@@ -73,7 +73,7 @@ mod told {
 
 /// Years that must pass between two stories of the same kind anywhere in the world.
 const WORLD_GAP: [i32; 16] = [
-    40, 60, 50, 30, 120, 90, 40, 60, 40, 100, 60, 35, 20, 60, 120, 120,
+    40, 60, 50, 30, 120, 90, 70, 60, 40, 100, 60, 35, 20, 60, 120, 120,
 ];
 
 const PEAK_STARTS: [&str; 12] = [
@@ -1795,11 +1795,7 @@ impl History {
             if held == 0 || (self.year / 5 + i32::from(civ)) % 3 != 0 {
                 continue;
             }
-            if !self
-                .dice
-                .landscape
-                .chance(0.25 + 0.2 * self.civ(civ).temper)
-            {
+            if !self.dice.landscape.chance(0.1 + 0.1 * self.civ(civ).temper) {
                 continue;
             }
             self.raid_from(civ);
@@ -1842,7 +1838,7 @@ impl History {
         self.ruin[slot] = (self.ruin[slot] + 0.1).min(0.8);
         self.people[slot] *= 0.97;
         self.civ_mut(civ).treasury += 0.1;
-        if !self.land_said(told::RAID, civ, 80) {
+        if !self.land_said(told::RAID, civ, 150) {
             return;
         }
         let (r, v) = (self.civ(civ).name.clone(), self.civ(victim).name.clone());
