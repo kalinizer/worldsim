@@ -1,6 +1,6 @@
 # 1000 things we could add
 
-**✅ = works in the game now: 237 of 1,000.** Checked against the code on 2026-12-18, and only ticked when you can see, read or do it. Everything else is still just an idea.
+**✅ = works in the game now: 253 of 1,000.** Checked against the code on 2026-12-18, and only ticked when you can see, read or do it. Everything else is still just an idea.
 
 None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
@@ -258,30 +258,30 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
 ## Land and geography
 
-226. Rivers that change course over centuries
-227. River deltas that grow
-228. Lakes that dry up
+226. ✅ Rivers that change course over centuries
+227. ✅ River deltas that grow
+228. ✅ Lakes that dry up
 229. Islands that rise from the sea
-230. Islands that sink
+230. ✅ Islands that sink
 231. Earthquakes that split a road
 232. Waterfalls where rivers drop
 233. Natural stone arches
 234. Caves with ancient paintings
-235. Hot springs that attract towns
-236. Glaciers that carve valleys
-237. Fjords on cold coasts
+235. ✅ Hot springs that attract towns
+236. ✅ Glaciers that carve valleys
+237. ✅ Fjords on cold coasts
 238. Salt flats with salt traders
-239. Oases that decide desert routes
+239. ✅ Oases that decide desert routes
 240. Canyon lands
-241. Volcanic soil that feeds dense towns
-242. Land bridges that flood and cut people off
-243. Harbors that fill with sand
-244. Reclaimed land behind sea walls
-245. Cliffs that block an invasion
-246. Plateaus with lonely kingdoms
-247. Mangrove coasts
+241. ✅ Volcanic soil that feeds dense towns
+242. ✅ Land bridges that flood and cut people off
+243. ✅ Harbors that fill with sand
+244. ✅ Reclaimed land behind sea walls
+245. ✅ Cliffs that block an invasion
+246. ✅ Plateaus with lonely kingdoms
+247. ✅ Mangrove coasts
 248. Underground rivers
-249. Named mountains with their height
+249. ✅ Named mountains with their height
 250. A world with two moons and wild tides
 
 ## World creation
