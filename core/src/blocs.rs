@@ -1448,7 +1448,11 @@ impl History {
                 } else {
                     1.0
                 };
-                if self.dice.blocs.chance(base * banned * shield * self.hotline_factor(attacker, target)) {
+                if self
+                    .dice
+                    .blocs
+                    .chance(base * banned * shield * self.hotline_factor(attacker, target))
+                {
                     self.nuclear_strike(attacker, target);
                     return;
                 }

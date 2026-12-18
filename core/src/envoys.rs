@@ -53,36 +53,38 @@ mod told {
     pub const TREASURE: u8 = 23;
     pub const FRIEND: u8 = 24;
     pub const HANDBACK: u8 = 25;
+    pub const JOIN: u8 = 26;
 }
 
 /// Years that must pass between two stories of a kind: anywhere in the world, and about one realm.
-const GAPS: [(i32, i32); 26] = [
-    (110, 300),
+const GAPS: [(i32, i32); 27] = [
+    (200, 400),
     (40, 150),
-    (30, 150),
+    (100, 300),
     (90, 300),
     (0, 0),
-    (40, 200),
-    (110, 300),
-    (80, 300),
-    (0, 0),
-    (40, 150),
-    (50, 200),
-    (60, 200),
-    (110, 300),
-    (60, 200),
-    (60, 200),
-    (60, 300),
-    (80, 300),
-    (50, 200),
+    (200, 400),
+    (200, 400),
+    (100, 300),
     (0, 0),
     (60, 200),
+    (60, 200),
+    (150, 400),
+    (200, 400),
     (80, 300),
-    (60, 300),
-    (50, 300),
-    (50, 300),
-    (80, 400),
+    (150, 400),
+    (200, 500),
+    (100, 400),
+    (150, 400),
+    (40, 0),
+    (150, 400),
+    (150, 400),
+    (150, 500),
+    (100, 400),
+    (120, 400),
+    (200, 500),
     (0, 0),
+    (100, 400),
 ];
 
 /// Where the pairs live in a year of ten: each thread looks at a pair once in so many years.
@@ -187,6 +189,8 @@ struct Lease {
     lessor: u16,
     lessee: u16,
     until: i32,
+    /// Whether the signing was written up, so the end is too.
+    told: bool,
 }
 
 struct Friendship {
@@ -364,6 +368,7 @@ impl EnvoyState {
             hasher.u16(l.lessor);
             hasher.u16(l.lessee);
             hasher.i32(l.until);
+            hasher.bytes(&[u8::from(l.told)]);
         }
         for (&(a, b), f) in &self.friendships {
             hasher.u16(a);
@@ -543,14 +548,17 @@ impl History {
         state.embassies.retain(|&(from, to), _| {
             alive(self, from)
                 && alive(self, to)
-                && self.pacts.get(&pair(from, to)).is_some_and(|p| p.status != status::WAR)
+                && self
+                    .pacts
+                    .get(&pair(from, to))
+                    .is_some_and(|p| p.status != status::WAR)
         });
         state
             .grievances
             .retain(|g| g.until > year && alive(self, g.holder) && alive(self, g.against));
-        state
-            .hostages
-            .retain(|h| alive(self, h.home) && alive(self, h.host) && self.person(h.ward).died_year.is_none());
+        state.hostages.retain(|h| {
+            alive(self, h.home) && alive(self, h.host) && self.person(h.ward).died_year.is_none()
+        });
         state
             .secrets
             .retain(|s| alive(self, s.a) && alive(self, s.b) && alive(self, s.target));
@@ -578,11 +586,19 @@ impl History {
                 && self.status_between(m.a, m.b) != status::WAR
                 && year - m.since < 40
         });
-        state.hotlines.retain(|&(a, b)| alive(self, a) && alive(self, b));
+        state
+            .hotlines
+            .retain(|&(a, b)| alive(self, a) && alive(self, b));
         state.afterglow.retain(|_, until| *until > year);
-        state.leases.retain(|l| alive(self, l.lessee) && alive(self, l.lessor));
-        state.friendships.retain(|&(a, b), _| alive(self, a) && alive(self, b));
-        state.old_wars.retain(|&(a, b), _| alive(self, a) && alive(self, b));
+        state
+            .leases
+            .retain(|l| alive(self, l.lessee) && alive(self, l.lessor));
+        state
+            .friendships
+            .retain(|&(a, b), _| alive(self, a) && alive(self, b));
+        state
+            .old_wars
+            .retain(|&(a, b), _| alive(self, a) && alive(self, b));
         state
             .treasures
             .retain(|t| alive(self, t.owner) && alive(self, t.holder) && year - t.year < 900);
@@ -600,7 +616,7 @@ impl History {
         for &(from, to) in e.embassies.keys() {
             add(from, to, 0.003);
         }
-        for (&(a, b), _) in &e.exchanges {
+        for &(a, b) in e.exchanges.keys() {
             add(a, b, 0.002);
         }
         for (&(a, b), deal) in &e.deals {
@@ -610,7 +626,11 @@ impl History {
             add(m.a, m.b, if m.bad_until > year { -0.004 } else { 0.002 });
         }
         for h in &e.hostages {
-            add(h.home, h.host, if h.rules_until > year { 0.004 } else { 0.001 });
+            add(
+                h.home,
+                h.host,
+                if h.rules_until > year { 0.004 } else { 0.001 },
+            );
         }
         for (&(a, b), f) in &e.friendships {
             if f.bonded {
@@ -620,7 +640,7 @@ impl History {
         for d in &e.disputes {
             add(d.holder, d.claimant, -0.003);
         }
-        for (&(a, b), _) in &e.angers {
+        for &(a, b) in e.angers.keys() {
             add(a, b, -0.004);
         }
         for t in &e.treasures {
@@ -717,7 +737,16 @@ impl History {
         };
         let region = self.envoy_region(to);
         let why = "each wanted to hear news early";
-        self.envoy_tell(told::EMBASSY, event::DIPLOMACY, &[from, to], region, false, &texts, 0, why);
+        self.envoy_tell(
+            told::EMBASSY,
+            event::DIPLOMACY,
+            &[from, to],
+            region,
+            false,
+            &texts,
+            0,
+            why,
+        );
     }
 
     /// An ambassador at the attacker's court hears of the war early: it may talk the ruler
@@ -741,7 +770,16 @@ impl History {
         ];
         let region = self.envoy_region(attacker);
         let why = "the ambassador heard the plans in time";
-        self.envoy_tell(told::WARNED, event::DIPLOMACY, &[defender, attacker], region, false, &texts, 0, why);
+        self.envoy_tell(
+            told::WARNED,
+            event::DIPLOMACY,
+            &[defender, attacker],
+            region,
+            false,
+            &texts,
+            0,
+            why,
+        );
         true
     }
 
@@ -807,7 +845,7 @@ impl History {
         }
         let heat = self.civ(key.0).temper + self.civ(key.1).temper;
         let cold = if pact.warmth < 0.1 { 1.0 } else { 0.3 };
-        if !self.dice.envoys.chance(0.012 * (0.5 + 2.0 * heat) * cold) {
+        if !self.dice.envoys.chance(0.006 * (0.5 + 2.0 * heat) * cold) {
             return;
         }
         let (insulter, insulted) = if self.civ(key.0).temper >= self.civ(key.1).temper {
@@ -844,7 +882,16 @@ impl History {
         }
         let region = self.envoy_region(insulter);
         let why = "a quarrel at the royal courts";
-        let said = self.envoy_tell(told::INSULT, event::DIPLOMACY, &[insulted, insulter], region, false, &texts, 0, why);
+        let said = self.envoy_tell(
+            told::INSULT,
+            event::DIPLOMACY,
+            &[insulted, insulter],
+            region,
+            false,
+            &texts,
+            0,
+            why,
+        );
         self.envoy_grievance(insulted, insulter, 25, said, 5.0, WHY_INSULT);
     }
 
@@ -853,7 +900,11 @@ impl History {
     /// A court that lost a war may send a child to the winner's court as a pledge.
     fn envoy_give_hostage(&mut self, host: u16, home: u16, peace: u32) {
         let year = self.year;
-        if self.envoys.hostages.iter().any(|h| h.home == home && h.host == host)
+        if self
+            .envoys
+            .hostages
+            .iter()
+            .any(|h| h.home == home && h.host == host)
             || self.civ(home).ruler == 0
             || !self.envoy_court(home)
             || !self.envoy_court(host)
@@ -888,13 +939,26 @@ impl History {
         let (x, y) = (self.envoy_name(home), self.envoy_name(host));
         let name = self.person(ward).name.clone();
         let texts = vec![
-            format!("To keep the peace, *{x}* sent a child of its ruling house, *{name}*, to live at the court of *{y}*."),
+            format!(
+                "To keep the peace, *{x}* sent a child of its ruling house, *{name}*, to live at the court of *{y}*."
+            ),
             format!("*{x}* gave *{name}*, a child of its ruler, to *{y}* as a pledge of peace."),
-            format!("A prince of *{x}*, little *{name}*, was sent to grow up in *{y}* as a hostage."),
+            format!(
+                "A prince of *{x}*, little *{name}*, was sent to grow up in *{y}* as a hostage."
+            ),
             format!("*{y}* took *{name}* of *{x}* as a hostage for the peace."),
         ];
         let why = "a pledge to keep the peace";
-        self.envoy_tell(told::HOSTAGE, event::DIPLOMACY, &[home, host], region, false, &texts, peace, why);
+        self.envoy_tell(
+            told::HOSTAGE,
+            event::DIPLOMACY,
+            &[home, host],
+            region,
+            false,
+            &texts,
+            peace,
+            why,
+        );
     }
 
     fn envoy_watch_hostages(&mut self) {
@@ -917,14 +981,27 @@ impl History {
             self.envoys.hostages[index].released = true;
             self.envoy_warm(home, host, 0.35);
             let texts = vec![
-                format!("*{name}*, raised at the court of *{y}*, took the throne of *{x}* as a friend."),
+                format!(
+                    "*{name}*, raised at the court of *{y}*, took the throne of *{x}* as a friend."
+                ),
                 format!("*{x}* crowned *{name}*, who had grown up as a hostage in *{y}*."),
-                format!("The old hostage *{name}* came home to rule *{x}*, and spoke well of *{y}*."),
+                format!(
+                    "The old hostage *{name}* came home to rule *{x}*, and spoke well of *{y}*."
+                ),
                 format!("*{name}* of *{x}* ruled with the manners of *{y}*, where he was raised."),
             ];
             let region = self.civ(home).home;
             let why = "the new ruler grew up at that court";
-            let said = self.envoy_tell(told::WARD, event::DIPLOMACY, &[home, host], region, false, &texts, 0, why);
+            let said = self.envoy_tell(
+                told::WARD,
+                event::DIPLOMACY,
+                &[home, host],
+                region,
+                false,
+                &texts,
+                0,
+                why,
+            );
             if said != 0 {
                 self.mark_key(home, said);
             }
@@ -963,10 +1040,14 @@ impl History {
                 .find(|&c| self.status_between(x, c) == status::RIVAL)
         });
         let target = fear.into_iter().chain(rival).find(|&t| {
-            t != 0 && t != a && t != b && self.envoy_court(t) && self.status_between(t, a) != status::ALLIED
+            t != 0
+                && t != a
+                && t != b
+                && self.envoy_court(t)
+                && self.status_between(t, a) != status::ALLIED
         });
         let Some(target) = target else { return };
-        if !self.dice.envoys.chance(0.1) {
+        if !self.dice.envoys.chance(0.05) {
             return;
         }
         let reveal = self.year + self.dice.envoys.between(8, 60);
@@ -1001,17 +1082,36 @@ impl History {
                     self.set_status(pair(x, target), status::TRADE);
                 }
             }
-            let (x, y, t) = (self.envoy_name(a), self.envoy_name(b), self.envoy_name(target));
+            let (x, y, t) = (
+                self.envoy_name(a),
+                self.envoy_name(b),
+                self.envoy_name(target),
+            );
             let when = year_text(signed);
             let texts = vec![
-                format!("Papers came to light: *{x}* and *{y}* had signed a secret treaty against *{t}* in {when}."),
-                format!("*{t}* learned that *{x}* and *{y}* had plotted against it in secret since {when}."),
-                format!("A secret pact of *{x}* and *{y}* against *{t}* was found out, years after {when}."),
+                format!(
+                    "Papers came to light: *{x}* and *{y}* had signed a secret treaty against *{t}* in {when}."
+                ),
+                format!(
+                    "*{t}* learned that *{x}* and *{y}* had plotted against it in secret since {when}."
+                ),
+                format!(
+                    "A secret pact of *{x}* and *{y}* against *{t}* was found out, years after {when}."
+                ),
                 format!("The secret treaty of *{x}* and *{y}* against *{t}* came out."),
             ];
             let region = self.envoy_region(target);
             let why = "an old secret pact came out";
-            self.envoy_tell(told::SECRET, event::DIPLOMACY, &[target, a, b], region, false, &texts, 0, why);
+            self.envoy_tell(
+                told::SECRET,
+                event::DIPLOMACY,
+                &[target, a, b],
+                region,
+                false,
+                &texts,
+                0,
+                why,
+            );
         }
     }
 
@@ -1069,7 +1169,16 @@ impl History {
         } else {
             "the stronger bargained harder"
         };
-        self.envoy_tell(told::DEAL, event::ECONOMY, &[a, b], region, false, &texts, 0, why);
+        self.envoy_tell(
+            told::DEAL,
+            event::ECONOMY,
+            &[a, b],
+            region,
+            false,
+            &texts,
+            0,
+            why,
+        );
     }
 
     // ---- 483 Neutral countries ----
@@ -1091,7 +1200,16 @@ impl History {
                     ];
                     let region = self.civ(civ).home;
                     let why = "a neighbor did not respect it";
-                    self.envoy_tell(told::NEUTRAL, event::DIPLOMACY, &[civ], region, false, &texts, 0, why);
+                    self.envoy_tell(
+                        told::NEUTRAL,
+                        event::DIPLOMACY,
+                        &[civ],
+                        region,
+                        false,
+                        &texts,
+                        0,
+                        why,
+                    );
                 }
             }
         }
@@ -1100,14 +1218,14 @@ impl History {
             if (year + i32::from(civ)).rem_euclid(LOOK) != 4 || !self.envoy_court(civ) {
                 continue;
             }
-            if self.envoy_neutral(civ) || self.civ(civ).knowledge < 1.5 || !self.wars_of(civ).is_empty() {
+            if self.envoy_neutral(civ)
+                || self.civ(civ).knowledge < 1.5
+                || !self.wars_of(civ).is_empty()
+            {
                 continue;
             }
             let contacts = self.contacts_of(civ);
-            let burning = worldwar
-                || contacts
-                    .iter()
-                    .any(|&c| !self.wars_of(c).is_empty());
+            let burning = worldwar || contacts.iter().any(|&c| !self.wars_of(c).is_empty());
             let mine = self.strength(civ);
             let weaker = contacts.iter().any(|&c| self.strength(c) > mine * 1.3);
             if !burning || !weaker || !self.dice.envoys.chance(0.14) {
@@ -1124,7 +1242,16 @@ impl History {
             ];
             let region = self.civ(civ).home;
             let why = "a weak realm between strong ones";
-            self.envoy_tell(told::NEUTRAL, event::DIPLOMACY, &[civ], region, false, &texts, 0, why);
+            self.envoy_tell(
+                told::NEUTRAL,
+                event::DIPLOMACY,
+                &[civ],
+                region,
+                false,
+                &texts,
+                0,
+                why,
+            );
         }
     }
 
@@ -1165,14 +1292,27 @@ impl History {
                     format!("The {name} admitted *{c}*."),
                 ];
                 let region = self.civ(id).home;
-                self.envoy_tell(told::COUNCIL, event::DIPLOMACY, &[id], region, false, &texts, 0, "it wanted a voice among the powers");
+                self.envoy_tell(
+                    told::JOIN,
+                    event::DIPLOMACY,
+                    &[id],
+                    region,
+                    false,
+                    &texts,
+                    0,
+                    "it wanted a voice among the powers",
+                );
             }
         }
         let broken = self.blocs.war.is_some() && self.dice.envoys.chance(0.05);
         if let Some(council) = self.envoys.council.as_mut() {
             council.members = members;
         }
-        let few = self.envoys.council.as_ref().is_some_and(|c| c.members.len() < 3);
+        let few = self
+            .envoys
+            .council
+            .as_ref()
+            .is_some_and(|c| c.members.len() < 3);
         if few || broken {
             self.envoy_end_council(broken);
         }
@@ -1186,14 +1326,26 @@ impl History {
         let others: Vec<u16> = members.iter().copied().take(4).collect();
         let (x, y) = (self.envoy_name(others[0]), self.envoy_name(others[1]));
         let texts = vec![
-            format!("*{x}*, *{y}* and {} other realms founded the {name} to settle quarrels by talk.", count - 2),
+            format!(
+                "*{x}*, *{y}* and {} other realms founded the {name} to settle quarrels by talk.",
+                count - 2
+            ),
             format!("The {name} met for the first time, with {count} realms around the table."),
             format!("{count} realms, led by *{x}* and *{y}*, set up the {name} to keep the peace."),
         ];
         let region = self.civ(first).home;
         let why = "the powers wanted a table for quarrels";
         let first_time = self.envoys.councils == 1;
-        let said = self.envoy_tell(told::COUNCIL, event::DIPLOMACY, &others, region, true, &texts, 0, why);
+        let said = self.envoy_tell(
+            told::COUNCIL,
+            event::DIPLOMACY,
+            &others,
+            region,
+            true,
+            &texts,
+            0,
+            why,
+        );
         if said != 0 && first_time {
             self.mark_epoch(said);
         }
@@ -1231,8 +1383,21 @@ impl History {
             ]
         };
         let region = self.civ(first).home;
-        let why = if broken { "a world war it could not stop" } else { "the powers lost interest" };
-        self.envoy_tell(told::COUNCIL, event::DIPLOMACY, &[first], region, true, &texts, 0, why);
+        let why = if broken {
+            "a world war it could not stop"
+        } else {
+            "the powers lost interest"
+        };
+        self.envoy_tell(
+            told::COUNCIL,
+            event::DIPLOMACY,
+            &[first],
+            region,
+            true,
+            &texts,
+            0,
+            why,
+        );
     }
 
     fn envoy_is_member(&self, id: u16) -> bool {
@@ -1254,7 +1419,7 @@ impl History {
             }
         }
         for s in lifted {
-            if !self.is_alive(s.target) {
+            if !self.is_alive(s.target) || s.event == 0 {
                 continue;
             }
             let x = self.envoy_name(s.target);
@@ -1264,7 +1429,16 @@ impl History {
                 format!("The ban on trade with *{x}* ran out."),
             ];
             let region = self.civ(s.target).home;
-            self.envoy_tell(told::SANCTION, event::ECONOMY, &[s.target], region, false, &texts, s.event, "the war had ended or been forgotten");
+            self.envoy_tell(
+                told::SANCTION,
+                event::ECONOMY,
+                &[s.target],
+                region,
+                false,
+                &texts,
+                s.event,
+                "the war had ended or been forgotten",
+            );
         }
         if self.envoys.sanctions.len() >= 3 {
             return;
@@ -1310,7 +1484,10 @@ impl History {
             .filter(|&c| {
                 c != attacker
                     && self.envoy_court(c)
-                    && matches!(self.status_between(defender, c), status::TRADE | status::ALLIED)
+                    && matches!(
+                        self.status_between(defender, c),
+                        status::TRADE | status::ALLIED
+                    )
                     && self.status_between(c, attacker) != status::ALLIED
             })
             .collect();
@@ -1333,7 +1510,16 @@ impl History {
         let war = self.trace_of(trace::WAR, pair_key(attacker, defender), 100);
         let why = fit("its attack on ", &d);
         let region = self.civ(attacker).home;
-        let event = self.envoy_tell(told::SANCTION, event::ECONOMY, &[attacker, defender], region, false, &texts, war, &why);
+        let event = self.envoy_tell(
+            told::SANCTION,
+            event::ECONOMY,
+            &[attacker, defender],
+            region,
+            false,
+            &texts,
+            war,
+            &why,
+        );
         self.envoys.sanctions.push(Sanction {
             target: attacker,
             backers,
@@ -1367,9 +1553,17 @@ impl History {
                 .copied()
                 .filter(|&m| {
                     this.civ(m).population >= median
-                        && (m == side || matches!(this.status_between(m, side), status::TRADE | status::ALLIED))
+                        && (m == side
+                            || matches!(
+                                this.status_between(m, side),
+                                status::TRADE | status::ALLIED
+                            ))
                 })
-                .max_by(|&x, &y| this.strength(x).total_cmp(&this.strength(y)).then(y.cmp(&x)))
+                .max_by(|&x, &y| {
+                    this.strength(x)
+                        .total_cmp(&this.strength(y))
+                        .then(y.cmp(&x))
+                })
         };
         let (for_patron, against_patron) = (strongest(self, defender), strongest(self, attacker));
         let (mut yes, mut no) = (vec![defender], vec![attacker]);
@@ -1410,7 +1604,16 @@ impl History {
                 format!("*{p}* bought the vote of small *{s}* with grain and credit."),
                 format!("In return for harbor dues forgiven, *{s}* voted as *{p}* wished."),
             ];
-            self.envoy_tell(told::VOTE, event::DIPLOMACY, &[small, patron], region, false, &texts, 0, "a small state sold its vote");
+            self.envoy_tell(
+                told::VOTE,
+                event::DIPLOMACY,
+                &[small, patron],
+                region,
+                false,
+                &texts,
+                0,
+                "a small state sold its vote",
+            );
         }
         if passed {
             let backers: Vec<u16> = yes.into_iter().filter(|&m| m != defender).collect();
@@ -1423,7 +1626,16 @@ impl History {
                 format!("The council split on *{a}* and did nothing."),
             ];
             let war = self.trace_of(trace::WAR, pair_key(attacker, defender), 100);
-            self.envoy_tell(told::VOTE, event::DIPLOMACY, &[attacker, defender], region, false, &texts, war, "the vote was split");
+            self.envoy_tell(
+                told::VOTE,
+                event::DIPLOMACY,
+                &[attacker, defender],
+                region,
+                false,
+                &texts,
+                war,
+                "the vote was split",
+            );
         }
     }
 
@@ -1442,13 +1654,25 @@ impl History {
         };
         if self.civ(a).knowledge < 2.0
             || self.civ(b).knowledge < 2.0
-            || self.envoys.spies.iter().any(|s| pair(s.owner, s.target) == key)
+            || self
+                .envoys
+                .spies
+                .iter()
+                .any(|s| pair(s.owner, s.target) == key)
             || !self.dice.envoys.chance(odds)
         {
             return;
         }
-        let behind = if self.civ(a).knowledge <= self.civ(b).knowledge { a } else { b };
-        let (owner, target) = if self.dice.envoys.chance(0.6) { (behind, a + b - behind) } else { (a + b - behind, behind) };
+        let behind = if self.civ(a).knowledge <= self.civ(b).knowledge {
+            a
+        } else {
+            b
+        };
+        let (owner, target) = if self.dice.envoys.chance(0.6) {
+            (behind, a + b - behind)
+        } else {
+            (a + b - behind, behind)
+        };
         self.envoys.spies.push(Spy { owner, target });
     }
 
@@ -1472,8 +1696,12 @@ impl History {
                 self.envoy_warm(owner, target, 0.06);
                 (
                     vec![
-                        format!("*{y}* caught a spy of *{x}* and traded him back for two of its own men."),
-                        format!("A spy of *{x}* was caught in *{y}*, and swapped on the border for prisoners."),
+                        format!(
+                            "*{y}* caught a spy of *{x}* and traded him back for two of its own men."
+                        ),
+                        format!(
+                            "A spy of *{x}* was caught in *{y}*, and swapped on the border for prisoners."
+                        ),
                         format!("*{x}* got its spy back from *{y}* in an exchange of prisoners."),
                     ],
                     "both sides preferred a swap to a quarrel",
@@ -1483,14 +1711,25 @@ impl History {
                 (
                     vec![
                         format!("*{y}* hanged a spy of *{x}* in its capital."),
-                        format!("A spy of *{x}* was caught stealing secrets in *{y}* and put to death."),
+                        format!(
+                            "A spy of *{x}* was caught stealing secrets in *{y}* and put to death."
+                        ),
                         format!("*{y}* caught the agents of *{x}* and made an example of one."),
                     ],
                     "its spy was caught at the court",
                 )
             };
             let region = self.envoy_region(target);
-            self.envoy_tell(told::SPY, event::DIPLOMACY, &[owner, target], region, false, &texts, 0, why);
+            self.envoy_tell(
+                told::SPY,
+                event::DIPLOMACY,
+                &[owner, target],
+                region,
+                false,
+                &texts,
+                0,
+                why,
+            );
         }
     }
 
@@ -1526,7 +1765,16 @@ impl History {
             format!("The learned of *{y}* took in the students of *{x}*."),
         ];
         let region = self.pacts[&key].focus;
-        self.envoy_tell(told::EXCHANGE, event::CULTURE, &[a, b], region, false, &texts, 0, "trade made them curious about each other");
+        self.envoy_tell(
+            told::EXCHANGE,
+            event::CULTURE,
+            &[a, b],
+            region,
+            false,
+            &texts,
+            0,
+            "trade made them curious about each other",
+        );
     }
 
     // ---- 489 Recognized and unrecognized states ----
@@ -1583,12 +1831,27 @@ impl History {
                 if by.is_empty() {
                     let (p, x) = (self.envoy_name(parent), self.envoy_name(c));
                     let texts = vec![
-                        format!("*{x}* was the first to recognize *{name}*, which *{p}* still called a rebel."),
-                        format!("*{x}* sent an ambassador to *{name}*, and *{p}* called it an insult."),
-                        format!("*{x}* recognized *{name}* as a state, against the wishes of *{p}*."),
+                        format!(
+                            "*{x}* was the first to recognize *{name}*, which *{p}* still called a rebel."
+                        ),
+                        format!(
+                            "*{x}* sent an ambassador to *{name}*, and *{p}* called it an insult."
+                        ),
+                        format!(
+                            "*{x}* recognized *{name}* as a state, against the wishes of *{p}*."
+                        ),
                         format!("*{x}* named *{name}* a state, not a rebel province."),
                     ];
-                    self.envoy_tell(told::RECOGNIZE, event::DIPLOMACY, &[c, id, parent], region, false, &texts, 0, "it hoped for a friend and spited the parent");
+                    self.envoy_tell(
+                        told::RECOGNIZE,
+                        event::DIPLOMACY,
+                        &[c, id, parent],
+                        region,
+                        false,
+                        &texts,
+                        0,
+                        "it hoped for a friend and spited the parent",
+                    );
                 }
                 break;
             }
@@ -1614,7 +1877,16 @@ impl History {
                     ]
                 };
                 let why = "years passed and nobody wanted to fight over it";
-                self.envoy_tell(told::RECOGNIZE, event::DIPLOMACY, &[id, parent], region, false, &texts, 0, why);
+                self.envoy_tell(
+                    told::RECOGNIZE,
+                    event::DIPLOMACY,
+                    &[id, parent],
+                    region,
+                    false,
+                    &texts,
+                    0,
+                    why,
+                );
             }
         }
     }
@@ -1634,7 +1906,7 @@ impl History {
             || (owner != key.0 && owner != key.1)
             || self.envoys.disputes.iter().any(|d| d.region == focus)
             || self.envoys.disputes.len() >= 5
-            || !self.dice.envoys.chance(0.15)
+            || !self.dice.envoys.chance(0.06)
         {
             return;
         }
@@ -1644,13 +1916,24 @@ impl History {
         let (c, h) = (self.envoy_name(claimant), self.envoy_name(owner));
         let place = self.region_name(focus).to_owned();
         let texts = vec![
-            format!("*{c}* called {place} by another name, {name}, and said it was always its own."),
+            format!(
+                "*{c}* called {place} by another name, {name}, and said it was always its own."
+            ),
             format!("{place}, to *{h}*, was {name} to *{c}*, and both would not give it up."),
             format!("Maps of *{c}* wrote {name} where *{h}* wrote {place}."),
             format!("*{h}* said {place}, *{c}* said {name}, and neither would give way."),
         ];
         let why = "two peoples, two names for one land";
-        let event = self.envoy_tell(told::DISPUTE, event::DIPLOMACY, &[claimant, owner], focus, false, &texts, 0, why);
+        let event = self.envoy_tell(
+            told::DISPUTE,
+            event::DIPLOMACY,
+            &[claimant, owner],
+            focus,
+            false,
+            &texts,
+            0,
+            why,
+        );
         self.envoys.disputes.push(Dispute {
             region: focus,
             holder: owner,
@@ -1675,7 +1958,8 @@ impl History {
                 .map_or((0.0, status::NEUTRAL), |p| (p.warmth, p.status));
             let owner = self.owner[region as usize];
             let gone = !self.is_alive(holder) || !self.is_alive(claimant) || owner != holder;
-            let cooled = st != status::RIVAL && st != status::WAR && warmth > 0.2 && year - since > 25;
+            let cooled =
+                st != status::RIVAL && st != status::WAR && warmth > 0.2 && year - since > 25;
             if !(gone || cooled || year - since > 140) {
                 continue;
             }
@@ -1686,11 +1970,22 @@ impl History {
                 let place = self.region_name(region).to_owned();
                 let name = dispute.name;
                 let texts = vec![
-                    format!("*{h}* and *{c}* agreed to use both names, {place} and {name}, for the border land."),
+                    format!(
+                        "*{h}* and *{c}* agreed to use both names, {place} and {name}, for the border land."
+                    ),
                     format!("A joint survey settled {place}, or {name}, between *{h}* and *{c}*."),
                     format!("*{c}* gave up its claim on {place}, which it called {name}."),
                 ];
-                self.envoy_tell(told::DISPUTE, event::DIPLOMACY, &[holder, claimant], region, false, &texts, dispute.event, "the quarrel had cooled");
+                self.envoy_tell(
+                    told::DISPUTE,
+                    event::DIPLOMACY,
+                    &[holder, claimant],
+                    region,
+                    false,
+                    &texts,
+                    dispute.event,
+                    "the quarrel had cooled",
+                );
             }
         }
     }
@@ -1733,11 +2028,15 @@ impl History {
             || year < pact.truce
             || self.civ(key.0).regions < 4
             || self.civ(key.1).regions < 4
-            || !self.dice.envoys.chance(0.07)
+            || !self.dice.envoys.chance(0.03)
         {
             return;
         }
-        let (from, to) = if self.dice.envoys.chance(0.5) { key } else { (key.1, key.0) };
+        let (from, to) = if self.dice.envoys.chance(0.5) {
+            key
+        } else {
+            (key.1, key.0)
+        };
         let Some((village, tract)) = self.envoy_swap_candidates(from, to) else {
             return;
         };
@@ -1748,13 +2047,26 @@ impl History {
         self.give(tract, from);
         let (x, y) = (self.envoy_name(from), self.envoy_name(to));
         let texts = vec![
-            format!("A treaty drew the border of *{x}* and *{y}* through *{town_name}*, and gave it to *{y}*."),
-            format!("*{town_name}* was split from *{x}* by a treaty, and *{x}* took {tract_name} in return."),
+            format!(
+                "A treaty drew the border of *{x}* and *{y}* through *{town_name}*, and gave it to *{y}*."
+            ),
+            format!(
+                "*{town_name}* was split from *{x}* by a treaty, and *{x}* took {tract_name} in return."
+            ),
             format!("The border between *{x}* and *{y}* cut across *{town_name}*; *{y}* kept it."),
             format!("*{x}* gave up *{town_name}* for {tract_name} in a treaty with *{y}*."),
         ];
         let why = "the treaty line ran through a village";
-        let said = self.envoy_tell(told::VILLAGE, event::DIPLOMACY, &[from, to], village, false, &texts, 0, why);
+        let said = self.envoy_tell(
+            told::VILLAGE,
+            event::DIPLOMACY,
+            &[from, to],
+            village,
+            false,
+            &texts,
+            0,
+            why,
+        );
         self.envoy_grievance(from, to, 60, said, 1.4, WHY_VILLAGE);
     }
 
@@ -1762,7 +2074,14 @@ impl History {
 
     /// Called when a war ends. A losing court may give a hostage, the winner may keep
     /// a treasure, and in the later ages the peace may win a prize.
-    pub fn envoys_after_peace(&mut self, winner: u16, loser: u16, gained: u32, years: i32, peace: u32) {
+    pub fn envoys_after_peace(
+        &mut self,
+        winner: u16,
+        loser: u16,
+        gained: u32,
+        years: i32,
+        peace: u32,
+    ) {
         if !self.is_alive(winner) || !self.is_alive(loser) {
             return;
         }
@@ -1787,7 +2106,11 @@ impl History {
     }
 
     fn envoy_award_prize(&mut self, a: u16, b: u16, peace: u32) {
-        let winner = if self.civ(a).temper <= self.civ(b).temper { a } else { b };
+        let winner = if self.civ(a).temper <= self.civ(b).temper {
+            a
+        } else {
+            b
+        };
         let laureate = self.civ(winner).ruler;
         if laureate == 0 {
             return;
@@ -1803,7 +2126,16 @@ impl History {
             format!("The peace prize was given to *{name}*, who ended the war of *{x}* and *{y}*."),
         ];
         let region = self.civ(winner).home;
-        self.envoy_tell(told::PRIZE, event::DIPLOMACY, &[winner, a + b - winner], region, false, &texts, peace, "the war ended without a clear winner");
+        self.envoy_tell(
+            told::PRIZE,
+            event::DIPLOMACY,
+            &[winner, a + b - winner],
+            region,
+            false,
+            &texts,
+            peace,
+            "the war ended without a clear winner",
+        );
     }
 
     fn envoy_return_treasures(&mut self) {
@@ -1820,7 +2152,8 @@ impl History {
             let Some(pact) = self.pacts.get(&pair(owner, holder)) else {
                 continue;
             };
-            let friendly = matches!(pact.status, status::TRADE | status::ALLIED) || pact.warmth > 0.3;
+            let friendly =
+                matches!(pact.status, status::TRADE | status::ALLIED) || pact.warmth > 0.3;
             let museum = self.civ(holder).knowledge >= 5.0 && pact.status != status::WAR;
             let odds = if friendly {
                 0.08
@@ -1842,12 +2175,23 @@ impl History {
             let texts = vec![
                 format!("*{h}* gave back the {thing} of *{o}*, taken in the war of {when}."),
                 format!("The {thing} of *{o}* came home after {held} years in *{h}*."),
-                format!("*{h}* returned the {thing} it had carried off from *{o}* {held} years before."),
+                format!(
+                    "*{h}* returned the {thing} it had carried off from *{o}* {held} years before."
+                ),
                 format!("*{o}* cheered as *{h}* handed back its {thing}."),
             ];
             let region = self.envoy_region(owner);
             let why = fit("it had been kept since ", &when);
-            self.envoy_tell(told::TREASURE, event::CULTURE, &[owner, holder], region, false, &texts, event_id, &why);
+            self.envoy_tell(
+                told::TREASURE,
+                event::CULTURE,
+                &[owner, holder],
+                region,
+                false,
+                &texts,
+                event_id,
+                &why,
+            );
         }
     }
 
@@ -1871,21 +2215,36 @@ impl History {
                 let m = &self.envoys.marriages[index];
                 (m.a, m.b, m.bad_until)
             };
-            if bad_until != 0 || !self.dice.envoys.chance(0.007) {
+            if bad_until != 0 || !self.dice.envoys.chance(0.005) {
                 continue;
             }
             self.envoys.marriages[index].bad_until = year + 25;
             self.envoy_warm(a, b, -0.4);
-            let (wronged, other) = if self.dice.envoys.chance(0.5) { (a, b) } else { (b, a) };
+            let (wronged, other) = if self.dice.envoys.chance(0.5) {
+                (a, b)
+            } else {
+                (b, a)
+            };
             let (x, y) = (self.envoy_name(wronged), self.envoy_name(other));
             let texts = vec![
                 format!("The princess of *{x}* was sent home from *{y}* in disgrace."),
                 format!("The marriage of the houses of *{x}* and *{y}* ended in open scandal."),
-                format!("The ruler of *{y}* mistreated his bride from *{x}*, and *{x}* did not forget."),
+                format!(
+                    "The ruler of *{y}* mistreated his bride from *{x}*, and *{x}* did not forget."
+                ),
                 format!("A royal marriage between *{x}* and *{y}* turned into a feud."),
             ];
             let region = self.envoy_region(other);
-            let said = self.envoy_tell(told::MARRIAGE, event::DIPLOMACY, &[wronged, other], region, false, &texts, 0, "a royal marriage went wrong");
+            let said = self.envoy_tell(
+                told::MARRIAGE,
+                event::DIPLOMACY,
+                &[wronged, other],
+                region,
+                false,
+                &texts,
+                0,
+                "a royal marriage went wrong",
+            );
             self.envoy_grievance(wronged, other, 30, said, 2.0, WHY_MARRIAGE);
             if self.status_between(a, b) == status::ALLIED {
                 self.set_status(pair(a, b), status::TRADE);
@@ -1914,12 +2273,25 @@ impl History {
                 let (x, y) = (self.envoy_name(a), self.envoy_name(b));
                 let first = self.envoys.hotlines.len() == 1;
                 let texts = vec![
-                    format!("*{x}* and *{y}* set up a direct line between their leaders, to stop a war by mistake."),
+                    format!(
+                        "*{x}* and *{y}* set up a direct line between their leaders, to stop a war by mistake."
+                    ),
                     format!("A hotline linked the leaders of *{x}* and *{y}*."),
-                    format!("*{x}* and *{y}* agreed to a telephone line between their capitals, for crises."),
+                    format!(
+                        "*{x}* and *{y}* agreed to a telephone line between their capitals, for crises."
+                    ),
                 ];
                 let region = self.civ(a).home;
-                let said = self.envoy_tell(told::HOTLINE, event::DIPLOMACY, &[a, b], region, first, &texts, 0, "both held the bomb and feared a mistake");
+                let said = self.envoy_tell(
+                    told::HOTLINE,
+                    event::DIPLOMACY,
+                    &[a, b],
+                    region,
+                    first,
+                    &texts,
+                    0,
+                    "both held the bomb and feared a mistake",
+                );
                 if said != 0 && first {
                     self.mark_epoch(said);
                 }
@@ -1950,7 +2322,7 @@ impl History {
         if pact.status != status::RIVAL
             || self.civ(a).knowledge < 1.5
             || self.civ(b).knowledge < 1.5
-            || !self.dice.envoys.chance(0.08)
+            || !self.dice.envoys.chance(0.05)
         {
             return;
         }
@@ -1971,8 +2343,15 @@ impl History {
         hosts.sort_by_key(|&h| (!self.envoy_neutral(h), h));
         let Some(&host) = hosts.first() else { return };
         let neutral_host = self.envoy_neutral(host);
-        let success = self.dice.envoys.chance(if neutral_host { 0.6 } else { 0.45 });
-        let (x, y, h) = (self.envoy_name(a), self.envoy_name(b), self.envoy_name(host));
+        let success = self
+            .dice
+            .envoys
+            .chance(if neutral_host { 0.6 } else { 0.45 });
+        let (x, y, h) = (
+            self.envoy_name(a),
+            self.envoy_name(b),
+            self.envoy_name(host),
+        );
         let year = self.year;
         let modern = self.civ(a).knowledge >= 4.0 && self.civ(b).knowledge >= 4.0;
         let region = self.envoy_region(host);
@@ -1985,12 +2364,23 @@ impl History {
             }
             self.envoys.afterglow.insert(key, year + 20);
             let texts = vec![
-                format!("The rulers of *{x}* and *{y}* met in *{h}* and agreed to stop quarreling."),
+                format!(
+                    "The rulers of *{x}* and *{y}* met in *{h}* and agreed to stop quarreling."
+                ),
                 format!("Talks held in *{h}* ended the quarrel of *{x}* and *{y}*."),
                 format!("*{h}* hosted a summit of *{x}* and *{y}*, and they left on good terms."),
                 format!("*{x}* and *{y}* shook hands in *{h}*."),
             ];
-            self.envoy_tell(told::SUMMIT, event::DIPLOMACY, &[a, b, host], region, modern, &texts, 0, "rivals met on neutral ground");
+            self.envoy_tell(
+                told::SUMMIT,
+                event::DIPLOMACY,
+                &[a, b, host],
+                region,
+                modern,
+                &texts,
+                0,
+                "rivals met on neutral ground",
+            );
         } else {
             self.envoy_warm(a, b, -0.08);
             let texts = vec![
@@ -1998,7 +2388,16 @@ impl History {
                 format!("*{x}* and *{y}* walked out of the talks in *{h}*."),
                 format!("The talks in *{h}* only made *{x}* and *{y}* angrier."),
             ];
-            self.envoy_tell(told::SUMMIT, event::DIPLOMACY, &[a, b, host], region, false, &texts, 0, "each wanted the other to give way first");
+            self.envoy_tell(
+                told::SUMMIT,
+                event::DIPLOMACY,
+                &[a, b, host],
+                region,
+                false,
+                &texts,
+                0,
+                "each wanted the other to give way first",
+            );
         }
     }
 
@@ -2023,7 +2422,7 @@ impl History {
         }
         for seller in self.contacts_of(buyer) {
             let civ = self.civ(seller);
-            let poor = civ.treasury < 0.0 || civ.stability < 0.45 || civ.weariness > 0.35;
+            let poor = civ.treasury < -0.3 || civ.stability < 0.35 || civ.weariness > 0.5;
             if !poor
                 || civ.regions < 5
                 || !self.envoy_court(seller)
@@ -2031,7 +2430,7 @@ impl History {
                     self.status_between(buyer, seller),
                     status::NEUTRAL | status::TRADE | status::ALLIED
                 )
-                || !self.dice.envoys.chance(0.18)
+                || !self.dice.envoys.chance(0.08)
             {
                 continue;
             }
@@ -2061,7 +2460,16 @@ impl History {
                 format!("{place} changed hands: *{x}* paid *{y}* in silver."),
                 format!("Short of coin, *{y}* sold the land of {place} to *{x}*."),
             ];
-            self.envoy_tell(told::BOUGHT, event::ECONOMY, &[buyer, seller], region, false, &texts, 0, "the seller needed money more than land");
+            self.envoy_tell(
+                told::BOUGHT,
+                event::ECONOMY,
+                &[buyer, seller],
+                region,
+                false,
+                &texts,
+                0,
+                "the seller needed money more than land",
+            );
             return;
         }
     }
@@ -2072,7 +2480,13 @@ impl History {
             || self.civ(lessee).regions < 4
             || self.civ(lessee).treasury < 0.0
             || self.envoys.leases.len() >= 5
-            || self.envoys.leases.iter().filter(|l| l.lessee == lessee).count() >= 2
+            || self
+                .envoys
+                .leases
+                .iter()
+                .filter(|l| l.lessee == lessee)
+                .count()
+                >= 2
         {
             return;
         }
@@ -2083,7 +2497,7 @@ impl History {
                     self.status_between(lessee, lessor),
                     status::NEUTRAL | status::TRADE | status::ALLIED
                 )
-                || !self.dice.envoys.chance(0.1)
+                || !self.dice.envoys.chance(0.04)
             {
                 continue;
             }
@@ -2099,20 +2513,36 @@ impl History {
             let town = self.settled[region as usize];
             let town_name = self.settlements[town as usize].name.clone();
             self.give(region, lessee);
+            let index = self.envoys.leases.len();
             self.envoys.leases.push(Lease {
                 region,
                 lessor,
                 lessee,
                 until: year + 99,
+                told: false,
             });
             let (x, y) = (self.envoy_name(lessee), self.envoy_name(lessor));
             let texts = vec![
                 format!("*{y}* leased the port of *{town_name}* to *{x}* for 99 years."),
                 format!("*{x}* took *{town_name}* on a 99 year lease from *{y}*."),
-                format!("For rent and a promise of help, *{y}* gave *{town_name}* to *{x}* for 99 years."),
-                format!("*{town_name}* became a leased port of *{x}*, to return to *{y}* in 99 years."),
+                format!(
+                    "For rent and a promise of help, *{y}* gave *{town_name}* to *{x}* for 99 years."
+                ),
+                format!(
+                    "*{town_name}* became a leased port of *{x}*, to return to *{y}* in 99 years."
+                ),
             ];
-            self.envoy_tell(told::LEASE, event::ECONOMY, &[lessee, lessor], region, false, &texts, 0, "rent and a strong friend in return");
+            let said = self.envoy_tell(
+                told::LEASE,
+                event::ECONOMY,
+                &[lessee, lessor],
+                region,
+                false,
+                &texts,
+                0,
+                "rent and a strong friend in return",
+            );
+            self.envoys.leases[index].told = said != 0;
             return;
         }
     }
@@ -2120,9 +2550,9 @@ impl History {
     fn envoy_keep_leases(&mut self) {
         let year = self.year;
         for index in (0..self.envoys.leases.len()).rev() {
-            let (region, lessor, lessee, until) = {
+            let (region, lessor, lessee, until, written) = {
                 let l = &self.envoys.leases[index];
-                (l.region, l.lessor, l.lessee, l.until)
+                (l.region, l.lessor, l.lessee, l.until, l.told)
             };
             if self.owner[region as usize] != lessee || year < until {
                 if self.owner[region as usize] != lessee {
@@ -2141,7 +2571,8 @@ impl History {
                 self.settlements[town as usize].name.clone()
             };
             let (x, y) = (self.envoy_name(lessee), self.envoy_name(lessor));
-            let keep = self.strength(lessee) > self.strength(lessor) * 1.2 && self.dice.envoys.chance(0.3);
+            let keep =
+                self.strength(lessee) > self.strength(lessor) * 1.2 && self.dice.envoys.chance(0.3);
             if keep {
                 self.envoy_warm(lessor, lessee, -0.3);
                 let texts = vec![
@@ -2149,17 +2580,43 @@ impl History {
                     format!("The lease of *{town_name}* ran out, and *{x}* kept it anyway."),
                     format!("*{y}* asked for *{town_name}* back, and *{x}* said no."),
                 ];
-                let said = self.envoy_tell(told::HANDBACK, event::DIPLOMACY, &[lessee, lessor], region, false, &texts, 0, "the lease ended and the port stayed");
+                let said = if written || self.dice.envoys.chance(0.3) {
+                    self.envoy_tell(
+                        told::HANDBACK,
+                        event::DIPLOMACY,
+                        &[lessee, lessor],
+                        region,
+                        false,
+                        &texts,
+                        0,
+                        "the lease ended and the port stayed",
+                    )
+                } else {
+                    0
+                };
                 self.envoy_grievance(lessor, lessee, 40, said, 2.0, WHY_PORT);
             } else {
                 self.give(region, lessor);
                 self.envoy_warm(lessor, lessee, 0.2);
                 let texts = vec![
                     format!("*{x}* handed *{town_name}* back to *{y}* after 99 years."),
-                    format!("After 99 years, the lease ended and *{town_name}* went home to *{y}*."),
+                    format!(
+                        "After 99 years, the lease ended and *{town_name}* went home to *{y}*."
+                    ),
                     format!("The flag of *{y}* rose again over *{town_name}*."),
                 ];
-                self.envoy_tell(told::HANDBACK, event::DIPLOMACY, &[lessor, lessee], region, true, &texts, 0, "the 99 years of the lease were over");
+                if written {
+                    self.envoy_tell(
+                        told::HANDBACK,
+                        event::DIPLOMACY,
+                        &[lessor, lessee],
+                        region,
+                        true,
+                        &texts,
+                        0,
+                        "the 99 years of the lease were over",
+                    );
+                }
             }
         }
     }
@@ -2177,7 +2634,10 @@ impl History {
             return;
         };
         if year - when < 150
-            || !matches!(pact.status, status::NEUTRAL | status::TRADE | status::ALLIED)
+            || !matches!(
+                pact.status,
+                status::NEUTRAL | status::TRADE | status::ALLIED
+            )
             || pact.warmth > 0.5
             || !self.dice.envoys.chance(0.08)
         {
@@ -2192,12 +2652,23 @@ impl History {
         let date = year_text(when);
         let texts = vec![
             format!("*{x}* apologized to *{y}* for the war it began in {date}."),
-            format!("The ruler of *{x}* begged the forgiveness of *{y}* for a war {years} years gone."),
+            format!(
+                "The ruler of *{x}* begged the forgiveness of *{y}* for a war {years} years gone."
+            ),
             format!("After {years} years, *{x}* said it was sorry to *{y}* for the war of {date}."),
             format!("*{x}* admitted it was wrong to attack *{y}* in {date}."),
         ];
         let region = self.envoy_region(victim);
-        self.envoy_tell(told::APOLOGY, event::DIPLOMACY, &[attacker, victim], region, true, &texts, cause, "an old war that neither had forgotten");
+        self.envoy_tell(
+            told::APOLOGY,
+            event::DIPLOMACY,
+            &[attacker, victim],
+            region,
+            true,
+            &texts,
+            cause,
+            "an old war that neither had forgotten",
+        );
     }
 
     // ---- 500 Friendships that outlive dynasties ----
@@ -2215,7 +2686,10 @@ impl History {
         let (a, b) = key;
         match (self.envoys.friendships.get(&key), warm) {
             (None, true) => {
-                let houses = (self.house_of(a).map(str::to_owned), self.house_of(b).map(str::to_owned));
+                let houses = (
+                    self.house_of(a).map(str::to_owned),
+                    self.house_of(b).map(str::to_owned),
+                );
                 if let (Some(x), Some(y)) = houses {
                     self.envoys.friendships.insert(
                         key,
@@ -2231,7 +2705,8 @@ impl History {
             }
             (Some(f), _) if !f.bonded => {
                 let (ha, hb) = (self.house_of(a), self.house_of(b));
-                let both_new = ha.is_some_and(|h| h != f.houses.0) && hb.is_some_and(|h| h != f.houses.1);
+                let both_new =
+                    ha.is_some_and(|h| h != f.houses.0) && hb.is_some_and(|h| h != f.houses.1);
                 if !both_new || self.year - since < 60 {
                     return;
                 }
@@ -2240,13 +2715,26 @@ impl History {
                 }
                 let (x, y) = (self.envoy_name(a), self.envoy_name(b));
                 let texts = vec![
-                    format!("The friendship of *{x}* and *{y}* outlasted the royal houses of both."),
+                    format!(
+                        "The friendship of *{x}* and *{y}* outlasted the royal houses of both."
+                    ),
                     format!("Kings came and went, yet *{x}* and *{y}* stayed friends."),
                     format!("*{x}* and *{y}* stayed friends through two dynasties."),
-                    format!("Neither house that began the friendship of *{x}* and *{y}* still ruled."),
+                    format!(
+                        "Neither house that began the friendship of *{x}* and *{y}* still ruled."
+                    ),
                 ];
                 let region = self.pacts[&key].focus;
-                self.envoy_tell(told::FRIEND, event::DIPLOMACY, &[a, b], region, true, &texts, 0, "both courts changed and the friendship stayed");
+                self.envoy_tell(
+                    told::FRIEND,
+                    event::DIPLOMACY,
+                    &[a, b],
+                    region,
+                    true,
+                    &texts,
+                    0,
+                    "both courts changed and the friendship stayed",
+                );
             }
             _ => {}
         }
@@ -2304,10 +2792,16 @@ impl History {
         {
             odds *= boost;
         }
-        if e.secrets.iter().any(|s| (s.a == attacker || s.b == attacker) && s.target == defender) {
+        if e.secrets
+            .iter()
+            .any(|s| (s.a == attacker || s.b == attacker) && s.target == defender)
+        {
             odds *= 1.3;
         }
-        if e.disputes.iter().any(|d| d.claimant == attacker && d.holder == defender) {
+        if e.disputes
+            .iter()
+            .any(|d| d.claimant == attacker && d.holder == defender)
+        {
             odds *= 1.35;
         }
         if e.sanctions.iter().any(|s| s.target == attacker) {
@@ -2319,7 +2813,10 @@ impl History {
         if e.exchanges.contains_key(&key) {
             odds *= 0.8;
         }
-        if e.marriages.iter().any(|m| pair(m.a, m.b) == key && m.bad_until == 0) {
+        if e.marriages
+            .iter()
+            .any(|m| pair(m.a, m.b) == key && m.bad_until == 0)
+        {
             odds *= 0.7;
         }
         odds.clamp(0.05, 8.0)
@@ -2341,7 +2838,7 @@ impl History {
                 _ => 1.02,
             };
         }
-        for (&(a, b), _) in &e.exchanges {
+        for &(a, b) in e.exchanges.keys() {
             if a != civ && b != civ {
                 continue;
             }
@@ -2366,13 +2863,15 @@ impl History {
                 effect.wealth *= 0.995;
             }
         }
-        for l in e.leases.iter().filter(|l| l.lessor == civ || l.lessee == civ) {
+        for l in e
+            .leases
+            .iter()
+            .filter(|l| l.lessor == civ || l.lessee == civ)
+        {
             effect.wealth *= if l.lessee == civ { 1.02 } else { 1.015 };
         }
-        if let Some(&(_, until)) = e.favors.get(&civ) {
-            if until > year {
-                effect.wealth *= 1.03;
-            }
+        if e.favors.get(&civ).is_some_and(|&(_, until)| until > year) {
+            effect.wealth *= 1.03;
         }
         if self.envoy_is_member(civ) {
             effect.wealth *= 1.01;
