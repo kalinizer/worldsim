@@ -2844,11 +2844,11 @@ impl History {
             }
             let other = if a == civ { b } else { a };
             let behind = self.civ(other).knowledge > self.civ(civ).knowledge + 0.5;
-            effect.learning *= if behind { 1.1 } else { 1.04 };
+            effect.learning *= if behind { 1.06 } else { 1.02 };
         }
         for spy in e.spies.iter().filter(|s| s.owner == civ) {
             let ahead = self.civ(spy.target).knowledge > self.civ(civ).knowledge;
-            effect.learning *= if ahead { 1.04 } else { 1.01 };
+            effect.learning *= if ahead { 1.025 } else { 1.0 };
         }
         if e.neutral.contains_key(&civ) {
             effect.wealth *= 1.03;
