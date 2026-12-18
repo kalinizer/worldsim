@@ -1,6 +1,6 @@
 # 1000 things we could add
 
-**✅ = works in the game now: 114 of 1,000.** Checked against the code on 2026-12-17, and only ticked when you can see, read or do it. Everything else is still just an idea.
+**✅ = works in the game now: 209 of 1,000.** Checked against the code on 2026-12-18, and only ticked when you can see, read or do it. Everything else is still just an idea.
 
 None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
@@ -34,67 +34,67 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
 ## How wars are fought
 
-26. Generals with names and skill
-27. Generals who turn on their own ruler
-28. Winter that stops an invasion
-29. Armies that starve when supply lines get too long
-30. Mountain passes that a small army can hold
-31. Mercenary companies for hire
-32. Mercenaries who loot their employer when unpaid
-33. Conscription that empties the farms
-34. Guerrilla fighters in jungles and hills
-35. Scorched earth during a retreat
+26. ✅ Generals with names and skill
+27. ✅ Generals who turn on their own ruler
+28. ✅ Winter that stops an invasion
+29. ✅ Armies that starve when supply lines get too long
+30. ✅ Mountain passes that a small army can hold
+31. ✅ Mercenary companies for hire
+32. ✅ Mercenaries who loot their employer when unpaid
+33. ✅ Conscription that empties the farms
+34. ✅ Guerrilla fighters in jungles and hills
+35. ✅ Scorched earth during a retreat
 36. ✅ Tribute instead of conquest
-37. Night raids by steppe riders
-38. Surprise attacks during festivals
-39. Ransom for captured kings
+37. ✅ Night raids by steppe riders
+38. ✅ Surprise attacks during festivals
+39. ✅ Ransom for captured kings
 40. ✅ Truces that end on a set year
-41. Proxy wars fought through smaller states
+41. ✅ Proxy wars fought through smaller states
 42. Civil wars with two capitals
 43. ✅ War exhaustion that forces a peace
-44. Spies who open a city gate
+44. ✅ Spies who open a city gate
 45. Elite guards who choose the next ruler
-46. Desertion when pay runs out
-47. Veterans who settle conquered land
-48. Famous last stands by small armies
-49. Buffer states between two giants
-50. Peace conferences that redraw many borders at once
+46. ✅ Desertion when pay runs out
+47. ✅ Veterans who settle conquered land
+48. ✅ Famous last stands by small armies
+49. ✅ Buffer states between two giants
+50. ✅ Peace conferences that redraw many borders at once
 
 ## Ships and the sea at war
 
 51. Warships that patrol their coasts
 52. Fleets that fight on open water
 53. Shipwrecks left on the sea floor
-54. Pirates who raid trade ships
-55. Pirate havens on lonely islands
+54. ✅ Pirates who raid trade ships
+55. ✅ Pirate havens on lonely islands
 56. Raiders who sail up rivers
-57. Naval blockades that starve a port
+57. ✅ Naval blockades that starve a port
 58. Coastal forts that fire at ships
 59. Submarines under shipping lanes
 60. Aircraft carriers with planes on deck
 61. Convoys escorted through danger
 62. Amphibious landings on beaches
-63. Privateers paid by a king
+63. ✅ Privateers paid by a king
 64. Fire ships sent into a harbor
 65. Galley fleets in calm inland seas
-66. Storms that sink an invasion fleet
+66. ✅ Storms that sink an invasion fleet
 67. Lighthouses on dangerous capes
 68. Shipyards that grow in forest coasts
-69. Arms races between two navies
+69. ✅ Arms races between two navies
 70. Chains across harbor mouths
-71. Mutinies aboard long voyages
+71. ✅ Mutinies aboard long voyages
 72. Ghost ships drifting with no crew
-73. Treasure fleets worth stealing
+73. ✅ Treasure fleets worth stealing
 74. Naval bases far from home
-75. Disputed straits that everyone wants
+75. ✅ Disputed straits that everyone wants
 
 ## Story mode and camera
 
-76. The camera flies to big moments by itself
-77. Screensaver mode that runs forever
+76. ✅ The camera flies to big moments by itself
+77. ✅ Screensaver mode that runs forever
 78. Slow motion when an empire falls
-79. A title card at the start of each age
-80. Chapter names for every century
+79. ✅ A title card at the start of each age
+80. ✅ Chapter names for every century
 81. A narrator who reads the big events
 82. Letterbox bars during dramatic scenes
 83. Follow a single army to its battle
@@ -107,41 +107,41 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 90. A drone shot along a whole river
 91. Split screen with two rival capitals
 92. Picture in picture for a second event
-93. Bookmarks for favorite places
-94. Jump back to the last thing you watched
+93. ✅ Bookmarks for favorite places
+94. ✅ Jump back to the last thing you watched
 95. A tour of the seven greatest wonders
 96. Time-lapse of one city from camp to skyline
 97. Before and after slider for any region
-98. Photo mode with the panels hidden
+98. ✅ Photo mode with the panels hidden
 99. Frames and captions for screenshots
 100. A director setting for calm or dramatic
 
 ## End-of-world recap
 
-101. Biggest empire of all time
-102. Longest-lasting dynasty
+101. ✅ Biggest empire of all time
+102. ✅ Longest-lasting dynasty
 103. Deadliest war
-104. Oldest city still standing
+104. ✅ Oldest city still standing
 105. Most conquered city
-106. Most famous person
-107. Worst ruler
-108. Shortest reign
-109. Luckiest civilization
-110. The grudge that lasted longest
+106. ✅ Most famous person
+107. ✅ Worst ruler
+108. ✅ Shortest reign
+109. ✅ Luckiest civilization
+110. ✅ The grudge that lasted longest
 111. The most important invention and who made it first
-112. The city that almost ruled the world
-113. The religion with the most followers
-114. Languages born and lost
+112. ✅ The city that almost ruled the world
+113. ✅ The religion with the most followers
+114. ✅ Languages born and lost
 115. A map of every border that ever existed
 116. A family tree of all civilizations
-117. A one-page summary of the whole history
-118. Awards with little trophies
+117. ✅ A one-page summary of the whole history
+118. ✅ Awards with little trophies
 119. A poster of your world to save
-120. A year-by-year strip of who was on top
-121. The turning point that decided everything
-122. Five strangest facts of this world
-123. A rating for how peaceful the world was
-124. A comparison with the last world you watched
+120. ✅ A year-by-year strip of who was on top
+121. ✅ The turning point that decided everything
+122. ✅ Five strangest facts of this world
+123. ✅ A rating for how peaceful the world was
+124. ✅ A comparison with the last world you watched
 125. An epilogue set a thousand years later
 
 ## What-if and time travel
@@ -337,7 +337,7 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 296. ✅ Parks and gardens
 297. Graffiti during revolutions
 298. Cemeteries at the edge of town
-299. Ghost towns after a mine closes
+299. ✅ Ghost towns after a mine closes
 300. Twin cities that grow into one
 
 ## Buildings
@@ -622,59 +622,59 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 
 ## Resources and energy
 
-551. Copper, tin, iron and coal mines on the map
-552. Mines that run out
-553. Gold finds that make towns appear overnight
-554. Oil fields
-555. Oil spills
+551. ✅ Copper, tin, iron and coal mines on the map
+552. ✅ Mines that run out
+553. ✅ Gold finds that make towns appear overnight
+554. ✅ Oil fields
+555. ✅ Oil spills
 556. Rare metals for electronics
 557. Uranium sites
-558. Timber shortages
+558. ✅ Timber shortages
 559. Stone quarries
-560. Watermills
+560. ✅ Watermills
 561. Peat and charcoal burning
 562. Gas lights in the first modern streets
 563. Power lines across the land
 564. Blackouts
-565. Hydropower fights over a shared river
+565. ✅ Hydropower fights over a shared river
 566. Solar power that changes who is rich
 567. Fusion power near the end
-568. Fresh water as a cause of war
-569. Salt as money
-570. Whale oil before lamps change
+568. ✅ Fresh water as a cause of war
+569. ✅ Salt as money
+570. ✅ Whale oil before lamps change
 571. Deep-sea mining
 572. Recycling cities
-573. Energy crises
-574. Resource curses in rich but unstable states
+573. ✅ Energy crises
+574. ✅ Resource curses in rich but unstable states
 575. A map mode for resources
 
 ## Farming and food
 
-576. Different crops for each region
-577. Crop rotation
-578. Terraced hills
-579. Irrigation canals
-580. Rice paddies
+576. ✅ Different crops for each region
+577. ✅ Crop rotation
+578. ✅ Terraced hills
+579. ✅ Irrigation canals
+580. ✅ Rice paddies
 581. Vineyards
 582. Orchards
-583. Granaries that save a city
+583. ✅ Granaries that save a city
 584. Crop disease
-585. New crops brought across oceans
-586. Potatoes that let a cold land grow
+585. ✅ New crops brought across oceans
+586. ✅ Potatoes that let a cold land grow
 587. Spices that change cooking
 588. National dishes
 589. Recipes you can read
 590. Beer and wine regions
 591. Tea and coffee houses where ideas spread
-592. Fishing fleets
-593. Herders and farmers who fight over land
-594. Fertilizer that feeds billions
-595. Tractors in the fields
+592. ✅ Fishing fleets
+593. ✅ Herders and farmers who fight over land
+594. ✅ Fertilizer that feeds billions
+595. ✅ Tractors in the fields
 596. Fast food in the modern age
 597. ✅ Food riots
 598. Cookbooks from lost empires
 599. Lab-grown food in the space age
-600. Salted food that makes long voyages possible
+600. ✅ Salted food that makes long voyages possible
 
 ## Science and inventions
 
@@ -709,25 +709,25 @@ None of the rest is promised. Some are on the "Cut for now" list in `VISION.md`.
 626. ✅ Each plague with its own name
 627. A map that replays how a plague spread
 628. Masks and charms people wear against a plague
-629. Quarantine islands
-630. Cities that close their gates
-631. Herbal medicine
-632. Hospitals
-633. Surgery that slowly gets safer
-634. Sailors sick from bad food
-635. Sickness from bad water
-636. Diseases that cross from animals
-637. Immunity after many generations
+629. ✅ Quarantine islands
+630. ✅ Cities that close their gates
+631. ✅ Herbal medicine
+632. ✅ Hospitals
+633. ✅ Surgery that slowly gets safer
+634. ✅ Sailors sick from bad food
+635. ✅ Sickness from bad water
+636. ✅ Diseases that cross from animals
+637. ✅ Immunity after many generations
 638. Conspiracy stories during a plague
-639. Vaccination campaigns
-640. Antibiotics that stop working
+639. ✅ Vaccination campaigns
+640. ✅ Antibiotics that stop working
 641. Mental health care in the modern age
 642. Famous cures that were fake
-643. Population booms after better medicine
-644. Aging societies
+643. ✅ Population booms after better medicine
+644. ✅ Aging societies
 645. Healers with local fame
 646. Veterans with lasting wounds
-647. Pandemics that spread by plane
+647. ✅ Pandemics that spread by plane
 648. Smoking, then the fight against it
 649. Clean air laws
 650. Life extension in the space age
