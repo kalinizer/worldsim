@@ -39,6 +39,7 @@ pub enum Stream {
     Gods = 26,
     GodNames = 27,
     Campaigns = 28,
+    Livelihood = 29,
 }
 
 pub struct Rng(ChaCha8Rng);

@@ -690,6 +690,11 @@ impl History {
             .special(|rng| format!("the {} {}", rng.pick(adjectives), rng.pick(nouns)))
     }
 
+    /// A small local outbreak that something other than travel caused, such as sickness from herds.
+    pub fn outbreak_at(&mut self, region: u16) -> bool {
+        self.can_catch(region) && self.start_plague_at(region, SMALL)
+    }
+
     fn start_plague(&mut self, kind: u8) -> bool {
         let Some(origin) = self.plague_origin(kind) else {
             return false;
@@ -795,6 +800,7 @@ impl History {
         if kind != MODERN && knowledge >= VACCINES {
             total *= 0.15;
         }
+        total *= self.livelihood_mercy(region);
         let state = &mut self.disasters;
         state.sick_left[slot] = years as u8;
         state.sick_by[slot] = serial;
@@ -849,6 +855,7 @@ impl History {
                 if kind != MODERN && self.owner_knowledge(target) >= VACCINES {
                     odds *= 0.3;
                 }
+                odds *= self.livelihood_shield(target);
                 if self.dice.disasters.chance(odds) {
                     newly.push((target, index));
                 }
