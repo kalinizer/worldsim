@@ -1479,12 +1479,13 @@ impl History {
     }
 
     /// The parent, if this one is a child of an earlier great person of the realm.
-    fn family_of(&mut self, id: u16) -> (String, u32) {
-        let year = self.year;
+    /// The child is `age` years old, so the parent must have been born well before.
+    fn family_of(&mut self, id: u16, age: i32) -> (String, u32) {
+        let born = self.year - age;
         let heir = self.dice.genius.chance(0.15);
         let parent = self.persons.iter().rev().find(|p| {
             heir && p.civ == id
-                && year - p.born_year >= 45
+                && born - p.born_year >= 18
                 && matches!(
                     p.kind,
                     kind::CONQUEROR | kind::INVENTOR | kind::THINKER | kind::ARTIST | kind::REBEL
@@ -1521,7 +1522,7 @@ impl History {
             .collect();
         let power = 0.15 + 0.85 * libm::pow(self.dice.genius.fraction(), 1.5);
         let years = self.dice.genius.between(28, 48);
-        let (house, parent) = self.family_of(id);
+        let (house, parent) = self.family_of(id, years);
         let person = self.add_person(person_kind, id, &house, years);
         let region = self.capital_region(id);
         let p = self.person_mut(person);

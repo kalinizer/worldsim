@@ -916,7 +916,14 @@ impl History {
         };
         let age = self.dice.envoys.between(5, 12);
         let ward = self.add_person(person_kind::RULER, home, &house, age);
-        let parent = self.civ(home).ruler;
+        // The ruler's child when the ruler is old enough, else a younger sibling.
+        let ruler = self.civ(home).ruler;
+        let born = self.year - age;
+        let parent = if self.person(ruler).born_year + 16 <= born {
+            ruler
+        } else {
+            self.person(ruler).parent
+        };
         let host_name = self.envoy_name(host);
         let region = self.civ(host).home;
         let person = self.person_mut(ward);
@@ -2838,18 +2845,24 @@ impl History {
                 _ => 1.02,
             };
         }
+        // Exchange and spies help a realm catch up with those ahead, never push the front
+        // runner further, and the best single source counts, so they don't pile up.
+        let mut catch_up: f64 = 1.0;
         for &(a, b) in e.exchanges.keys() {
             if a != civ && b != civ {
                 continue;
             }
             let other = if a == civ { b } else { a };
-            let behind = self.civ(other).knowledge > self.civ(civ).knowledge + 0.5;
-            effect.learning *= if behind { 1.06 } else { 1.02 };
+            if self.civ(other).knowledge > self.civ(civ).knowledge + 0.5 {
+                catch_up = catch_up.max(1.05);
+            }
         }
         for spy in e.spies.iter().filter(|s| s.owner == civ) {
-            let ahead = self.civ(spy.target).knowledge > self.civ(civ).knowledge;
-            effect.learning *= if ahead { 1.025 } else { 1.0 };
+            if self.civ(spy.target).knowledge > self.civ(civ).knowledge {
+                catch_up = catch_up.max(1.025);
+            }
         }
+        effect.learning *= catch_up;
         if e.neutral.contains_key(&civ) {
             effect.wealth *= 1.03;
             effect.temper -= 0.1;
