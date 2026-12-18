@@ -454,7 +454,8 @@ impl History {
 
     /// Everything beside strength that changes a battle for the attacker. 1 is neutral.
     pub fn campaign_odds(&self, winner: u16, loser: u16, region: u16) -> f64 {
-        let mut odds = self.hindrance(winner, loser, region).0;
+        let mut odds =
+            self.hindrance(winner, loser, region).0 * self.landscape_odds(winner, region);
         let caught = self.campaigns.caught.get(&pair(winner, loser));
         if caught == Some(&loser) {
             odds *= 1.4;

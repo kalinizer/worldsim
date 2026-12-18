@@ -78,6 +78,7 @@ impl History {
                 self.warfare_effect(id),
                 self.campaigns_effect(id),
                 self.nomads_effect(id),
+                self.landscape_effect(id),
                 self.space_effect(id),
                 self.minds_effect(id),
                 self.livelihood_effect(id),
@@ -95,6 +96,7 @@ impl History {
                 * self.blocs_food(region)
                 * self.campaigns_food(region)
                 * self.livelihood_food(region)
+                * self.landscape_food(region)
                 * self.gods_food(region);
             self.food[region as usize] = food.clamp(0.05, 4.0);
         }

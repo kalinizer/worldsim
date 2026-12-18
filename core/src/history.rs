@@ -163,6 +163,7 @@ pub struct Dice {
     pub campaigns: Rng,
     pub livelihood: Rng,
     pub nomads: Rng,
+    pub landscape: Rng,
 }
 
 pub struct History {
@@ -240,6 +241,7 @@ pub struct History {
     pub warfare: crate::warfare::WarfareState,
     pub campaigns: crate::campaigns::CampaignState,
     pub nomads: crate::nomads::NomadState,
+    pub landscape: crate::landscape::LandscapeState,
     pub space: crate::space::SpaceState,
     /// None as long as nobody plays god.
     pub gods: Option<Box<crate::gods::Gods>>,
@@ -292,6 +294,7 @@ impl History {
                 warfare: Rng::new(seed, Stream::Warfare),
                 campaigns: Rng::new(seed, Stream::Campaigns),
                 nomads: Rng::new(seed, Stream::Nomads),
+                landscape: Rng::new(seed, Stream::Landscape),
             },
             owner: vec![0; slots],
             people: vec![0.0; slots],
@@ -348,6 +351,7 @@ impl History {
             warfare: Default::default(),
             campaigns: Default::default(),
             nomads: Default::default(),
+            landscape: Default::default(),
             space: Default::default(),
             gods: None,
             events: Vec::new(),
@@ -380,6 +384,7 @@ impl History {
         history.begin_campaigns();
         history.begin_space();
         history.begin_livelihood();
+        history.begin_landscape();
         history.count_totals();
         history.weigh_effects();
         history
@@ -391,6 +396,7 @@ impl History {
         // The land.
         self.change_climate();
         self.strike();
+        self.shape_the_land();
         self.grow_population();
         // Peoples and realms.
         self.live_as_tribes();
@@ -986,6 +992,7 @@ impl History {
             &dice.campaigns,
             &dice.livelihood,
             &dice.nomads,
+            &dice.landscape,
         ] {
             hasher.u128(rng.position());
         }
@@ -1111,6 +1118,7 @@ impl History {
         self.warfare.hash(hasher);
         self.campaigns.hash(hasher);
         self.nomads.hash(hasher);
+        self.landscape.hash(hasher);
         self.space.hash(hasher);
         if let Some(gods) = &self.gods {
             gods.hash(hasher);

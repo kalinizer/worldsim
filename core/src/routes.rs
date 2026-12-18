@@ -587,6 +587,11 @@ impl History {
         }
     }
 
+    /// Closes a route for good reasons of the land, such as a failed well.
+    pub fn shut_route(&mut self, id: u16) {
+        self.close_route(id);
+    }
+
     fn close_route(&mut self, id: u16) {
         let year = self.year;
         let route = &mut self.routes.routes[id as usize];
@@ -753,7 +758,12 @@ impl History {
         } else {
             260
         };
-        if self.landmass(a) == self.landmass(b) && d < reach && !self.failed_lately(land_kind, a, b)
+        let crossable =
+            land_kind != route_kind::CARAVAN || self.desert_crossing_ok(self.spot(a), self.spot(b));
+        if self.landmass(a) == self.landmass(b)
+            && d < reach
+            && crossable
+            && !self.failed_lately(land_kind, a, b)
         {
             return Some((land_kind, reach));
         }

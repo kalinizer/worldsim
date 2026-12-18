@@ -216,6 +216,7 @@ impl History {
                 self.after_capture(region, winner);
             } else {
                 self.repulsed(region, winner, loser);
+                self.landscape_repulsed(region, winner, loser);
             }
         }
         if !self.is_alive(key.0) || !self.is_alive(key.1) {
