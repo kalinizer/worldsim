@@ -127,6 +127,7 @@ pub struct Dice {
     pub genius: Rng,
     pub warfare: Rng,
     pub minds: Rng,
+    pub campaigns: Rng,
 }
 
 pub struct History {
@@ -198,6 +199,7 @@ pub struct History {
     pub minds: crate::minds::MindsState,
     pub blocs: crate::blocs::BlocState,
     pub warfare: crate::warfare::WarfareState,
+    pub campaigns: crate::campaigns::CampaignState,
     pub space: crate::space::SpaceState,
     /// None as long as nobody plays god.
     pub gods: Option<Box<crate::gods::Gods>>,
@@ -247,6 +249,7 @@ impl History {
                 genius: Rng::new(seed, Stream::Genius),
                 minds: Rng::new(seed, Stream::Minds),
                 warfare: Rng::new(seed, Stream::Warfare),
+                campaigns: Rng::new(seed, Stream::Campaigns),
             },
             owner: vec![0; slots],
             people: vec![0.0; slots],
@@ -299,6 +302,7 @@ impl History {
             minds: Default::default(),
             blocs: Default::default(),
             warfare: Default::default(),
+            campaigns: Default::default(),
             space: Default::default(),
             gods: None,
             events: Vec::new(),
@@ -327,6 +331,7 @@ impl History {
         history.begin_genius();
         history.begin_blocs();
         history.begin_warfare();
+        history.begin_campaigns();
         history.begin_space();
         history.count_totals();
         history.weigh_effects();
@@ -358,6 +363,7 @@ impl History {
         self.deal_with_neighbors();
         self.bind_blocs();
         self.arm_realms();
+        self.march_campaigns();
         self.fight_wars();
         self.face_unrest();
         // After wars and collapses, so a realm born this year has a government and a ruler.
@@ -880,6 +886,7 @@ impl History {
             &dice.genius,
             &dice.minds,
             &dice.warfare,
+            &dice.campaigns,
         ] {
             hasher.u128(rng.position());
         }
@@ -996,6 +1003,7 @@ impl History {
         self.minds.hash(hasher);
         self.blocs.hash(hasher);
         self.warfare.hash(hasher);
+        self.campaigns.hash(hasher);
         self.space.hash(hasher);
         if let Some(gods) = &self.gods {
             gods.hash(hasher);
