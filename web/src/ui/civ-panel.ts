@@ -1,10 +1,11 @@
-import type { Civ, CivDetail, Relation } from "../contract";
+import type { Civ, CivDetail, HistoryEvent, Relation } from "../contract";
 import type { Store } from "../store";
 import { formatYear } from "../year";
 import { TRADITIONS } from "../map/deep/traditions";
 import { dot, element, make, refill } from "./dom";
-import { formatWealth, ordinal, subjectsOf, blocsOf, wealthOf } from "./facts";
+import { formatWealth, lifespan, ordinal, subjectsOf, blocsOf, wealthOf } from "./facts";
 import { banner, sparkline } from "./icons";
+import { whyLine } from "./why";
 import { AGES, BLOC_KINDS, GOVERNMENTS, PATHS, RELATIONS, STAGES, civColor, eventText, formatPeople, paletteColor, plural } from "./text";
 
 interface Actions {
@@ -12,6 +13,8 @@ interface Actions {
   select(civ: number): void;
   fullHistory(civ: number): void;
   jump(region: number): void;
+  /** Shows an event on the map, as the chronicle does. */
+  showEvent(event: HistoryEvent): void;
   person(id: number): void;
 }
 
@@ -52,7 +55,7 @@ export class CivPanel {
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
     const ended = civ.endedYear;
     const capital = this.#store.settlements.get(civ.capital);
-    const lasted = (ended ?? this.#store.year) - civ.foundedYear;
+    const lasted = lifespan(civ, this.#store.year).years;
     const growth = Math.round(detail.growthPerDecade * 1000) / 10;
     const stat = (label: string, value: string, note: string, tone = "") =>
       make(
@@ -78,7 +81,9 @@ export class CivPanel {
         capital?.name ?? "None",
         capital ? `${formatPeople(capital.population)} people` : "",
       ),
-      stat("Founded", formatYear(civ.foundedYear), ended === null ? `${plural(lasted, "year")} ago` : `lasted ${plural(lasted, "year")}`),
+      ended === null
+        ? stat("Founded", formatYear(civ.foundedYear), `${plural(lasted, "year")} ago`)
+        : stat("Lived", `${formatYear(civ.foundedYear)} to ${formatYear(ended)}`, `lasted ${plural(lasted, "year")}`),
       stat("Settlements", String(detail.settlementCount), plural(detail.walledCount, "walled town")),
     );
   }
@@ -165,6 +170,7 @@ export class CivPanel {
         "li",
         {},
         row,
+        whyLine(event, this.#store, (earlier) => this.#actions.showEvent(earlier)),
         told ? make("p", { class: "telling" }, make("span", { class: "caption" }, "As they tell it: "), told) : null,
       );
     });

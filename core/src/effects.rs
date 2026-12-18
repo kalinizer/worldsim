@@ -76,8 +76,13 @@ impl History {
                 self.genius_effect(id),
                 self.blocs_effect(id),
                 self.warfare_effect(id),
+                self.campaigns_effect(id),
+                self.nomads_effect(id),
+                self.landscape_effect(id),
                 self.space_effect(id),
                 self.minds_effect(id),
+                self.livelihood_effect(id),
+                self.envoys_effect(id),
                 self.gods_effect(id),
             ]
             .into_iter()
@@ -90,6 +95,9 @@ impl History {
                 * self.works_food(region)
                 * self.disasters_food(region)
                 * self.blocs_food(region)
+                * self.campaigns_food(region)
+                * self.livelihood_food(region)
+                * self.landscape_food(region)
                 * self.gods_food(region);
             self.food[region as usize] = food.clamp(0.05, 4.0);
         }

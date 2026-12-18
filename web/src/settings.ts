@@ -1,0 +1,86 @@
+import type { WorldSettings } from "./contract";
+
+/** The ends and step of each setting. Land and continents also have "what the seed gives". */
+export const LIMITS = {
+  land: { min: 0.2, max: 0.6, step: 0.01 },
+  continents: { min: 1, max: 8, step: 1 },
+  temperature: { min: -1, max: 1, step: 0.05 },
+  rain: { min: -1, max: 1, step: 0.05 },
+  age: { min: 0, max: 1, step: 0.05 },
+} as const;
+
+export type SettingName = keyof typeof LIMITS;
+const NAMES = Object.keys(LIMITS) as SettingName[];
+/** What the core uses when a setting is missing. Land and continents have none: the seed decides. */
+export const DEFAULTS = { temperature: 0, rain: 0, age: 0.5 } as const;
+
+function clamp(name: SettingName, value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const { min, max, step } = LIMITS[name];
+  const fitted = Math.min(max, Math.max(min, value));
+  return Number((Math.round(fitted / step) * step).toFixed(2));
+}
+
+/** Keeps the known settings that differ from the default, pulled into range. */
+export function cleanSettings(raw: Partial<Record<SettingName, unknown>>): WorldSettings {
+  const clean: WorldSettings = {};
+  for (const name of NAMES) {
+    const value = clamp(name, raw[name]);
+    if (value === undefined || value === (DEFAULTS as Partial<Record<SettingName, number>>)[name]) continue;
+    clean[name] = value;
+  }
+  return clean;
+}
+
+/** Reads `land`, `continents`, `temperature`, `rain` and `age` from the address. */
+export function readSettings(search: string): WorldSettings {
+  const params = new URLSearchParams(search);
+  const raw: Partial<Record<SettingName, unknown>> = {};
+  for (const name of NAMES) {
+    const text = params.get(name);
+    if (text !== null && text.trim() !== "") raw[name] = Number(text);
+  }
+  return cleanSettings(raw);
+}
+
+/** The address part for these settings, such as `&land=0.4`. Empty for the defaults. */
+export function settingsSearch(settings: WorldSettings): string {
+  return NAMES.filter((name) => settings[name] !== undefined)
+    .map((name) => `&${name}=${settings[name]}`)
+    .join("");
+}
+
+export function isPlain(settings: WorldSettings): boolean {
+  return NAMES.every((name) => settings[name] === undefined);
+}
+
+/** The settings of the world on screen, so saves and share codes can carry them. */
+let requested: WorldSettings = {};
+export function setRequested(settings: WorldSettings): void {
+  requested = settings;
+}
+export function getRequested(): WorldSettings {
+  return requested;
+}
+
+/** A piece of a game code that holds the settings, such as `w.400.2.50..70`. Null for the defaults. */
+export function settingsToken(settings: WorldSettings): string | null {
+  if (isPlain(settings)) return null;
+  const whole = (name: SettingName, scale: number, shift: number) =>
+    settings[name] === undefined ? "" : String(Math.round(settings[name]! * scale) + shift);
+  return ["w", whole("land", 1000, 0), whole("continents", 1, 0), whole("temperature", 100, 100), whole("rain", 100, 100), whole("age", 100, 0)].join(".");
+}
+
+/** The settings in a code piece, or null if the piece is not one. */
+export function settingsFromToken(token: string): WorldSettings | null {
+  const parts = token.split(".");
+  if (parts.length !== 6 || parts[0] !== "w" || !parts.slice(1).every((part) => /^\d{0,4}$/.test(part))) return null;
+  const read = (index: number, scale: number, shift: number) => (parts[index] ? (Number(parts[index]) - shift) / scale : undefined);
+  return cleanSettings({
+    land: read(1, 1000, 0),
+    continents: read(2, 1, 0),
+    temperature: read(3, 100, 100),
+    rain: read(4, 100, 100),
+    age: read(5, 100, 0),
+  });
+}

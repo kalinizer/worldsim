@@ -159,7 +159,7 @@ test("a game fits into a short code and bad codes are refused", () => {
   const code = toCode(game());
   expect(code.length).toBeLessThan(60);
   expect(fromCode(` ${code}\n`)).toEqual({ seed: 42, year: -2500, acts: game().acts });
-  for (const bad of ["", "hello", code.slice(0, 12), code.replace("G4", "G3"), `${code}-zzzzzz.1.1.1`, `${code}-1.2`, code.replace("-", "_")]) expect(fromCode(bad)).toBeNull();
+  for (const bad of ["", "hello", code.slice(0, 12), code.replace(/^G\d/, "G3"), `${code}-zzzzzz.1.1.1`, `${code}-1.2`, code.replace("-", "_")]) expect(fromCode(bad)).toBeNull();
 });
 
 test("the start packs into one number and fate is the same every time", () => {

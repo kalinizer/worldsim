@@ -2,7 +2,7 @@
 
 Numbers 1001 to 2150. They continue `IDEAS.md`, which holds the first 1,000 for the game in general. The plan itself is in `docs/god-mode.md`.
 
-**✅ = works in the game now: 191 of 1,150.** Checked against the code on 2026-12-17, and only ticked when you can see, read or do it. Everything else is still just an idea.
+**✅ = works in the game now: 191 of 1,150.** Checked against the code on 2026-12-18, and only ticked when you can see, read or do it. Everything else is still just an idea.
 
 None of the rest is promised, and some contradict each other on purpose. Some are on the "Cut for now" list in `VISION.md`.
 

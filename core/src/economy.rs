@@ -326,7 +326,7 @@ impl History {
     }
 
     /// Regions in the highest third of land by average height.
-    fn hilly_regions(&self) -> Vec<bool> {
+    pub fn hilly_regions(&self) -> Vec<bool> {
         let slots = self.owner.len();
         let (mut sum, mut cells) = (vec![0.0f64; slots], vec![0u32; slots]);
         for (cell, &region) in self.world.cell_region.iter().enumerate() {
@@ -427,6 +427,15 @@ impl History {
                 .goods
                 .get(region as usize)
                 .is_some_and(|slot| slot.contains(&code))
+    }
+
+    /// Whether a region holds a good, known to anyone yet or not.
+    pub fn holds(&self, region: u16, good: Good) -> bool {
+        let code = good as u8 + 1;
+        self.economy
+            .goods
+            .get(region as usize)
+            .is_some_and(|slot| slot.contains(&code))
     }
 
     /// What a region is known for, best first, such as "Iron".
@@ -589,7 +598,8 @@ impl History {
                     continue;
                 }
                 let text = Self::money_text(bit, &name, first, self.dice.economy.below(2));
-                let event = self.log(event::ECONOMY, &[id], home, first, text);
+                let why = "trade had outgrown the old ways";
+                let event = self.log_why(event::ECONOMY, &[id], home, first, text, 0, why);
                 if first {
                     self.mark_epoch(event);
                     self.mark_key(id, event);

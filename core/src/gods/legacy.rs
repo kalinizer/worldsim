@@ -344,8 +344,9 @@ impl History {
             "to bury an enemy",
             "to warn a neighbor",
         ]);
-        let text =
-            format!("*{name}* of *{people}* broke the god's law {why}, and one eye went dark.");
+        let text = format!(
+            "*{name}* of *{people}* broke the god's law {why}, and stood before the elders."
+        );
         self.log(event::RELIGION, &[flock], home, true, text);
         for (kind, text) in [
             (
@@ -416,7 +417,7 @@ impl History {
         gods.nudge(soul::MERCY, 0.15 * way);
         gods.nudge(soul::CURIOSITY, 0.12 * way);
         if pardon {
-            "The eye opened again. For the first time, someone had said no to you, and you agreed."
+            "They walked home free. For the first time, someone had said no to you, and you agreed."
                 .to_owned()
         } else {
             "Nobody spoke on the way home. The law has never been kept so well.".to_owned()

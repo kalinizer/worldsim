@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **4** (changed 2026-12-17 for the god game)
+Contract version: **5** (changed 2026-12-18: events carry a cause and a why; world settings; armies and battles; everyday life)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 
@@ -58,7 +58,8 @@ New codes go at the end. Existing codes never change meaning.
 #[wasm_bindgen]
 impl Sim {
     #[wasm_bindgen(constructor)]
-    pub fn new(seed: u32) -> Sim;          // generates the world
+    pub fn new(seed: u32) -> Sim;          // generates the world with default settings
+    pub fn with_settings(seed: u32, settings: &str) -> Sim; // WorldSettings as JSON
 
     pub fn contract_version() -> u32;
     pub fn year(&self) -> i32;
@@ -84,6 +85,25 @@ impl Sim {
     pub fn region_development_ptr(&self) -> *const u8;
 }
 ```
+
+`with_settings` takes a `WorldSettings` record. Every field is optional, and a missing field takes its default. With all defaults the world is exactly the one `new(seed)` makes, so the golden run does not change. A saved game or shared timeline holds the seed and the settings, never the world itself.
+
+```ts
+interface WorldSettings {
+  /** Share of the map that is land, 0.2 to 0.6. Default: what the seed gives. */
+  land?: number;
+  /** Number of large landmasses, 1 to 8. 0 or missing: what the seed gives. */
+  continents?: number;
+  /** Colder or warmer than the seed's climate, -1 to 1. Default 0. */
+  temperature?: number;
+  /** Drier or wetter, -1 to 1. Default 0. */
+  rain?: number;
+  /** How worn the land is, 0 (young, sharp mountains) to 1 (old, low hills). Default 0.5. */
+  age?: number;
+}
+```
+
+If the settings make a world that fails the core's own checks (too little land to live on, one region holding most of the land, no river), the core tries the next variation of the same seed and settings, up to 8 times, and uses the first world that passes. This is deterministic: the same seed and settings always end in the same world. `world_json` reports the settings that were used in `WorldInfo.settings`.
 
 `take_changes_json` returns everything that changed since the last call, then clears that list. How often it is called must never affect the history or `state_hash`. The first call returns every live civ and settlement.
 
@@ -128,6 +148,10 @@ interface WorldInfo {
   regions: RegionInfo[];
   labels: MapLabel[];
   plates: Plate[];
+  /** The settings this world was made with, defaults filled in. */
+  settings: WorldSettings;
+  /** How many variations were tried before one passed the checks, 0 for the first. */
+  retries: number;
 }
 
 /** A piece of the crust: its middle in cells, and the way it drifts as a unit arrow. */
@@ -168,6 +192,46 @@ interface Changes {
   /** One per decade. */
   stats: Stat[];
   climate: Climate;
+  /** Every army in the field, in full, in each year the list changes. Missing when it
+   * did not change since the last call; an empty list when no army is in the field. */
+  armies?: Army[];
+  /** Battles fought since the last call. */
+  battles: Battle[];
+}
+
+/** An army in the field. Ids are never reused. */
+interface Army {
+  id: number;
+  civ: number;
+  /** The realm it fights. */
+  enemy: number;
+  /** The region it stands in this year. */
+  region: number;
+  /** The region it marches on; the same as `region` while it holds or besieges. */
+  toward: number;
+  /** 0 to 1, against the largest army in the field this year. */
+  strength: number;
+  /** 0 foot, 1 riders, 2 siege train, 3 fleet, 4 modern columns, 5 air. */
+  kind: number;
+  /** The general's person id, or 0. */
+  general: number;
+  /** The settlement it besieges, or 0. */
+  besieging: number;
+}
+
+/** A battle fought this year. */
+interface Battle {
+  id: number;
+  year: number;
+  region: number;
+  winner: number;
+  loser: number;
+  /** "The Battle of X", or empty for a small fight. */
+  name: string;
+  /** About how many died, both sides together. */
+  fallen: number;
+  /** The event that tells of it, or 0. */
+  event: number;
 }
 
 interface Civ {
@@ -314,6 +378,11 @@ interface HistoryEvent {
   /** A turning point for the whole world. */
   epoch: boolean;
   text: string;
+  /** The id of the earlier event that led to this one. Missing when there is none. */
+  cause?: number;
+  /** Why it happened, in a few plain words ("a lost war", "three dry years"): at most
+   * 60 characters, lower case start, no period. Missing when unknown. */
+  why?: string;
 }
 
 interface CivDetail {
@@ -330,6 +399,30 @@ interface CivDetail {
   goods: string[];
   /** What it is up to, names in asterisks. Empty for tribes and the dead. */
   plan: string;
+  /** How ordinary people live, worked out by the core from the realm's real state. */
+  life: Livelihood;
+}
+
+/** Everyday life in a realm this year. Simulated, never guessed by the page. */
+interface Livelihood {
+  /** Years a newborn can expect to live, this year. */
+  lifeExpectancy: number;
+  /** The same, one value per decade, the same length as `populationHistory`. */
+  lifeHistory: number[];
+  /** Share of children who go to school, 0 to 1. */
+  schooling: number;
+  /** 0 none at all, 5 full equal rights. */
+  womenRights: number;
+  /** 0 none or ended, 1 debt bondage, 2 serfdom, 3 slavery is legal. */
+  bondage: number;
+  /** The year bondage ended here, or null if it never existed or still does. */
+  bondageEnded: number | null;
+  /** The year children were barred from factory work, or null. */
+  childWorkBanned: number | null;
+  /** Usual working hours a week. */
+  workHours: number;
+  /** The main food crop, such as "rice", or empty. */
+  staple: string;
 }
 
 interface Telling {
@@ -366,6 +459,7 @@ Main thread to worker:
 ```ts
 type ToWorker =
   | { kind: "init"; seed: number;           // with `past`, runs to that year again first
+      settings?: WorldSettings;             // missing: Sim::new(seed); else Sim::with_settings
       past?: { year: number; acts: PastAct[] } }
   | { kind: "setSpeed"; yearsPerSecond: 0 | 1 | 5 | 25 }
   | { kind: "step" }                        // one year, while paused

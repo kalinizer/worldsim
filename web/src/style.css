@@ -134,6 +134,8 @@ main {
 
 .world-box {
   position: relative;
+  /* The form for another seed opens over the tools and the speed buttons. */
+  z-index: 30;
 }
 
 #climate-note:not(:empty) {
@@ -190,6 +192,49 @@ main {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface-raised);
+}
+
+.world-settings {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.world-settings summary {
+  cursor: pointer;
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: 86px minmax(80px, 1fr) 100px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+#seed-form .settings-row input[type="range"] {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--brass);
+}
+
+.settings-value {
+  text-align: right;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#seed-form .settings-reset {
+  justify-self: start;
+  background: transparent;
+  color: var(--brass);
+  border: 1px solid var(--border);
 }
 
 #seed-form button {
@@ -1067,6 +1112,13 @@ main {
   cursor: pointer;
 }
 
+/* A few more tools than fit at full size on mid-width windows */
+@media (max-width: 960px) {
+  #tools button {
+    width: 30px;
+  }
+}
+
 #tools button:hover {
   background: var(--surface-raised);
 }
@@ -1170,4 +1222,41 @@ main {
 #ticker-list .empty {
   display: block;
   color: var(--text-secondary);
+}
+
+/* Why an event happened, and the earlier event behind it. */
+.why {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 8px var(--why-indent, 0);
+  font: 400 14px/20px var(--sans);
+  color: var(--text-secondary);
+}
+
+#chronicle-scroll .why {
+  --why-indent: 126px;
+  margin-right: 14px;
+}
+
+.timeline .why {
+  --why-indent: 108px;
+}
+
+.why .label {
+  display: inline;
+  margin-right: 6px;
+}
+
+.why-cause {
+  font: 400 14px/20px var(--sans);
+  text-align: left;
+}
+
+.why-cause strong {
+  font-weight: 600;
+}
+
+.why-cause:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
 }

@@ -48,7 +48,8 @@ fn run(seed: u32) -> Report {
                 let born = person["bornYear"].as_i64().unwrap();
                 assert!(
                     persons[&parent]["bornYear"].as_i64().unwrap() < born,
-                    "seed {seed}"
+                    "seed {seed}: {person} has parent {}",
+                    persons[&parent]
                 );
             }
         }

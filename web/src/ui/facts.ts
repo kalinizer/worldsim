@@ -30,3 +30,9 @@ export function wealthOf(store: Store, civ: Civ): { value: number; rank: number;
 export function formatWealth(value: number): string {
   return value < 10 ? value.toFixed(1) : Math.round(value).toLocaleString("en-US");
 }
+
+/** How long a realm lived: its years as text, and how to say it. Living realms say how old they are. */
+export function lifespan(civ: { foundedYear: number; endedYear: number | null }, now: number): { from: number; to: number | null; years: number } {
+  const years = Math.max(0, (civ.endedYear ?? now) - civ.foundedYear);
+  return { from: civ.foundedYear, to: civ.endedYear, years };
+}

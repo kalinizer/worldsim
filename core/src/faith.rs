@@ -9,7 +9,7 @@ use crate::{
     contract::{Faith, age, biome, event, faith_kind, person_kind, stage, status},
     effects::Effect,
     hash::StateHasher,
-    history::History,
+    history::{History, trace},
     names::CULTURES,
     plates::across,
     records::hash_records,
@@ -738,7 +738,9 @@ impl History {
             },
             format!("*{c}* gave rise to {f}."),
         ]);
-        let event = self.log(event::RELIGION, &[civ], holy, true, text);
+        let (cause, why) = self.faith_roots(civ);
+        let event = self.log_why(event::RELIGION, &[civ], holy, true, text, cause, why);
+        self.trace_set(trace::FAITH, u32::from(civ), event);
         if first {
             self.mark_epoch(event);
         }
@@ -807,7 +809,28 @@ impl History {
             },
             format!("{} took hold in *{c}*.", sentence(&f)),
         ]);
-        self.log(event::RELIGION, &[civ], holy, true, text);
+        let (cause, _) = self.faith_roots(civ);
+        let why = "thinkers found a new answer to old troubles";
+        let event = self.log_why(event::RELIGION, &[civ], holy, true, text, cause, why);
+        self.trace_set(trace::FAITH, u32::from(civ), event);
+    }
+
+    /// The trouble a new faith grew out of: an earlier event and a few words.
+    fn faith_roots(&self, civ: u16) -> (u32, &'static str) {
+        let id = u32::from(civ);
+        let hunger = self.trace_of(trace::HUNGER, id, 25);
+        let lost = self.trace_of(trace::LOST_CAPITAL, id, 40);
+        let defeat = self.trace_of(trace::DEFEAT, id, 40);
+        let upheaval = self.trace_of(trace::UPHEAVAL, id, 25);
+        if hunger != 0 {
+            (hunger, "a prophet spoke to a hungry people")
+        } else if lost != 0 || defeat != 0 {
+            (lost.max(defeat), "a prophet spoke to a beaten people")
+        } else if upheaval != 0 {
+            (upheaval, "a prophet rose in a time of unrest")
+        } else {
+            (0, "a prophet whom many came to hear")
+        }
     }
 
     // ---- Spreading ----
@@ -1022,7 +1045,13 @@ impl History {
         ]);
         let region = self.seat_of(id);
         let major = self.major_for(id);
-        self.log(event::RELIGION, &[id], region, major, text);
+        let why = if ideology {
+            "the old order had lost its hold"
+        } else {
+            "its neighbours and its people already held the faith"
+        };
+        let cause = self.trace_of(trace::FAITH, u32::from(self.faith_civ(wanted)), 400);
+        self.log_why(event::RELIGION, &[id], region, major, text, cause, why);
     }
 
     // ---- Sects ----
@@ -1148,7 +1177,10 @@ impl History {
             format!("*{c}* founded {new}."),
         ]);
         let major = self.major_for(civ);
-        self.log(event::RELIGION, &[civ], seed, major, text);
+        let cause = self.trace_of(trace::FAITH, u32::from(self.faith_civ(parent)), 600);
+        let why = "a quarrel over what the old faith taught";
+        let event = self.log_why(event::RELIGION, &[civ], seed, major, text, cause, why);
+        self.trace_set(trace::FAITH, u32::from(civ), event);
     }
 
     // ---- Holy wars ----
@@ -1219,7 +1251,16 @@ impl History {
                 format!("*{z}* proclaimed a holy cause against *{t}*."),
             ]);
             let major = self.major_for(zealot) && self.major_for(target);
-            self.log(event::RELIGION, &[zealot, target], focus, major, text);
+            let why = "unlike faiths on a shared border";
+            self.log_why(
+                event::RELIGION,
+                &[zealot, target],
+                focus,
+                major,
+                text,
+                0,
+                why,
+            );
             return;
         }
     }
@@ -1255,7 +1296,15 @@ impl History {
                 format!("{} died out in *{name}*.", sentence(&f)),
             ]);
             let region = self.faith.get(faith).holy_region;
-            self.log(event::RELIGION, &[civ], region, false, text);
+            self.log_why(
+                event::RELIGION,
+                &[civ],
+                region,
+                false,
+                text,
+                0,
+                "no one was left to follow it",
+            );
         }
     }
 

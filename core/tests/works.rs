@@ -87,7 +87,11 @@ fn walls_and_canals_run_along_cells() {
                 .collect();
             assert!(points.len() >= 6, "{}", site["name"]);
             for p in points.chunks(2).collect::<Vec<_>>().windows(2) {
-                let jump = ((p[0][0] - p[1][0]).pow(2) + (p[0][1] - p[1][1]).pow(2)) as f64;
+                // The map goes around east to west, so a line may cross the seam.
+                let wide = i64::from(world_sim_core::contract::WIDTH);
+                let dx = (p[0][0] - p[1][0]).rem_euclid(wide);
+                let dx = dx.min(wide - dx);
+                let jump = (dx.pow(2) + (p[0][1] - p[1][1]).pow(2)) as f64;
                 assert!(
                     jump.sqrt() <= 60.0,
                     "{}: jump of {}",

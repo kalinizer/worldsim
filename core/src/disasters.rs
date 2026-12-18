@@ -6,7 +6,7 @@ use crate::{
     contract::{age, biome, event, land_state, site_kind, stage, status},
     effects::Effect,
     hash::StateHasher,
-    history::History,
+    history::{History, trace},
 };
 
 const SMALL: u8 = 0;
@@ -690,6 +690,11 @@ impl History {
             .special(|rng| format!("the {} {}", rng.pick(adjectives), rng.pick(nouns)))
     }
 
+    /// A small local outbreak that something other than travel caused, such as sickness from herds.
+    pub fn outbreak_at(&mut self, region: u16) -> bool {
+        self.can_catch(region) && self.start_plague_at(region, SMALL)
+    }
+
     fn start_plague(&mut self, kind: u8) -> bool {
         let Some(origin) = self.plague_origin(kind) else {
             return false;
@@ -766,7 +771,7 @@ impl History {
         let lower = if word == "epidemic" { "an" } else { "a" };
         let variant = self.dice.disasters.below(3);
         let name = name.to_owned();
-        self.report(&[owner], origin, true, |names| match variant {
+        let told = self.report(&[owner], origin, true, |names| match variant {
             0 => format!("{article} {word}, {name}, broke out in {place} in {names}."),
             1 => format!(
                 "{article} {word} called {name} began in {place}, and {names} felt it first."
@@ -775,6 +780,11 @@ impl History {
                 "In {place}, {name} took hold as {lower} {word} among the people of {names}."
             ),
         });
+        if let Some(event) = told {
+            let serial = self.disasters.serial;
+            self.trace_set(trace::PLAGUE, u32::from(serial), event);
+            self.set_why(0, "bad water and crowded towns");
+        }
     }
 
     fn infect(&mut self, region: u16, index: usize) {
@@ -795,6 +805,7 @@ impl History {
         if kind != MODERN && knowledge >= VACCINES {
             total *= 0.15;
         }
+        total *= self.livelihood_mercy(region);
         let state = &mut self.disasters;
         state.sick_left[slot] = years as u8;
         state.sick_by[slot] = serial;
@@ -814,7 +825,7 @@ impl History {
         }
         self.sicken_and_heal();
         let (partners, roads) = self.links();
-        let mut newly: Vec<(u16, usize)> = Vec::new();
+        let mut newly: Vec<(u16, usize, u16, &'static str)> = Vec::new();
         for region in 1..self.owner.len() as u16 {
             let slot = region as usize;
             if self.disasters.sick_left[slot] == 0 {
@@ -849,18 +860,72 @@ impl History {
                 if kind != MODERN && self.owner_knowledge(target) >= VACCINES {
                     odds *= 0.3;
                 }
+                odds *= self.livelihood_shield(target);
                 if self.dice.disasters.chance(odds) {
-                    newly.push((target, index));
+                    let how = self.way_in(region, target, &partners, &roads);
+                    newly.push((target, index, region, how));
                 }
             }
         }
-        for (region, index) in newly {
+        for (region, index, from, how) in newly {
             if self.can_catch(region) {
+                let owner = self.owner[region as usize];
+                let fresh = owner != 0
+                    && self.disasters.plagues[index].kind != SMALL
+                    && self.disasters.plagues[index].civs.len() < 5
+                    && !self.disasters.plagues[index].civs.contains_key(&owner);
                 self.infect(region, index);
+                if fresh {
+                    self.tell_arrival(index, owner, from, how);
+                }
             }
         }
         self.fly_pandemics();
         self.end_the_old();
+    }
+
+    /// How a sickness got from one region to another, in a few words.
+    fn way_in(
+        &self,
+        from: u16,
+        to: u16,
+        partners: &BTreeMap<u16, Vec<u16>>,
+        roads: &BTreeMap<u16, Vec<u16>>,
+    ) -> &'static str {
+        let land = &self.world.regions[from as usize];
+        if land.neighbors.contains(&to) {
+            "across the border"
+        } else if land.sea_links.contains(&to) {
+            "by the sea road"
+        } else if roads.get(&from).is_some_and(|ends| ends.contains(&to)) {
+            "along the trade road"
+        } else if partners
+            .get(&self.owner[from as usize])
+            .is_some_and(|homes| homes.contains(&to))
+        {
+            "with trade goods"
+        } else {
+            "by the roads"
+        }
+    }
+
+    /// A sickness reaches a realm it had not touched.
+    fn tell_arrival(&mut self, index: usize, owner: u16, from: u16, how: &str) {
+        let plague = &self.disasters.plagues[index];
+        let (title, serial) = (capital(&plague.name), plague.serial);
+        let source = self.region_name(from).to_owned();
+        let region = self.civ(owner).home;
+        let variant = self.dice.disasters.below(3);
+        let told = self.report(&[owner], region, false, |names| match variant {
+            0 => format!("{title} reached {names}, and its towns filled with the sick."),
+            1 => format!("{names} caught {title}, and the dead went into the ground."),
+            _ => format!("{title} crossed into {names}."),
+        });
+        if told.is_some() {
+            let start = self.trace_of(trace::PLAGUE, u32::from(serial), 400);
+            let why = crate::war::fit(&format!("it came {how} from "), &source);
+            self.set_why(start, &why);
+        }
     }
 
     fn owner_knowledge(&self, region: u16) -> f64 {
@@ -985,11 +1050,19 @@ impl History {
         let (title, lost) = (capital(&name), count(dead));
         let variant = self.dice.disasters.below(3);
         let region = self.civ(civs[0]).home;
-        self.report(&civs, region, false, |names| match variant {
+        let serial = plague.serial;
+        let told = self.report(&civs, region, false, |names| match variant {
             0 => format!("{title} reached its height in {names}, with {lost} dead."),
             1 => format!("The dead of {name} numbered {lost} by now, mostly in {names}."),
             _ => format!("Burial pits filled across {names} as {name} peaked."),
         });
+        if told.is_some() {
+            let start = self.trace_of(trace::PLAGUE, u32::from(serial), 400);
+            self.set_why(
+                start,
+                "the sickness spread faster than the dead were buried",
+            );
+        }
     }
 
     fn tell_end(&mut self, plague: &Plague) {
@@ -1013,13 +1086,17 @@ impl History {
         );
         let variant = self.dice.disasters.below(3);
         let region = self.civ(civs[0]).home;
-        self.report(&civs, region, plague.kind == GREAT, |names| match variant {
+        let told = self.report(&civs, region, plague.kind == GREAT, |names| match variant {
             0 => {
                 format!("{title} burned out after killing {lost} people, most of them in {names}.")
             }
             1 => format!("{title} ended at last. {names} had lost {lost} in all."),
             _ => format!("After {lost} deaths, {name} faded, and {names} counted its graves."),
         });
+        if told.is_some() {
+            let start = self.trace_of(trace::PLAGUE, u32::from(plague.serial), 400);
+            self.set_why(start, "few were left to catch it");
+        }
     }
 
     // ---- What the rest of the world sees ----
@@ -1065,6 +1142,28 @@ impl History {
     }
 
     /// Multiplies what a region gives. 1 is neutral.
+    /// Regions of the volcanoes, in the order they were made.
+    pub fn volcano_regions(&self) -> Vec<u16> {
+        self.disasters.volcanoes.iter().map(|v| v.1).collect()
+    }
+
+    /// Regions and names of the volcanoes.
+    pub fn volcano_names(&self) -> Vec<(u16, String)> {
+        let list = &self.disasters.volcanoes;
+        list.iter()
+            .map(|&(site, region)| (region, self.sites[site as usize].name.clone()))
+            .collect()
+    }
+
+    /// Years of ash still to lie on a region.
+    pub fn ash_years_left(&self, region: u16) -> u8 {
+        self.disasters
+            .ash_left
+            .get(region as usize)
+            .copied()
+            .unwrap_or(0)
+    }
+
     pub fn disasters_food(&self, region: u16) -> f64 {
         self.disasters
             .ash_food

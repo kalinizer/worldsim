@@ -1,6 +1,6 @@
 // Data formats shared with the Rust core. Holds only what docs/contracts.md says.
 
-export const CONTRACT_VERSION = 4;
+export const CONTRACT_VERSION = 5;
 
 export interface WorldInfo {
   seed: number;
@@ -12,6 +12,24 @@ export interface WorldInfo {
   regions: RegionInfo[];
   labels: MapLabel[];
   plates: Plate[];
+  /** The settings this world was made with, defaults filled in. */
+  settings: WorldSettings;
+  /** How many variations were tried before one passed the core's checks, 0 for the first. */
+  retries: number;
+}
+
+/** What a watcher may choose before a run. Every field is optional and a missing one takes the default. */
+export interface WorldSettings {
+  /** Share of the map that is land, 0.2 to 0.6. Default: what the seed gives. */
+  land?: number;
+  /** Number of large landmasses, 1 to 8. 0 or missing: what the seed gives. */
+  continents?: number;
+  /** Colder or warmer than the seed's climate, -1 to 1. Default 0. */
+  temperature?: number;
+  /** Drier or wetter, -1 to 1. Default 0. */
+  rain?: number;
+  /** How worn the land is, 0 (young, sharp mountains) to 1 (old, low hills). Default 0.5. */
+  age?: number;
 }
 
 /** A piece of the crust, with its middle and the way it drifts. */
@@ -52,6 +70,45 @@ export interface Changes {
   /** One per decade. */
   stats: Stat[];
   climate: Climate;
+  /** Every army in the field, in each year the list changes. Missing when unchanged. */
+  armies?: Army[];
+  /** Battles fought since the last call. */
+  battles: Battle[];
+}
+
+/** An army in the field. Ids are never reused. */
+export interface Army {
+  id: number;
+  civ: number;
+  /** The realm it fights. */
+  enemy: number;
+  /** The region it stands in this year. */
+  region: number;
+  /** The region it marches on; the same as `region` while it holds or besieges. */
+  toward: number;
+  /** 0 to 1, against the largest army in the field this year. */
+  strength: number;
+  /** 0 foot, 1 riders, 2 siege train, 3 fleet, 4 modern columns, 5 air. */
+  kind: number;
+  /** The general's person id, or 0. */
+  general: number;
+  /** The settlement it besieges, or 0. */
+  besieging: number;
+}
+
+/** A battle fought this year. */
+export interface Battle {
+  id: number;
+  year: number;
+  region: number;
+  winner: number;
+  loser: number;
+  /** "The Battle of X", or empty for a small fight. */
+  name: string;
+  /** About how many died, both sides together. */
+  fallen: number;
+  /** The event that tells of it, or 0. */
+  event: number;
 }
 
 export interface Civ {
@@ -198,6 +255,10 @@ export interface HistoryEvent {
   /** A turning point for the whole world. */
   epoch: boolean;
   text: string;
+  /** The earlier event that led to this one. Missing when there is none. */
+  cause?: number;
+  /** Why it happened, in a few plain words, such as "a lost war". Missing when unknown. */
+  why?: string;
 }
 
 export interface CivDetail {
@@ -506,7 +567,7 @@ export type SkipGoal = "years" | "big" | "life";
 
 export type ToWorker =
   /** With `past`, the world first runs to that year again with the same acts. */
-  | { kind: "init"; seed: number; past?: { year: number; acts: PastAct[] } }
+  | { kind: "init"; seed: number; settings?: WorldSettings; past?: { year: number; acts: PastAct[] } }
   | { kind: "act"; requestId: number; act: GodAct }
   | { kind: "quote"; requestId: number; act: GodAct }
   /** Runs up to this many years at full speed, then sends "skipped". */

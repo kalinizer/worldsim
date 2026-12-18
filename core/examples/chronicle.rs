@@ -1,6 +1,7 @@
 //! Prints the history of one world as plain text.
 //!
 //! cargo run --release --manifest-path core/Cargo.toml --example chronicle -- [seed] [years] [--major]
+//! Set SETTINGS to a WorldSettings JSON to try other worlds.
 
 use serde_json::Value;
 use world_sim_core::Sim;
@@ -17,7 +18,7 @@ fn main() {
     let seed = numbers.next().unwrap_or(42);
     let years = numbers.next().unwrap_or(5_500);
     let major_only = args.iter().any(|arg| arg == "--major");
-    let mut sim = Sim::new(seed);
+    let mut sim = Sim::with_settings(seed, &std::env::var("SETTINGS").unwrap_or_default());
     for _ in 0..years {
         sim.tick();
         let changes: Value = serde_json::from_str(&sim.take_changes_json()).unwrap();
@@ -26,8 +27,21 @@ fn main() {
                 continue;
             }
             let kind = KINDS[event["type"].as_u64().unwrap() as usize];
+            let why = event["why"].as_str().unwrap_or("");
+            let because = if why.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "  [{why}{}]",
+                    if event["cause"].is_null() {
+                        ""
+                    } else {
+                        ", caused"
+                    }
+                )
+            };
             println!(
-                "{:6} {kind:8} {}",
+                "{:6} {kind:8} {}{because}",
                 sim.year(),
                 event["text"].as_str().unwrap()
             );

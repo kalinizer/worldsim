@@ -1,0 +1,199 @@
+/* The recap panel. Colors come from the variables in style.css. */
+#recap-panel {
+  width: min(520px, 100vw - 48px);
+}
+
+.civ-open:has(#recap-panel:not([hidden])) .map-tools {
+  right: calc(24px + min(520px, 100vw - 48px) + 12px);
+}
+
+.rc-status {
+  margin-bottom: 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.rc-section {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.rc-line {
+  color: var(--text-primary);
+  font: 400 17px/24px var(--serif);
+}
+
+.rc-empty {
+  color: var(--text-secondary);
+}
+
+.rc-copy,
+.rc-turn {
+  justify-self: start;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  font: 500 13px/18px var(--sans);
+  cursor: pointer;
+}
+
+.rc-turn {
+  justify-self: stretch;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  line-height: 20px;
+}
+
+.rc-copy:hover,
+.rc-turn:hover,
+button.rc-card:hover {
+  border-color: var(--brass);
+}
+
+.rc-copy:focus-visible,
+.rc-turn:focus-visible,
+button.rc-card:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.rc-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.rc-cards > li {
+  display: flex;
+}
+
+.rc-card {
+  position: relative;
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 12px 12px 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.rc-open {
+  cursor: pointer;
+}
+
+.rc-trophy {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rc-card-title {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.rc-card-head {
+  font: 600 18px/22px var(--serif);
+}
+
+.rc-card-detail {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.rc-strip {
+  display: flex;
+  height: 22px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.rc-run {
+  flex-basis: 0;
+  min-width: 1px;
+  background: var(--color);
+}
+
+.rc-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.rc-legend {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.rc-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.rc-legend .caption {
+  margin-left: auto;
+}
+
+.rc-legend .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--color);
+}
+
+.rc-peace {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.rc-score {
+  min-width: 64px;
+  color: var(--brass);
+  font: 600 44px/1 var(--serif);
+  text-align: center;
+}
+
+.rc-peace-line {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.rc-facts {
+  display: grid;
+  gap: 8px;
+  padding-left: 20px;
+  list-style: decimal;
+  font: 400 16px/22px var(--serif);
+}
+
+.rc-facts li::marker {
+  color: var(--brass);
+}
+
+@media (max-width: 760px) {
+  .rc-cards {
+    grid-template-columns: 1fr;
+  }
+}

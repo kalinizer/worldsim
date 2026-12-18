@@ -21,6 +21,39 @@ use crate::{
 /// The second number applies once oceans can be crossed.
 const MOST_CIVS: [usize; 2] = [16, 24];
 pub const CIV_COLORS: u8 = 12;
+
+/// Slots of `History::traces`: what kind of earlier event is remembered, and under which key
+/// (a civ id, a region id or a packed pair of civs, see `pair_key`).
+pub mod trace {
+    /// A war declared, by pair.
+    pub const WAR: u8 = 0;
+    /// A capital lost, by the civ that lost it.
+    pub const LOST_CAPITAL: u8 = 1;
+    /// A drought or hunger that struck a civ.
+    pub const HUNGER: u8 = 2;
+    /// A dead ruler, a crown in dispute or a line that died out, by civ.
+    pub const SUCCESSION: u8 = 3;
+    /// A realm that fell or broke up, by the realm.
+    pub const FALL: u8 = 4;
+    /// A plague, by region.
+    pub const PLAGUE: u8 = 5;
+    /// A revolt or coup in a civ.
+    pub const UPHEAVAL: u8 = 6;
+    /// A new faith or a split in one, by faith.
+    pub const FAITH: u8 = 8;
+    /// A war lost or peace made, by civ.
+    pub const DEFEAT: u8 = 9;
+    /// A civ reaching an age, by civ and age (see `age_key`).
+    pub const AGE: u8 = 11;
+    /// The first civ to make a discovery, by discovery.
+    pub const DISCOVERY: u8 = 12;
+}
+
+/// A key for a pair of civs, for `History::traces`.
+pub fn pair_key(a: u16, b: u16) -> u32 {
+    let (a, b) = if a < b { (a, b) } else { (b, a) };
+    u32::from(a) << 16 | u32::from(b)
+}
 /// Settlements keep at least this many cells between them.
 const SETTLEMENT_GAP: i32 = 27;
 
@@ -127,6 +160,11 @@ pub struct Dice {
     pub genius: Rng,
     pub warfare: Rng,
     pub minds: Rng,
+    pub campaigns: Rng,
+    pub livelihood: Rng,
+    pub nomads: Rng,
+    pub envoys: Rng,
+    pub landscape: Rng,
 }
 
 pub struct History {
@@ -170,6 +208,9 @@ pub struct History {
     /// How many civs know each named discovery.
     pub discoveries: Vec<u16>,
     pub event_count: u32,
+    /// The latest event of some kind for a civ, pair or region, so later events can name
+    /// their cause. Keys are a `trace` slot and an id.
+    pub traces: BTreeMap<(u8, u32), (u32, i32)>,
     /// Indexed by civ id. See effects.rs.
     pub effects: Vec<Effect>,
     /// Highest age any civ has ever reached.
@@ -196,8 +237,13 @@ pub struct History {
     pub folk: crate::folk::FolkState,
     pub genius: crate::genius::GeniusState,
     pub minds: crate::minds::MindsState,
+    pub livelihood: crate::livelihood::LivelihoodState,
     pub blocs: crate::blocs::BlocState,
     pub warfare: crate::warfare::WarfareState,
+    pub campaigns: crate::campaigns::CampaignState,
+    pub nomads: crate::nomads::NomadState,
+    pub envoys: crate::envoys::EnvoyState,
+    pub landscape: crate::landscape::LandscapeState,
     pub space: crate::space::SpaceState,
     /// None as long as nobody plays god.
     pub gods: Option<Box<crate::gods::Gods>>,
@@ -246,7 +292,12 @@ impl History {
                 memory: Rng::new(seed, Stream::Memory),
                 genius: Rng::new(seed, Stream::Genius),
                 minds: Rng::new(seed, Stream::Minds),
+                livelihood: Rng::new(seed, Stream::Livelihood),
                 warfare: Rng::new(seed, Stream::Warfare),
+                campaigns: Rng::new(seed, Stream::Campaigns),
+                nomads: Rng::new(seed, Stream::Nomads),
+                envoys: Rng::new(seed, Stream::Envoys),
+                landscape: Rng::new(seed, Stream::Landscape),
             },
             owner: vec![0; slots],
             people: vec![0.0; slots],
@@ -278,6 +329,7 @@ impl History {
             pacts: BTreeMap::new(),
             discoveries: vec![0; crate::learning::DISCOVERIES.len()],
             event_count: 0,
+            traces: BTreeMap::new(),
             effects: Vec::new(),
             furthest: 0,
             persons: vec![nobody()],
@@ -297,8 +349,13 @@ impl History {
             folk: Default::default(),
             genius: Default::default(),
             minds: Default::default(),
+            livelihood: Default::default(),
             blocs: Default::default(),
             warfare: Default::default(),
+            campaigns: Default::default(),
+            nomads: Default::default(),
+            envoys: Default::default(),
+            landscape: Default::default(),
             space: Default::default(),
             gods: None,
             events: Vec::new(),
@@ -313,6 +370,7 @@ impl History {
             stats: Vec::new(),
         };
         history.first_people();
+        history.begin_nomads();
         history.begin_folk();
         history.begin_climate();
         history.begin_faith();
@@ -327,7 +385,11 @@ impl History {
         history.begin_genius();
         history.begin_blocs();
         history.begin_warfare();
+        history.begin_campaigns();
+        history.begin_envoys();
         history.begin_space();
+        history.begin_livelihood();
+        history.begin_landscape();
         history.count_totals();
         history.weigh_effects();
         history
@@ -339,10 +401,12 @@ impl History {
         // The land.
         self.change_climate();
         self.strike();
+        self.shape_the_land();
         self.grow_population();
         // Peoples and realms.
         self.live_as_tribes();
         self.grow_realms();
+        self.ride_the_steppe();
         self.sail_out();
         self.drift_folks();
         self.spread_faiths();
@@ -352,12 +416,15 @@ impl History {
         self.work_and_trade();
         self.keep_routes();
         self.build_works();
+        self.earn_a_living();
         self.reach_for_space();
         // Power.
         self.make_plans();
         self.deal_with_neighbors();
+        self.send_envoys();
         self.bind_blocs();
         self.arm_realms();
+        self.march_campaigns();
         self.fight_wars();
         self.face_unrest();
         // After wars and collapses, so a realm born this year has a government and a ruler.
@@ -664,8 +731,56 @@ impl History {
             major,
             epoch: false,
             text,
+            cause: 0,
+            why: String::new(),
         });
         id
+    }
+
+    /// Writes an event that says why it happened and which earlier event led to it.
+    /// `cause` is 0 when no earlier event is known. `why` is a few plain words: at most 60
+    /// characters, starts lower case, no full stop.
+    #[allow(clippy::too_many_arguments)]
+    pub fn log_why(
+        &mut self,
+        kind: u8,
+        civs: &[u16],
+        region: u16,
+        major: bool,
+        text: String,
+        cause: u32,
+        why: &str,
+    ) -> u32 {
+        let id = self.log(kind, civs, region, major, text);
+        self.set_why(cause, why);
+        id
+    }
+
+    /// Adds a cause and a why to the event written last. Call it right after `log`.
+    pub fn set_why(&mut self, cause: u32, why: &str) {
+        debug_assert!(why.chars().count() <= 60, "why too long: {why}");
+        debug_assert!(
+            why.chars().next().is_none_or(|c| !c.is_uppercase()) && !why.ends_with('.'),
+            "bad why: {why}"
+        );
+        if let Some(event) = self.events.last_mut() {
+            event.cause = cause;
+            event.why = why.to_owned();
+        }
+    }
+
+    /// Remembers an event as the latest of its kind for a key.
+    pub fn trace_set(&mut self, slot: u8, key: u32, event: u32) {
+        self.traces.insert((slot, key), (event, self.year));
+    }
+
+    /// The latest event remembered under a slot and key, or 0 when there is none or it is
+    /// more than `years` old.
+    pub fn trace_of(&self, slot: u8, key: u32, years: i32) -> u32 {
+        match self.traces.get(&(slot, key)) {
+            Some(&(event, year)) if self.year - year <= years => event,
+            _ => 0,
+        }
     }
 
     /// This year's events so far: id, type, civs, region and text.
@@ -780,6 +895,8 @@ impl History {
             blocs: self.sent_blocs.news(&self.blocs.blocs),
             stats: std::mem::take(&mut self.stats),
             climate: self.climate.clone(),
+            armies: None,
+            battles: Vec::new(),
         }
     }
 
@@ -880,6 +997,11 @@ impl History {
             &dice.genius,
             &dice.minds,
             &dice.warfare,
+            &dice.campaigns,
+            &dice.livelihood,
+            &dice.nomads,
+            &dice.envoys,
+            &dice.landscape,
         ] {
             hasher.u128(rng.position());
         }
@@ -976,6 +1098,12 @@ impl History {
             hasher.u16(count);
         }
         hasher.u32(self.event_count);
+        for (&(slot, key), &(event, year)) in &self.traces {
+            hasher.bytes(&[slot]);
+            hasher.u32(key);
+            hasher.u32(event);
+            hasher.i32(year);
+        }
         hasher.bytes(&[self.furthest]);
         hash_records(&self.persons, hasher);
         hash_records(&self.sites, hasher);
@@ -994,8 +1122,13 @@ impl History {
         self.folk.hash(hasher);
         self.genius.hash(hasher);
         self.minds.hash(hasher);
+        self.livelihood.hash(hasher);
         self.blocs.hash(hasher);
         self.warfare.hash(hasher);
+        self.campaigns.hash(hasher);
+        self.nomads.hash(hasher);
+        self.envoys.hash(hasher);
+        self.landscape.hash(hasher);
         self.space.hash(hasher);
         if let Some(gods) = &self.gods {
             gods.hash(hasher);

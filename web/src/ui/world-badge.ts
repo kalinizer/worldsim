@@ -1,13 +1,19 @@
+import type { WorldSettings } from "../contract";
 import { parseSeed } from "../seed";
+import { settingsSearch } from "../settings";
 import type { Store } from "../store";
 import { element } from "./dom";
+import { WorldSettingsSection } from "./world-settings";
 import { CLIMATE_ERAS } from "./text";
 
 /** World name and seed. Clicking it opens a small form to visit another seed. */
-export function setUpWorldBadge(seed: number): void {
+export function setUpWorldBadge(seed: number, settings: WorldSettings): void {
   const button = element<HTMLButtonElement>("world");
   const form = element<HTMLFormElement>("seed-form");
   const input = element<HTMLInputElement>("seed-input");
+
+  const section = new WorldSettingsSection(settings);
+  form.append(section.element);
 
   const open = (show: boolean) => {
     form.hidden = !show;
@@ -30,7 +36,7 @@ export function setUpWorldBadge(seed: number): void {
     const next = parseSeed(input.value.trim());
     input.setCustomValidity(next === null ? "Enter a whole number from 0 to 4294967295." : "");
     if (next === null) input.reportValidity();
-    else location.search = `?seed=${next}`;
+    else location.search = `?seed=${next}${settingsSearch(section.value())}`;
   });
   input.addEventListener("input", () => input.setCustomValidity(""));
 }

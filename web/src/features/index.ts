@@ -9,9 +9,11 @@ import { setUp as mapModes } from "./map-modes";
 import { setUp as music } from "./music";
 import { setUp as nightLights } from "./night-lights";
 import { setUp as people } from "./people";
+import { setUp as recap } from "./recap";
 import { setUp as routes } from "./routes";
 import { setUp as sites } from "./sites";
 import { setUp as space } from "./space";
+import { setUp as story } from "./story";
 import { setUp as timeline } from "./timeline";
 import { setUp as weather } from "./weather";
 
@@ -32,4 +34,6 @@ export const FEATURES: readonly SetUp[] = [
   music,
   alerts,
   god,
+  recap,
+  story,
 ];

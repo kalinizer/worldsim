@@ -1,8 +1,8 @@
 //! Data formats shared with the page. Holds only what `docs/contracts.md` says.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-pub const CONTRACT_VERSION: u32 = 4;
+pub const CONTRACT_VERSION: u32 = 5;
 pub const WIDTH: u32 = 960;
 pub const HEIGHT: u32 = 540;
 pub const CELLS: usize = (WIDTH * HEIGHT) as usize;
@@ -35,6 +35,56 @@ pub struct WorldInfo {
     pub regions: Vec<RegionInfo>,
     pub labels: Vec<MapLabel>,
     pub plates: Vec<crate::plates::Plate>,
+    /// The settings this world was made with, defaults filled in.
+    pub settings: WorldSettings,
+    /// How many variations were tried before one passed the checks, 0 for the first.
+    pub retries: u32,
+}
+
+/// What a watcher may choose before the run. Every field is optional and a missing one takes
+/// the default, which is whatever the seed gives. Out of range numbers are pulled into range.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WorldSettings {
+    /// Share of the map that is land, 0.2 to 0.6.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub land: Option<f64>,
+    /// Number of large landmasses, 1 to 8. Missing or 0: what the seed gives.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub continents: Option<u8>,
+    /// Colder or warmer than the seed's climate, -1 to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f64>,
+    /// Drier or wetter, -1 to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rain: Option<f64>,
+    /// 0 for young land with sharp mountains, 1 for old land with low hills.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub age: Option<f64>,
+}
+
+impl WorldSettings {
+    /// Reads the JSON of a `WorldSettings`. Anything unreadable, such as an empty string,
+    /// means all defaults.
+    pub fn parse(json: &str) -> WorldSettings {
+        serde_json::from_str::<WorldSettings>(json)
+            .unwrap_or_default()
+            .clamped()
+    }
+
+    /// The same settings with every number inside its range.
+    pub fn clamped(self) -> WorldSettings {
+        let fit = |v: Option<f64>, low: f64, high: f64| {
+            v.filter(|n| n.is_finite()).map(|n| n.clamp(low, high))
+        };
+        WorldSettings {
+            land: fit(self.land, 0.2, 0.6),
+            continents: self.continents.filter(|&n| n > 0).map(|n| n.min(8)),
+            temperature: fit(self.temperature, -1.0, 1.0),
+            rain: fit(self.rain, -1.0, 1.0),
+            age: fit(self.age, 0.0, 1.0),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -79,6 +129,41 @@ pub struct Changes {
     pub blocs: Vec<Bloc>,
     pub stats: Vec<Stat>,
     pub climate: Climate,
+    /// Every army in the field, in each year the list changes; left out when unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub armies: Option<Vec<Army>>,
+    /// Battles fought since the last call.
+    pub battles: Vec<Battle>,
+}
+
+/// An army in the field. Ids are never reused.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Army {
+    pub id: u32,
+    pub civ: u16,
+    pub enemy: u16,
+    pub region: u16,
+    pub toward: u16,
+    pub strength: f32,
+    /// 0 foot, 1 riders, 2 siege train, 3 fleet, 4 modern columns, 5 air.
+    pub kind: u8,
+    pub general: u32,
+    pub besieging: u16,
+}
+
+/// A battle fought this year.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Battle {
+    pub id: u32,
+    pub year: i32,
+    pub region: u16,
+    pub winner: u16,
+    pub loser: u16,
+    pub name: String,
+    pub fallen: u32,
+    pub event: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -257,6 +342,17 @@ pub struct HistoryEvent {
     /// A turning point for the whole world. Always major too.
     pub epoch: bool,
     pub text: String,
+    /// The earlier event that led to this one, 0 for none. Left out of the JSON when 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub cause: u32,
+    /// Why it happened, in a few plain words, such as "a lost war" or "three dry years".
+    /// At most 60 characters, no period. Left out of the JSON when empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub why: String,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Debug, Serialize)]

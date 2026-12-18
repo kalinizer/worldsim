@@ -1,6 +1,7 @@
 //! World history simulation. Owns all state and knows nothing about browsers.
 
 mod blocs;
+mod campaigns;
 mod climate;
 pub mod contract;
 mod diplomacy;
@@ -8,17 +9,21 @@ mod disasters;
 mod dynasty;
 mod economy;
 mod effects;
+mod envoys;
 mod faith;
 mod folk;
 mod genius;
 mod gods;
 mod hash;
 mod history;
+mod landscape;
 mod learning;
+mod livelihood;
 mod memory;
 mod minds;
 mod names;
 mod noise;
+mod nomads;
 mod people;
 mod plates;
 mod politics;
@@ -34,7 +39,7 @@ mod warfare;
 mod works;
 mod worldgen;
 
-use contract::{CONTRACT_VERSION, HEIGHT, RegionInfo, START_YEAR, WIDTH, WorldInfo};
+use contract::{CONTRACT_VERSION, HEIGHT, RegionInfo, START_YEAR, WIDTH, WorldInfo, WorldSettings};
 use hash::StateHasher;
 use history::History;
 use names::Namer;
@@ -47,19 +52,72 @@ pub struct Sim {
     seed: u32,
     name: String,
     history: History,
+    retries: u32,
+}
+
+/// How many other variations of a world are tried when one fails the checks.
+const MAX_RETRIES: u32 = 8;
+
+/// A world that passed the checks, with the namer that made its names.
+struct Built {
+    world: World,
+    namer: Namer,
+    name: String,
+    retries: u32,
+}
+
+/// Makes the world for a seed and settings. Variation 0 is the plain one. If it fails the
+/// checks, variation 1 uses another seed for the terrain and the names, and so on. If none of
+/// them passes, the one with the most livable land is used.
+fn build(seed: u32, settings: &WorldSettings) -> Built {
+    let mut best: Option<(f64, Built)> = None;
+    for retries in 0..=MAX_RETRIES {
+        let variant = seed.wrapping_add(retries.wrapping_mul(0x9E37_79B1));
+        let mut namer = Namer::new(Rng::new(variant, Stream::Names));
+        let name = namer.world();
+        let world = World::generate_with(
+            &mut Rng::new(variant, Stream::Terrain),
+            &mut namer,
+            settings,
+        );
+        let passed = world.problem().is_none();
+        let livable = world.livable();
+        let built = Built {
+            world,
+            namer,
+            name,
+            retries,
+        };
+        if passed {
+            return built;
+        }
+        if best.as_ref().is_none_or(|(most, _)| livable > *most) {
+            best = Some((livable, built));
+        }
+    }
+    best.expect("nine tries were made").1
 }
 
 #[wasm_bindgen]
 impl Sim {
     #[wasm_bindgen(constructor)]
     pub fn new(seed: u32) -> Sim {
-        let mut namer = Namer::new(Rng::new(seed, Stream::Names));
-        let name = namer.world();
-        let world = World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer);
+        Sim::with_settings(seed, "{}")
+    }
+
+    /// `settings` is a `WorldSettings` as JSON. Anything unreadable means the defaults.
+    pub fn with_settings(seed: u32, settings: &str) -> Sim {
+        let Built {
+            world,
+            namer,
+            name,
+            retries,
+        } = build(seed, &WorldSettings::parse(settings));
         Sim {
             seed,
             name,
             history: History::new(seed, world, namer),
+            retries,
         }
     }
 
@@ -108,6 +166,8 @@ impl Sim {
                 .collect(),
             labels: world.labels.clone(),
             plates: world.plates.clone(),
+            settings: world.settings.clone(),
+            retries: self.retries,
         })
     }
 

@@ -76,8 +76,10 @@ fn texts_fit_the_age_of_war() {
             if text.contains("cannon") {
                 assert!(top >= 2, "seed {seed}, {year}: {text}");
             }
+            // Whole lower-case words only, so a place such as Antanka is no tank.
+            let words: Vec<&str> = text.split(|c: char| !c.is_ascii_alphabetic()).collect();
             for word in ["tank", "bombed", "bombers", "plane", "drone", "cyber"] {
-                if text.contains(word) {
+                if words.iter().any(|w| w.starts_with(word)) {
                     assert!(top >= 4, "seed {seed}, {year}: {text}");
                 }
             }

@@ -25,7 +25,7 @@ A simulated world in which time runs fast, people cannot break the law, and some
 
 | What the story does | What we made of it |
 |---|---|
-| The first person to break a law does it out of kindness, and loses an eye | The same moment, and you decide: pardon or judge |
+| The first person to break a law does it out of kindness | The same moment, and you decide: pardon or let the law stand |
 | Someone inside takes over the voice of the makers | The ruler who speaks in your voice |
 | Things gain power from their long history | Relics |
 | A final test is set from the beginning | The great trial, which can be switched on |

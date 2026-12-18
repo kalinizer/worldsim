@@ -6,6 +6,7 @@ import { GodLink } from "./god-link";
 import { takeLoad } from "./god-saves";
 import { MapView, type MapMode } from "./map/view";
 import { readSeed } from "./seed";
+import { readSettings, setRequested } from "./settings";
 import { Store } from "./store";
 import "./style.css";
 import { AgeTrack } from "./ui/age-track";
@@ -27,6 +28,8 @@ const DETAIL_MS = 250;
 
 const loaded = takeLoad(sessionStorage);
 const seed = loaded?.seed ?? readSeed(location.search);
+const settings = loaded ? (loaded.settings ?? {}) : readSettings(location.search);
+setRequested(settings);
 const fonts = loadMapFonts();
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 const send = (message: ToWorker) => worker.postMessage(message);
@@ -76,6 +79,7 @@ const civPanel = new CivPanel(store, {
   fullHistory: (civ) => openChronicle(true, civ),
   person: (id) => openPerson(id),
   jump: (region) => map?.jumpTo(region, covered()),
+  showEvent: (event) => showEvent(event),
 });
 
 function select(civ: number): void {
@@ -434,5 +438,5 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
-setUpWorldBadge(seed);
-send(loaded ? { kind: "init", seed, past: { year: loaded.year, acts: loaded.acts } } : { kind: "init", seed });
+setUpWorldBadge(seed, settings);
+send(loaded ? { kind: "init", seed, settings, past: { year: loaded.year, acts: loaded.acts } } : { kind: "init", seed, settings });
