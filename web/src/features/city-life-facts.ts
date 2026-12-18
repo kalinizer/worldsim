@@ -58,3 +58,9 @@ export function memorable(facts: readonly Fact[], count: number): Fact[] {
   const rank = (fact: Fact): number => (isHard(fact) ? 0 : 1) + (fact.major ? 0 : 0.5);
   return [...facts].sort((a, b) => rank(a) - rank(b) || a.year - b.year).slice(0, count).sort((a, b) => a.year - b.year || a.id - b.id);
 }
+
+/** A plain name for what happened, for sentences that must not repeat the core's own wording. */
+export const TAG_NAME: Readonly<Record<Tag, string>> = {
+  plague: "the plague", famine: "the famine", drought: "the drought", flood: "the flood", quake: "the earthquake", ash: "the ash fall", fire: "the fire",
+  sack: "the sack of the town", victory: "the victory", peace: "the peace", war: "the war", faith: "the change of faith", founding: "the new beginning", other: "the news",
+};

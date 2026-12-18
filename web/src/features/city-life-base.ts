@@ -2,7 +2,7 @@ import { formatYear } from "../year";
 import { GOOD_JOBS, JOBS } from "./city-life-ages";
 import { DRESS, FOOD, PETS } from "./city-life-culture";
 import type { Fact } from "./city-life-facts";
-import { hash, pick } from "./city-life-hash";
+import { hash } from "./city-life-hash";
 import type { TownContext } from "./city-life-types";
 
 export const year = (n: number): string => formatYear(n);
@@ -92,7 +92,11 @@ export const GRAIN_NAMES = ["rye", "wheat", "barley", "barley", "oats", "taro", 
 
 export const crop = (culture: number): string => row(GRAIN_NAMES, culture);
 
-/** A relative, chosen by the seed. */
-export function relative(...seed: number[]): string {
-  return pick(["an uncle", "a sister", "two cousins", "a grandmother", "a neighbor's whole family", "a brother", "an aunt", "a close friend"], ...seed);
+const KIN = ["uncle", "sister", "two cousins", "grandmother", "neighbor's whole family", "brother", "aunt", "closest friend"];
+const KIN_A = ["an uncle", "a sister", "two cousins", "a grandmother", "a neighbor's whole family", "a brother", "an aunt", "a close friend"];
+
+/** A relative, chosen by the seed: bare for "my ...", with an article for "lost ...". */
+export function relative(...seed: number[]): { bare: string; some: string } {
+  const i = hash(...seed) % KIN.length;
+  return { bare: KIN[i]!, some: KIN_A[i]! };
 }

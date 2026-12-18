@@ -1,6 +1,6 @@
-import { factsUntil, isHard, memorable, type Fact, type Tag } from "./city-life-facts";
+import { factsUntil, isHard, memorable, TAG_NAME, type Fact, type Tag } from "./city-life-facts";
 import { article, capital, fill, hash, pick, pickFresh } from "./city-life-hash";
-import { crop, dressOf, expectancyAt, foodOf, jobsOf, lower, petsOf, relative, year } from "./city-life-base";
+import { crop, dressOf, expectancyAt, foodOf, jobsOf, petsOf, relative, year } from "./city-life-base";
 import { familyName, personName } from "./city-life-names";
 import type { Item, Owner, PersonCard, Pick, TownContext } from "./city-life-types";
 
@@ -69,9 +69,9 @@ const MOMENTS: Readonly<Record<Tag, readonly string[]>> = {
     "{name} was {age} when the priests changed in {y}, and the festival days moved with them.",
   ],
   founding: [
-    "In {y}, when {name} was {age}, something new was made in {town}, and the street talked of little else.",
+    "In {y}, when {name} was {age}, something new began in {town}, and the street talked of little else.",
     "{name}, {age}, was there in {y} when {town} took a new step, and held a lamp for the work.",
-    "A new thing was built in {y}. {name} was {age} and carried the first load.",
+    "Something new began in {y}. {name} was {age} and carried the first load.",
   ],
   other: [
     "In {y} something changed in {town}. {name} was {age}, and remembers the argument it started.",
@@ -96,7 +96,7 @@ function slots(ctx: TownContext, name: string, fact: Fact, born: number, seed: n
     town: ctx.name,
     name,
     age: Math.max(1, fact.year - born),
-    rel: relative(seed, fact.id),
+    rel: relative(seed, fact.id).some,
     bad: pick(BAD, seed, fact.id, 1),
     sold: pick(SOLD, seed, fact.id, 2),
     hide: pick(HIDE, seed, fact.id, 3),
@@ -126,7 +126,7 @@ export function buildPerson(ctx: TownContext, pickOf: Pick): PersonCard {
   const job = jobOf(ctx, age, seed);
   const past = factsUntil(ctx.facts, at);
   const lived = memorable(past.filter((fact) => fact.year >= born + 4), 3);
-  const earlier = memorable(past.filter((fact) => fact.year < born + 4 && fact.year >= born - 40 && isHard(fact)), 1);
+  const earlier = memorable(past.filter((fact) => fact.year < born + 4 && fact.year >= born - 70 && isHard(fact)), 1);
   const story: string[] = [];
 
   const first = ctx.owners.find((owner) => owner.from <= born && (owner.to === null || owner.to > born));
@@ -138,7 +138,7 @@ export function buildPerson(ctx: TownContext, pickOf: Pick): PersonCard {
   }
   if (earlier[0]) {
     const old = earlier[0];
-    story.push(`Before that, ${name}'s parents lived through ${lower(old.text.replace(/\.$/, ""))}, and talk of it was part of growing up.`);
+    story.push(pick([`Before that, ${name}'s parents lived through ${TAG_NAME[old.tag]} of ${year(old.year)}, and talk of it was part of growing up.`, `${name} grew up on stories of ${TAG_NAME[old.tag]} of ${year(old.year)}, told by the old.`, `The family still spoke of ${TAG_NAME[old.tag]} of ${year(old.year)} when ${name} was small.`], seed, 14));
   }
   const used = new Set<string>();
   for (const fact of lived) story.push(fill(pickFresh(MOMENTS[fact.tag], used, seed, fact.id), slots(ctx, name, fact, born, seed)));
@@ -150,7 +150,7 @@ export function buildPerson(ctx: TownContext, pickOf: Pick): PersonCard {
     fill(
       pick(
         [
-          "{name} works as {job}. Supper is {food}, and at home there is {pet}.",
+          "{name} is {job}. Supper is {food}, and at home there is {pet}.",
           "These days {name} is {job}, eats {food} most nights, and keeps {pet}.",
           "{name} is {job}. The house has {pet} and a pot of {food} on the fire.",
         ],
@@ -169,7 +169,7 @@ function someone(ctx: TownContext, seed: number, at: number, age: number): { nam
 }
 
 const WITNESS: Readonly<Record<Tag, readonly string[]>> = {
-  plague: ["I was {age}. We shut the shutters and left bread outside the doors of the sick. Not all of it was taken.", "It came in through the market. By the second week every house had someone ill, and the bells never stopped.", "I was {age}. My {rel} went in three days. We did not burn anything, we only waited."],
+  plague: ["I was {age}. We shut the shutters and left bread outside the doors of the sick. Not all of it was taken.", "It came in through the market. By the second week every house had someone ill, and the bells never stopped.", "I was {age}. My {kin} went in three days. We did not burn anything, we only waited."],
   famine: ["I was {age}. We ate once a day, then once every two. The grain price doubled every month.", "The fields gave nothing. We watched the road for carts that did not come.", "I was {age}. We sold the tools first, then the beds."],
   drought: ["I was {age}. The river became a road of stones, and we walked up it to find water.", "The sky stayed blue all summer. By harvest there was nothing to bring in.", "I was {age}. The old men said they had never seen the well so low."],
   flood: ["I was {age}. The water came at night, quietly, and was at the beds before anyone woke.", "We lost the low field and two houses. It was a week before the mud dried.", "I was {age}. A man from the next street swam out with a rope, and we pulled six people to the roof."],
@@ -193,7 +193,7 @@ export function witnesses(ctx: TownContext, at: number): Item[] {
     const age = pick([9, 14, 19, 24, 31, 40], ctx.id, fact.id);
     const who = someone(ctx, hash(ctx.id, fact.id, 370), fact.year, age);
     items.push({ kind: "label", text: `${year(fact.year)}: ${fact.text}` });
-    items.push({ kind: "quote", text: fill(pickFresh(WITNESS[fact.tag], used, ctx.id, fact.id, 3), { age, rel: relative(ctx.id, fact.id, 5) }), by: `${who.name}, ${who.job}` });
+    items.push({ kind: "quote", text: fill(pickFresh(WITNESS[fact.tag], used, ctx.id, fact.id, 3), { age, kin: relative(ctx.id, fact.id, 5).bare }), by: `${who.name}, ${who.job}` });
   }
   return items;
 }
@@ -245,7 +245,7 @@ export function oneStreet(ctx: TownContext, at: number): Item[] {
   const trader = someone(ctx, hash(seed, 3), at, 38);
   const rank = pick(NOBLE[age]!, seed, 4);
   const goods = ctx.goods[0]?.toLowerCase() ?? "cloth";
-  const cause = fact ? `lost everything to ${lower(fact.text.replace(/\.$/, ""))} in ${year(fact.year)}` : "has no kin left in town";
+  const cause = fact ? `lost everything in ${TAG_NAME[fact.tag]} of ${year(fact.year)}` : "has no kin left in town";
   return [
     { kind: "p", text: `${beggar.name} sits by the well with a bowl. They ${cause}, and ask for little.` },
     { kind: "p", text: `${lord.name}, ${rank}, walks past without looking down, dressed in ${dressOf(ctx.culture).cloth}, the finest of their kind.` },
@@ -311,13 +311,13 @@ export function holidays(ctx: TownContext, at: number): Item[] {
     const seed = hash(ctx.id, fact.id, 362);
     const times = Math.max(1, at - fact.year);
     items.push({ kind: "label", text: `${pick(set[0], seed, 1)}, from ${year(fact.year)}` });
-    items.push({ kind: "p", text: `${pick(set[1], seed, 2)} It has been kept ${times === 1 ? "once" : `${times} times`}, since ${fact.text.charAt(0).toLowerCase() + fact.text.slice(1)}` });
+    items.push({ kind: "p", text: `${pick(set[1], seed, 2)} It has been kept ${times === 1 ? "once" : `${times.toLocaleString("en-US")} times`}. It began after this: ${fact.text}` });
   }
   const kept = at - ctx.foundedYear;
   if (kept >= 1) {
     const seed = hash(ctx.id, 362);
     items.push({ kind: "label", text: `${pick(FOUNDERS[0], seed, 1)}, from ${year(ctx.foundedYear + 1)}` });
-    items.push({ kind: "p", text: `${pick(FOUNDERS[1], seed, 2)} It has been kept ${kept === 1 ? "once" : `${kept} times`}, counting from the founding of ${ctx.name}.` });
+    items.push({ kind: "p", text: `${pick(FOUNDERS[1], seed, 2)} It has been kept ${kept === 1 ? "once" : `${kept.toLocaleString("en-US")} times`}, counting from the founding of ${ctx.name}.` });
   }
   return items.slice(0, 8);
 }
@@ -334,8 +334,8 @@ export function familyShop(ctx: TownContext, at: number): Item[] {
   const trade = pick(good ? [`${good.toLowerCase()} stall`, "bakery", "dye works", "smithy"] : ["bakery", "dye works", "smithy", "tailor's"], seed, 2);
   const gens = Math.max(2, Math.round(years / 27));
   const stayed = memorable(factsUntil(ctx.facts, at).filter((fact) => fact.year >= since && isHard(fact)), 3);
-  const items: Item[] = [{ kind: "p", text: `The ${family} ${trade} on the main street of ${ctx.name} has stayed in one family since about ${year(since)}, ${years} years and ${gens} generations of ${family}s.` }];
-  for (const fact of stayed) items.push({ kind: "p", text: pick([`It stayed open through ${lower(fact.text.replace(/\.$/, ""))}, in ${year(fact.year)}.`, `The shutters were closed in ${year(fact.year)}, for ${lower(fact.text.replace(/\.$/, ""))}, and opened again.`, `It is said that in ${year(fact.year)}, after ${lower(fact.text.replace(/\.$/, ""))}, the family sold the lamps to keep the door.`], seed, fact.id) });
+  const items: Item[] = [{ kind: "p", text: `The ${family} ${trade} on the main street of ${ctx.name} has stayed in one family since about ${year(since)}, ${years} years and ${gens} generations of the family.` }];
+  for (const fact of stayed) items.push({ kind: "p", text: pick([`It stayed open through ${TAG_NAME[fact.tag]} of ${year(fact.year)}.`, `The shutters were closed in ${year(fact.year)}, for ${TAG_NAME[fact.tag]}, and opened again.`, `It is said that after ${TAG_NAME[fact.tag]} of ${year(fact.year)}, the family sold the lamps to keep the door.`], seed, fact.id) });
   items.push({ kind: "p", text: pick(["The sign has been repainted nine times. The counter is the original.", "A child of the house is always at the counter by ten, and takes over by thirty.", "They say the oldest ledger is in a language no one reads now."], seed, 4) });
   return items;
 }

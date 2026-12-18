@@ -3,7 +3,7 @@ import { TRADITIONS } from "../map/deep/traditions";
 import { BONDAGE, BONDAGE_STEP, CHILD_WORK, DAY, FACTORY, SCHOOL, WOMEN, WOMEN_STEP } from "./city-life-ages";
 import { COMING, COMING_AGE, FUNERAL, FUNERAL_AGE, WEDDING, WEDDING_AGE } from "./city-life-culture";
 import { crop, climateOf, dressOf, expectancyAt, foodOf, jobChanges, lower, pace, petsOf, row, year } from "./city-life-base";
-import { factsUntil, isHard } from "./city-life-facts";
+import { factsUntil, isHard, TAG_NAME } from "./city-life-facts";
 import { article, capital, fill, hash, pick, pickSome } from "./city-life-hash";
 import { ERA, popularNames, personName } from "./city-life-names";
 import type { Item, TownContext } from "./city-life-types";
@@ -18,7 +18,8 @@ export function aDay(ctx: TownContext): Item[] {
   const values = { food: food.grain, drink: food.drink, town: ctx.name };
   return parts.map((variants, index) => {
     const label = ["Morning", "Midday", "Evening"][index]!;
-    return para(`${label}. ${fill(pick(variants, ctx.id, index, 354), values)}`);
+    const line = fill(pick(variants, ctx.id, index, 354), values);
+    return para(line.startsWith(label) ? line : `${label}. ${line}`);
   });
 }
 
@@ -133,7 +134,7 @@ export function lifeExpectancy(ctx: TownContext): Item[] {
   const items: Item[] = [{ kind: "p", text: `A child born in ${ctx.name} in ${year(now)} could hope for about ${last} years. This is a rough figure from the age and from what happened here.` }];
   if (values.length > 3) items.push({ kind: "spark", values, text: `Expected years of life in ${ctx.name} over time` });
   const dip = ctx.facts.filter((fact) => fact.year <= lowYear && fact.year >= lowYear - 10 && isHard(fact)).at(-1);
-  if (dip && low < high - 3) items.push(para(`The lowest was about ${low}, around ${year(lowYear)}, after ${lower(dip.text.replace(/\.$/, ""))}.`));
+  if (dip && low < high - 3) items.push(para(`The lowest was about ${low}, around ${year(lowYear)}, in the years of ${TAG_NAME[dip.tag]}.`));
   return items;
 }
 
@@ -172,7 +173,7 @@ export function diary(ctx: TownContext, at: number): Item[] {
   const items: Item[] = [{ kind: "label", text: `Diary of ${farmer}, near ${ctx.name}, ${year(at)}` }];
   const slotFor = (fact: { id: number }): number => hash(seed, fact.id) % 4;
   lines.forEach((line, index) => {
-    const extra = near.filter((fact) => slotFor(fact) === index).map((fact) => ` Word came to the farm: ${lower(fact.text)}`).join("");
+    const extra = near.filter((fact) => slotFor(fact) === index).map((fact) => ` Word came to the farm: ${fact.text}`).join("");
     items.push(para(`${names[index]}. ${line}${extra}`));
   });
   if (near.length === 0) items.push(para(pick(["A year of no great news. Counted twice, and the sums agreed.", "Nothing came from the town but the usual prices.", "Nothing happened that the old ones will repeat."], seed, 9)));
@@ -194,8 +195,8 @@ export function letters(ctx: TownContext, at: number): Item[] {
   const haul = fill(HAULS[Math.min(4, link.kind)]!, { n: 5 + (seed % 20) });
   const news = ctx.facts.filter((fact) => fact.year <= at).at(-1);
   const open = pick(["Dear {to}, I write from {town}.", "To {to} of {their}, from {from}.", "{to}, a line from {town} before the post goes."], seed, 1);
-  const first = `${fill(open, { to: theirs, town: ctx.name, their: link.town, from: mine })} ${haul} I send ${good} with this, and ask for ${back.grain} in return. ${news ? `News here: ${lower(news.text)}` : "Nothing new here."} ${mine}`;
-  const reply = `${pick(["Dear {to}.", "{to}, your letter came.", "To {to} in {town}."], seed, 2).replace("{to}", mine).replace("{town}", ctx.name)} The ${KIND_NAME[Math.min(4, link.kind)]} between us has served since ${year(link.openedYear)}. ${link.news ? `Here: ${lower(link.news)}` : `${link.town} is as it was.`} ${theirs}`;
+  const first = `${fill(open, { to: theirs, town: ctx.name, their: link.town, from: mine })} ${haul} I send ${good} with this, and ask for ${back.grain} in return. ${news ? `News here: ${news.text}` : "Nothing new here."}`;
+  const reply = `${pick(["Dear {to}.", "{to}, your letter came.", "To {to} in {town}."], seed, 2).replace("{to}", mine).replace("{town}", ctx.name)} The ${KIND_NAME[Math.min(4, link.kind)]} between us has served since ${year(link.openedYear)}. ${link.news ? `Here: ${link.news}` : `${link.town} is as it was.`}`;
   return [{ kind: "label", text: `By ${KIND_NAME[Math.min(4, link.kind)]} between ${ctx.name} and ${link.town} in ${link.civName}` }, { kind: "quote", text: first, by: mine }, { kind: "quote", text: reply, by: theirs }];
 }
 
