@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-pub const CONTRACT_VERSION: u32 = 4;
+pub const CONTRACT_VERSION: u32 = 5;
 pub const WIDTH: u32 = 960;
 pub const HEIGHT: u32 = 540;
 pub const CELLS: usize = (WIDTH * HEIGHT) as usize;
@@ -257,6 +257,17 @@ pub struct HistoryEvent {
     /// A turning point for the whole world. Always major too.
     pub epoch: bool,
     pub text: String,
+    /// The earlier event that led to this one, 0 for none. Left out of the JSON when 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub cause: u32,
+    /// Why it happened, in a few plain words, such as "a lost war" or "three dry years".
+    /// At most 60 characters, no period. Left out of the JSON when empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub why: String,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Debug, Serialize)]

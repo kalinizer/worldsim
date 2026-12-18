@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **4** (changed 2026-12-17 for the god game)
+Contract version: **5** (changed 2026-12-18: events carry a cause and a why)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 
@@ -314,6 +314,11 @@ interface HistoryEvent {
   /** A turning point for the whole world. */
   epoch: boolean;
   text: string;
+  /** The id of the earlier event that led to this one. Missing when there is none. */
+  cause?: number;
+  /** Why it happened, in a few plain words ("a lost war", "three dry years"): at most
+   * 60 characters, lower case start, no period. Missing when unknown. */
+  why?: string;
 }
 
 interface CivDetail {

@@ -1,6 +1,6 @@
 // Data formats shared with the Rust core. Holds only what docs/contracts.md says.
 
-export const CONTRACT_VERSION = 4;
+export const CONTRACT_VERSION = 5;
 
 export interface WorldInfo {
   seed: number;
@@ -198,6 +198,10 @@ export interface HistoryEvent {
   /** A turning point for the whole world. */
   epoch: boolean;
   text: string;
+  /** The earlier event that led to this one. Missing when there is none. */
+  cause?: number;
+  /** Why it happened, in a few plain words, such as "a lost war". Missing when unknown. */
+  why?: string;
 }
 
 export interface CivDetail {

@@ -676,6 +676,8 @@ impl History {
             major,
             epoch: false,
             text,
+            cause: 0,
+            why: String::new(),
         });
         id
     }
