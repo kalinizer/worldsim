@@ -21,6 +21,7 @@ mod memory;
 mod minds;
 mod names;
 mod noise;
+mod nomads;
 mod people;
 mod plates;
 mod politics;

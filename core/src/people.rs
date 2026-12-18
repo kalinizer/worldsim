@@ -75,7 +75,7 @@ impl History {
     }
 
     /// Adds a tribe with a camp. The region must have room for one.
-    fn add_tribe(&mut self, home: u16) -> Option<u16> {
+    pub(crate) fn add_tribe(&mut self, home: u16) -> Option<u16> {
         if !self.has_room(home) {
             return None;
         }
@@ -147,7 +147,11 @@ impl History {
             if wandering {
                 let stayed = self.year - self.civ(id).arrived;
                 let fertile = self.world.regions[home as usize].fertility;
-                if stayed > 25 && fertile > 5.0 && self.dice.tribes.chance(0.02) {
+                if stayed > 25
+                    && fertile > 5.0
+                    && !self.is_herder(id)
+                    && self.dice.tribes.chance(0.02)
+                {
                     self.settle_down(id);
                 } else if self.dice.tribes.chance(0.09) {
                     self.wander(id);

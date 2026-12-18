@@ -40,7 +40,7 @@ struct Run {
 }
 
 fn run(seed: u32) -> Run {
-    let mut sim = Sim::new(seed);
+    let mut sim = Sim::with_settings(seed, &env::var("SETTINGS").unwrap_or_default());
     let mut result = Run::default();
     let mut civs: BTreeMap<u64, Value> = BTreeMap::new();
     let mut empires = std::collections::BTreeSet::new();

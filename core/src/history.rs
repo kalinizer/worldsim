@@ -129,6 +129,7 @@ pub struct Dice {
     pub minds: Rng,
     pub campaigns: Rng,
     pub livelihood: Rng,
+    pub nomads: Rng,
 }
 
 pub struct History {
@@ -202,6 +203,7 @@ pub struct History {
     pub blocs: crate::blocs::BlocState,
     pub warfare: crate::warfare::WarfareState,
     pub campaigns: crate::campaigns::CampaignState,
+    pub nomads: crate::nomads::NomadState,
     pub space: crate::space::SpaceState,
     /// None as long as nobody plays god.
     pub gods: Option<Box<crate::gods::Gods>>,
@@ -253,6 +255,7 @@ impl History {
                 livelihood: Rng::new(seed, Stream::Livelihood),
                 warfare: Rng::new(seed, Stream::Warfare),
                 campaigns: Rng::new(seed, Stream::Campaigns),
+                nomads: Rng::new(seed, Stream::Nomads),
             },
             owner: vec![0; slots],
             people: vec![0.0; slots],
@@ -307,6 +310,7 @@ impl History {
             blocs: Default::default(),
             warfare: Default::default(),
             campaigns: Default::default(),
+            nomads: Default::default(),
             space: Default::default(),
             gods: None,
             events: Vec::new(),
@@ -321,6 +325,7 @@ impl History {
             stats: Vec::new(),
         };
         history.first_people();
+        history.begin_nomads();
         history.begin_folk();
         history.begin_climate();
         history.begin_faith();
@@ -353,6 +358,7 @@ impl History {
         // Peoples and realms.
         self.live_as_tribes();
         self.grow_realms();
+        self.ride_the_steppe();
         self.sail_out();
         self.drift_folks();
         self.spread_faiths();
@@ -896,6 +902,7 @@ impl History {
             &dice.warfare,
             &dice.campaigns,
             &dice.livelihood,
+            &dice.nomads,
         ] {
             hasher.u128(rng.position());
         }
@@ -1014,6 +1021,7 @@ impl History {
         self.blocs.hash(hasher);
         self.warfare.hash(hasher);
         self.campaigns.hash(hasher);
+        self.nomads.hash(hasher);
         self.space.hash(hasher);
         if let Some(gods) = &self.gods {
             gods.hash(hasher);
