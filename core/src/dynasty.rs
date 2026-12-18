@@ -700,12 +700,12 @@ impl History {
         let civ = self.civ(id);
         let (gov, age_level) = (civ.government, civ.age);
         let odds = match gov {
-            government::EMPIRE if age_level < 4 => 0.14,
+            government::EMPIRE if age_level < 4 => 0.08,
             government::DICTATORSHIP => 0.1,
             _ => return false,
         };
         let odds = odds
-            + if cause == Cause::Murder { 0.3 } else { 0.0 }
+            + if cause == Cause::Murder { 0.25 } else { 0.0 }
             + if scan.at_war[id as usize] { 0.06 } else { 0.0 };
         if scan.regions[id as usize] < 10 || !self.dice.dynasty.chance(odds) {
             return false;

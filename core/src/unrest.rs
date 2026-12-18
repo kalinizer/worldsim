@@ -141,7 +141,19 @@ impl History {
                 "a fight over the crown".to_owned(),
             ),
             _ if hunger != 0 => (Shape::Famine, hunger, "famine and hungry people".to_owned()),
-            _ => (Shape::Unrest, 0, "years of unrest".to_owned()),
+            _ => {
+                let room = governable(civ.knowledge, civ.vigor) * self.effect(id).governs;
+                let why = if f64::from(civ.regions) > 1.3 * room {
+                    "a realm too big for its rulers to govern"
+                } else if civ.weariness > 0.3 {
+                    "years of war and weariness"
+                } else if self.year - civ.founded > 900 {
+                    "an old realm whose rulers had lost their grip"
+                } else {
+                    "years of unrest"
+                };
+                (Shape::Unrest, 0, why.to_owned())
+            }
         }
     }
 
