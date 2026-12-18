@@ -395,6 +395,7 @@ Main thread to worker:
 ```ts
 type ToWorker =
   | { kind: "init"; seed: number;           // with `past`, runs to that year again first
+      settings?: WorldSettings;             // missing: Sim::new(seed); else Sim::with_settings
       past?: { year: number; acts: PastAct[] } }
   | { kind: "setSpeed"; yearsPerSecond: 0 | 1 | 5 | 25 }
   | { kind: "step" }                        // one year, while paused

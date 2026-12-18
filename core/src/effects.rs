@@ -77,6 +77,7 @@ impl History {
                 self.blocs_effect(id),
                 self.warfare_effect(id),
                 self.campaigns_effect(id),
+                self.nomads_effect(id),
                 self.space_effect(id),
                 self.minds_effect(id),
                 self.livelihood_effect(id),

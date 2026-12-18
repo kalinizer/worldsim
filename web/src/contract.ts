@@ -12,6 +12,24 @@ export interface WorldInfo {
   regions: RegionInfo[];
   labels: MapLabel[];
   plates: Plate[];
+  /** The settings this world was made with, defaults filled in. */
+  settings: WorldSettings;
+  /** How many variations were tried before one passed the core's checks, 0 for the first. */
+  retries: number;
+}
+
+/** What a watcher may choose before a run. Every field is optional and a missing one takes the default. */
+export interface WorldSettings {
+  /** Share of the map that is land, 0.2 to 0.6. Default: what the seed gives. */
+  land?: number;
+  /** Number of large landmasses, 1 to 8. 0 or missing: what the seed gives. */
+  continents?: number;
+  /** Colder or warmer than the seed's climate, -1 to 1. Default 0. */
+  temperature?: number;
+  /** Drier or wetter, -1 to 1. Default 0. */
+  rain?: number;
+  /** How worn the land is, 0 (young, sharp mountains) to 1 (old, low hills). Default 0.5. */
+  age?: number;
 }
 
 /** A piece of the crust, with its middle and the way it drifts. */
@@ -510,7 +528,7 @@ export type SkipGoal = "years" | "big" | "life";
 
 export type ToWorker =
   /** With `past`, the world first runs to that year again with the same acts. */
-  | { kind: "init"; seed: number; past?: { year: number; acts: PastAct[] } }
+  | { kind: "init"; seed: number; settings?: WorldSettings; past?: { year: number; acts: PastAct[] } }
   | { kind: "act"; requestId: number; act: GodAct }
   | { kind: "quote"; requestId: number; act: GodAct }
   /** Runs up to this many years at full speed, then sends "skipped". */

@@ -1,6 +1,6 @@
 import {
   CONTRACT_VERSION, type Changes, type CityDetail, type CivDetail, type Flock, type FromWorker, type GodAct, type GodSetup, type GodView,
-  type HistoryEvent, type Outcome, type PastAct, type Quote, type Report, type SkipGoal, type ToWorker, type WorldInfo,
+  type HistoryEvent, type Outcome, type PastAct, type Quote, type Report, type SkipGoal, type ToWorker, type WorldInfo, type WorldSettings,
 } from "./contract";
 import { Sim } from "./core-pkg/world_sim_core";
 import { Pacer } from "./pacer";
@@ -57,7 +57,7 @@ export class SimHost {
 
   handle(message: ToWorker): void {
     if (message.kind === "init") {
-      this.#start(message.seed, message.past);
+      this.#start(message.seed, message.settings, message.past);
       return;
     }
     const sim = this.#sim;
@@ -158,13 +158,13 @@ export class SimHost {
     }
   }
 
-  #start(seed: number, past?: { year: number; acts: PastAct[] }): void {
+  #start(seed: number, settings: WorldSettings | undefined, past?: { year: number; acts: PastAct[] }): void {
     const version = Sim.contract_version();
     if (version !== CONTRACT_VERSION) {
       throw new Error(`The core uses contract version ${version}, but the page expects ${CONTRACT_VERSION}. Rebuild the core.`);
     }
     this.#sim?.free();
-    const sim = new Sim(seed);
+    const sim = settings && Object.keys(settings).length > 0 ? Sim.with_settings(seed, JSON.stringify(settings)) : new Sim(seed);
     this.#sim = sim;
     this.#pacer.setSpeed(0, this.#clock());
     this.#seed = seed;

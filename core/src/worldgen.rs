@@ -3,7 +3,7 @@
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 use crate::{
-    contract::{CELLS, HEIGHT, LabelKind, MapLabel, WIDTH, biome},
+    contract::{CELLS, HEIGHT, LabelKind, MapLabel, WIDTH, WorldSettings, biome},
     names::{CULTURES, HOMELANDS, Namer, PER_WORLD},
     noise::{Noise, mix, smooth_step},
     plates::{Crust, Plate, Plates, across},
@@ -55,21 +55,87 @@ pub struct World {
     /// Slot 0 is a placeholder for "no region".
     pub regions: Vec<Region>,
     pub labels: Vec<MapLabel>,
+    /// The settings the world was made with, every field filled in.
+    pub settings: WorldSettings,
 }
 
 impl World {
+    /// A world with the default settings and no checks, for tests.
+    #[cfg(test)]
     pub fn generate(rng: &mut Rng, namer: &mut Namer) -> World {
+        World::generate_with(rng, namer, &WorldSettings::default())
+    }
+
+    /// One try at a world. `settings` must be clamped. Use `problem` to see if it is fit to play.
+    pub fn generate_with(rng: &mut Rng, namer: &mut Namer, settings: &WorldSettings) -> World {
         // Nearly every first try passes. The rest are redrawn from the same stream.
-        let mut shape = Shape::draw(rng);
-        for _ in 0..30 {
-            if shape.has_two_continents() {
+        let mut shape = Shape::draw(rng, settings);
+        // A chosen land share or count may make two big pieces rare, so it gets fewer tries.
+        let tries = if settings.land.is_none() && settings.continents.is_none() {
+            30
+        } else {
+            5
+        };
+        for _ in 0..tries {
+            if shape.has_big_pieces(settings) {
                 break;
             }
-            shape = Shape::draw(rng);
+            shape = Shape::draw(rng, settings);
         }
         shape.finish(rng, namer)
     }
+
+    /// Why the world is not fit to play, if it is not: too little ground to live on, one landmass
+    /// holding nearly all the land when more were asked for, or no rivers.
+    pub fn problem(&self) -> Option<&'static str> {
+        if self.livable() < LIVABLE_SHARE * CELLS as f64 {
+            return Some("too little livable land");
+        }
+        let land: u32 = self.regions.iter().map(|r| r.area).sum();
+        let mut pieces =
+            vec![0u32; self.regions.iter().map(|r| r.landmass).max().unwrap_or(0) as usize + 1];
+        for region in &self.regions {
+            pieces[usize::from(region.landmass)] += region.area;
+        }
+        let biggest = pieces.iter().skip(1).copied().max().unwrap_or(0);
+        // A world that is mostly land cannot help being one piece.
+        let mostly_land = self.settings.land.unwrap_or(0.0) >= 0.5;
+        if self.settings.continents != Some(1)
+            && !mostly_land
+            && f64::from(biggest) > MOST_IN_ONE * f64::from(land)
+        {
+            return Some("one landmass holds most of the land");
+        }
+        let wet = self.regions.iter().filter(|r| r.river).count();
+        let river_cells = self.flags.iter().filter(|&&f| f & FLAG_RIVER != 0).count();
+        if river_cells < MIN_RIVER_CELLS || wet < MIN_RIVER_REGIONS {
+            return Some("no rivers");
+        }
+        None
+    }
+
+    /// Cells of the regions that grass, forest or jungle cover, which people can farm or herd.
+    pub fn livable(&self) -> f64 {
+        self.regions
+            .iter()
+            .skip(1)
+            .filter(|r| {
+                matches!(
+                    r.biome,
+                    biome::GRASSLAND | biome::FOREST | biome::STEPPE | biome::JUNGLE
+                )
+            })
+            .map(|r| f64::from(r.area))
+            .sum()
+    }
 }
+
+/// The smallest share of the map that must be livable land.
+const LIVABLE_SHARE: f64 = 0.06;
+/// The most land one landmass may hold when the settings did not ask for a single one.
+const MOST_IN_ONE: f64 = 0.90;
+const MIN_RIVER_CELLS: usize = 300;
+const MIN_RIVER_REGIONS: usize = 12;
 
 struct Shape {
     plates: Plates,
@@ -79,10 +145,12 @@ struct Shape {
     /// 0 for water, otherwise a number per connected piece of land.
     landmass: Vec<u16>,
     landmass_cells: Vec<usize>,
+    /// The settings with the seed's own choices filled in.
+    settings: WorldSettings,
 }
 
 impl Shape {
-    fn draw(rng: &mut Rng) -> Shape {
+    fn draw(rng: &mut Rng, asked: &WorldSettings) -> Shape {
         let mut plates = Plates::draw(rng);
         let mut crust: Vec<Crust> = (0..CELLS)
             .map(|i| plates.at((i % W) as f64, (i / W) as f64))
@@ -94,8 +162,11 @@ impl Shape {
             Noise::new(rng),
             Noise::new(rng),
         );
-        let continents = draw_continents(rng);
-        let land_share = 0.30 + 0.10 * rng.fraction();
+        let continents = draw_continents(rng, asked.continents);
+        let drawn_share = 0.30 + 0.10 * rng.fraction();
+        let land_share = asked.land.unwrap_or(drawn_share);
+        // Old land is worn low, young land stands sharp. Exactly 1 at the default age.
+        let sharp = 1.0 + 0.6 * (0.5 - asked.age.unwrap_or(0.5));
 
         let mut raw = vec![0.0f64; CELLS];
         for y in 0..H {
@@ -163,7 +234,7 @@ impl Shape {
                 let near = smooth_step(0.0, 0.14, above);
                 let young = here.fold(beyond(14.0) && beyond(30.0)) * rough * near;
                 let cone = smooth_step(0.15, 0.8, plates.cone(fx, fy));
-                let mountain = (0.72 * old).max(young).max(0.9 * cone);
+                let mountain = (0.72 * old).max(young).max(0.9 * cone) * sharp;
                 let hill = 0.5 + 0.5 * hills.rolled(fx, fy, 48.0, (0.0, 0.0), 4);
                 let h = (0.02 + 0.22 * inland * hill + 0.12 * inland) * (1.0 - 0.6 * here.rift())
                     + 0.66 * mountain;
@@ -178,13 +249,31 @@ impl Shape {
             height,
             landmass,
             landmass_cells,
+            settings: WorldSettings {
+                land: Some(land_share),
+                continents: Some(continents.len() as u8),
+                temperature: Some(asked.temperature.unwrap_or(0.0)),
+                rain: Some(asked.rain.unwrap_or(0.0)),
+                age: Some(asked.age.unwrap_or(0.5)),
+            },
         }
     }
 
-    /// Two pieces of land with room for well over 100 regions each.
-    fn has_two_continents(&self) -> bool {
-        let needed = 115 * REGION_SPACING * REGION_SPACING;
-        self.landmass_cells.iter().filter(|&&n| n >= needed).count() >= 2
+    /// Two pieces of land with room for well over 100 regions each, or one if only one was
+    /// asked for. Small seas and many continents ask for less room.
+    fn has_big_pieces(&self, asked: &WorldSettings) -> bool {
+        let mut needed = 115 * REGION_SPACING * REGION_SPACING;
+        if asked.land.is_some() || asked.continents.is_some() {
+            let land = self.settings.land.unwrap_or(0.35) * CELLS as f64;
+            let count = usize::from(self.settings.continents.unwrap_or(4)).max(2);
+            needed = needed.min((0.35 * land) as usize / count);
+        }
+        let wanted = if asked.continents == Some(1) || self.settings.land >= Some(0.5) {
+            1
+        } else {
+            2
+        };
+        self.landmass_cells.iter().filter(|&&n| n >= needed).count() >= wanted
     }
 
     fn finish(self, rng: &mut Rng, namer: &mut Namer) -> World {
@@ -193,6 +282,7 @@ impl Shape {
             crust,
             height,
             landmass,
+            settings,
             ..
         } = self;
         let is_land = |i: usize| landmass[i] != 0;
@@ -209,6 +299,8 @@ impl Shape {
         let mut temperature = vec![0.0f64; CELLS];
         let mut moisture = vec![0.0f64; CELLS];
         let shade = rain_shadows(&height);
+        let warmth = 0.30 * settings.temperature.unwrap_or(0.0);
+        let wetness = 0.25 * settings.rain.unwrap_or(0.0);
         for y in 0..H {
             let latitude = latitude(y as f64);
             let shade = &shade[y * W..(y + 1) * W];
@@ -217,11 +309,13 @@ impl Shape {
             for (x, shade) in shade.iter().enumerate() {
                 let i = y * W + x;
                 let (fx, fy) = (x as f64, y as f64);
-                temperature[i] = 1.07 - 1.16 * latitude - 0.45 * (height[i] - 0.2).max(0.0)
-                    + 0.13 * heat.rolled(fx, fy, 120.0, (0.0, 0.0), 3)
-                    + 0.035 * speckle.rolled(fx, fy, 7.0, (0.0, 0.0), 2);
+                temperature[i] =
+                    warmth + 1.07 - 1.16 * latitude - 0.45 * (height[i] - 0.2).max(0.0)
+                        + 0.13 * heat.rolled(fx, fy, 120.0, (0.0, 0.0), 3)
+                        + 0.035 * speckle.rolled(fx, fy, 7.0, (0.0, 0.0), 2);
                 let near_sea = 1.0 - smooth_step(0.0, 70.0, to_water[i]);
-                moisture[i] = 0.40
+                moisture[i] = wetness
+                    + 0.40
                     + 0.18 * near_sea
                     + 0.62 * rain.rolled(fx, fy, 125.0, (0.0, 0.0), 4)
                     + 0.26 * wet_belt.max(0.0)
@@ -297,6 +391,7 @@ impl Shape {
             plates: plates.list,
             regions,
             labels,
+            settings,
         }
     }
 }
@@ -391,9 +486,17 @@ struct Continent {
     ry: f64,
 }
 
-/// Three to five blobs, each placed far from the ones before it.
-fn draw_continents(rng: &mut Rng) -> Vec<Continent> {
-    let count = 3 + rng.below(3);
+/// Three to five blobs, or as many as asked for, each placed far from the ones before it.
+/// Fewer asked for means bigger ones.
+fn draw_continents(rng: &mut Rng, asked: Option<u8>) -> Vec<Continent> {
+    let drawn = 3 + rng.below(3);
+    let count = asked.map_or(drawn, u32::from);
+    let scale = match count {
+        3..=5 => 1.0,
+        1 => 1.5,
+        2 => 1.25,
+        n => 1.0 - 0.08 * f64::from(n - 5),
+    };
     let mut list: Vec<Continent> = Vec::new();
     for _ in 0..count {
         let mut best: Option<(f64, f64, f64)> = None;
@@ -409,7 +512,7 @@ fn draw_continents(rng: &mut Rng) -> Vec<Continent> {
             }
         }
         let (_, x, y) = best.expect("twelve tries were made");
-        let size = 125.0 + 75.0 * rng.fraction();
+        let size = scale * (125.0 + 75.0 * rng.fraction());
         let stretch = 0.8 + 0.5 * rng.fraction();
         list.push(Continent {
             x,
@@ -1005,6 +1108,93 @@ mod tests {
     fn world(seed: u32) -> World {
         let mut namer = Namer::new(Rng::new(seed, Stream::Names));
         World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer)
+    }
+
+    fn with(seed: u32, json: &str) -> World {
+        let mut namer = Namer::new(Rng::new(seed, Stream::Names));
+        let settings = WorldSettings::parse(json);
+        World::generate_with(&mut Rng::new(seed, Stream::Terrain), &mut namer, &settings)
+    }
+
+    fn share(world: &World, kinds: &[u8]) -> f64 {
+        let land = world
+            .biome
+            .iter()
+            .filter(|&&b| b > biome::OCEAN_SHALLOW)
+            .count();
+        let some = world.biome.iter().filter(|b| kinds.contains(b)).count();
+        some as f64 / land as f64
+    }
+
+    #[test]
+    fn the_resolved_settings_make_the_same_world() {
+        let plain = world(7);
+        let again = with(7, &serde_json::to_string(&plain.settings).unwrap());
+        assert_eq!(plain.biome, again.biome);
+        assert_eq!(plain.elevation, again.elevation);
+    }
+
+    #[test]
+    fn bad_settings_are_pulled_into_range() {
+        let s = WorldSettings::parse(r#"{"land":9,"continents":40,"temperature":-5,"age":2}"#);
+        assert_eq!(
+            (s.land, s.continents, s.temperature, s.age),
+            (Some(0.6), Some(8), Some(-1.0), Some(1.0))
+        );
+        assert_eq!(WorldSettings::parse("not json"), WorldSettings::default());
+        assert_eq!(WorldSettings::parse(r#"{"continents":0}"#).continents, None);
+    }
+
+    #[test]
+    fn each_setting_moves_the_world_the_right_way() {
+        let cold = share(
+            &with(3, r#"{"temperature":-1}"#),
+            &[biome::SNOW, biome::TUNDRA],
+        );
+        let hot = share(
+            &with(3, r#"{"temperature":1}"#),
+            &[biome::SNOW, biome::TUNDRA],
+        );
+        assert!(cold > hot + 0.15, "{cold} {hot}");
+        let dry = share(&with(3, r#"{"rain":-1}"#), &[biome::DESERT, biome::STEPPE]);
+        let wet = share(&with(3, r#"{"rain":1}"#), &[biome::DESERT, biome::STEPPE]);
+        assert!(dry > wet + 0.15, "{dry} {wet}");
+        let young = share(&with(3, r#"{"age":0}"#), &[biome::MOUNTAIN, biome::SNOW]);
+        let old = share(&with(3, r#"{"age":1}"#), &[biome::MOUNTAIN, biome::SNOW]);
+        assert!(young > old, "{young} {old}");
+        for (json, low, high) in [
+            (r#"{"land":0.2}"#, 0.18, 0.22),
+            (r#"{"land":0.6}"#, 0.56, 0.62),
+        ] {
+            let land = with(3, json)
+                .cell_region
+                .iter()
+                .filter(|&&r| r != 0)
+                .count() as f64
+                / CELLS as f64;
+            assert!((low..=high).contains(&land), "{json}: {land}");
+        }
+    }
+
+    #[test]
+    fn the_check_finds_the_broken_worlds() {
+        let mut broken = world(3);
+        assert_eq!(broken.problem(), None);
+        broken.flags.iter_mut().for_each(|f| *f &= !FLAG_RIVER);
+        assert_eq!(broken.problem(), Some("no rivers"));
+        let mut barren = world(3);
+        barren
+            .regions
+            .iter_mut()
+            .for_each(|r| r.biome = biome::DESERT);
+        assert_eq!(barren.problem(), Some("too little livable land"));
+    }
+
+    #[test]
+    fn default_worlds_pass_the_check() {
+        for seed in 1..=60 {
+            assert_eq!(world(seed).problem(), None, "seed {seed}");
+        }
     }
 
     #[test]

@@ -1,4 +1,5 @@
-import { CONTRACT_VERSION, type PastAct } from "./contract";
+import { CONTRACT_VERSION, type PastAct, type WorldSettings } from "./contract";
+import { settingsFromToken, settingsToken } from "./settings";
 
 /** A moment the player can go back to: the start of a skip. */
 export interface Round {
@@ -13,6 +14,8 @@ export interface Round {
 export interface Save {
   id: number;
   seed: number;
+  /** What was asked of the world generator. Missing in older saves, which means the defaults. */
+  settings?: WorldSettings;
   world: string;
   god: string;
   year: number;
@@ -76,7 +79,7 @@ export function branchAt(save: Save, round: number, id: number): Save {
 }
 
 /** A short text that holds the whole game, to share or keep somewhere else. */
-export function toCode(save: Pick<Save, "seed" | "year" | "acts">): string {
+export function toCode(save: Pick<Save, "seed" | "year" | "acts" | "settings">): string {
   const n = (value: number) => value.toString(36);
   let last = ZERO;
   const acts = save.acts.map((act) => {
@@ -84,12 +87,19 @@ export function toCode(save: Pick<Save, "seed" | "year" | "acts">): string {
     last = act.year;
     return [gap, act.kind, act.target, act.choice].map(n).join(".");
   });
-  return [`G${CONTRACT_VERSION}`, n(save.seed), n(save.year - ZERO), ...acts].join("-");
+  const settings = save.settings ? settingsToken(save.settings) : null;
+  return [`G${CONTRACT_VERSION}`, n(save.seed), n(save.year - ZERO), ...(settings ? [settings] : []), ...acts].join("-");
 }
 
-export function fromCode(code: string): Pick<Save, "seed" | "year" | "acts"> | null {
+/** Codes from contract 4 have no settings and still load. */
+const OLDEST_CODE = 4;
+
+export function fromCode(code: string): Pick<Save, "seed" | "year" | "acts" | "settings"> | null {
   const [head, seed, year, ...rest] = code.trim().split("-");
-  if (head !== `G${CONTRACT_VERSION}`) return null;
+  const version = /^G(\d+)$/.exec(head ?? "")?.[1];
+  if (version === undefined || Number(version) < OLDEST_CODE || Number(version) > CONTRACT_VERSION) return null;
+  const settings = rest[0] !== undefined && rest[0].startsWith("w.") ? settingsFromToken(rest.shift()!) : undefined;
+  if (settings === null) return null;
   const read = (text: string | undefined) => (text !== undefined && /^[0-9a-z]{1,7}$/.test(text) ? Number.parseInt(text, 36) : Number.NaN);
   const start = read(seed);
   const end = read(year) + ZERO;
@@ -100,7 +110,7 @@ export function fromCode(code: string): Pick<Save, "seed" | "year" | "acts"> | n
     last += gap ?? Number.NaN;
     acts.push({ year: last, kind: kind ?? Number.NaN, target: target ?? Number.NaN, choice: choice ?? Number.NaN });
   }
-  const save = { seed: start, year: end, acts };
+  const save = { seed: start, year: end, acts, ...(settings ? { settings } : {}) };
   return rest.length > 0 && isGame(save) ? save : null;
 }
 
