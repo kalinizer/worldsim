@@ -24,7 +24,7 @@ import { addNote, loadNotes, removeNote, saveNotes } from "./watch-notes";
 import "./workshop.css";
 
 const ICON = "M3 14.5l5.5-5.5M10 3.5a3 3 0 0 0 3.8 3.8L15 8.5l-2 2-1.2-1.2A3 3 0 0 0 8 13.1M4 4l3 3";
-type Section = "share" | "compare" | "heat" | "languages" | "notes" | "settings";
+type Section = "share" | "compare" | "cities" | "heat" | "languages" | "notes" | "settings";
 
 /**
  * Tools that already had their logic and tests but no place on the page: sharing a world (0968, 1156),
@@ -77,6 +77,7 @@ export function setUp(world: World): Feature {
     const names: [Section, string][] = [
       ["share", "Share and export"],
       ["compare", "Compare"],
+      ["cities", "Biggest cities"],
       ["heat", "Heatmaps"],
       ["languages", "Languages"],
       ["notes", "My notes"],
@@ -95,6 +96,7 @@ export function setUp(world: World): Feature {
     refill(body, make("div", { class: "workshop" }, tabs, content));
     if (section === "share") renderShare(content);
     else if (section === "compare") renderCompare(content);
+    else if (section === "cities") renderCities(content);
     else if (section === "heat") renderHeat(content);
     else if (section === "languages") renderLanguages(content);
     else if (section === "notes") renderNotes(content);
@@ -149,6 +151,18 @@ export function setUp(world: World): Feature {
       table.append(make("tr", {}, make("th", {}, row.label), make("td", { class: row.winner === "a" ? "ahead" : "" }, row.a), make("td", { class: row.winner === "b" ? "ahead" : "" }, row.b)));
     }
     into.append(table);
+  }
+
+  /** 0234: the ten biggest cities now. */
+  function renderCities(into: HTMLElement): void {
+    const cities = [...store.standing.values()].sort((a, b) => b.population - a.population || a.id - b.id).slice(0, 10);
+    if (cities.length === 0) into.append(make("p", { class: "caption" }, "No towns yet."));
+    const list = make("ol", { class: "family" });
+    for (const city of cities) {
+      const realm = store.civs.get(city.civ)?.name ?? "no realm";
+      list.append(make("li", {}, button(city.name, () => world.openCity(city.id), "link"), make("span", { class: "caption" }, ` ${realm}, about ${city.population.toLocaleString("en-US")} people`)));
+    }
+    into.append(list);
   }
 
   function renderHeat(into: HTMLElement): void {
@@ -261,7 +275,7 @@ export function setUp(world: World): Feature {
 
   return {
     frame() {
-      if (open && (section === "heat" || section === "languages") && store.year % 25 === 0) render();
+      if (open && (section === "heat" || section === "languages" || section === "cities") && store.year % 25 === 0) render();
       if (heat && store.year % 25 === 0) drawHeat();
     },
     key(key) {
