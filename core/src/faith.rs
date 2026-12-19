@@ -35,6 +35,8 @@ pub struct FaithState {
     pub faiths: Vec<Faith>,
     /// Years in which the next prophets are due, soonest first.
     founding_years: Vec<i32>,
+    /// Food taboo per faith, indexed by id. 0 means no taboo.
+    taboos: Vec<u8>,
     holy_wars: u8,
     next_holy_war: i32,
     ideologies: u8,
@@ -65,6 +67,7 @@ impl Default for FaithState {
                 ended_year: Some(0),
             }],
             founding_years: Vec::new(),
+            taboos: vec![0],
             holy_wars: 0,
             next_holy_war: 0,
             ideologies: 0,
@@ -82,6 +85,8 @@ impl FaithState {
         for &year in &self.founding_years {
             hasher.i32(year);
         }
+        hasher.u32(self.taboos.len() as u32);
+        hasher.bytes(&self.taboos);
         hasher.bytes(&[self.holy_wars, self.ideologies]);
         hasher.i32(self.next_holy_war);
         for &value in &self.agreement {
@@ -95,6 +100,10 @@ impl FaithState {
 
     fn alive(&self, id: u16) -> bool {
         id != 0 && self.faiths[id as usize].ended_year.is_none()
+    }
+
+    fn taboo(&self, id: u16) -> u8 {
+        self.taboos.get(id as usize).copied().unwrap_or(0)
     }
 
     /// Living faiths of one kind, in id order.
@@ -442,6 +451,34 @@ fn ideology_creed(rng: &mut Rng) -> String {
     }
 }
 
+const TABOOS: [&str; 5] = [
+    "",
+    "eat no pork",
+    "drink no wine",
+    "eat no flesh on holy days",
+    "fast from dawn to dusk",
+];
+
+fn pick_taboo(rng: &mut Rng) -> u8 {
+    match rng.below(12) {
+        0 | 1 => 0,
+        2..=4 => 1,
+        5..=7 => 2,
+        8 | 9 => 3,
+        _ => 4,
+    }
+}
+
+/// A short word on a faith's food rule, naming the realm and the faith.
+fn taboo_text(civ: &str, faith: &str, taboo: u8) -> String {
+    let rule = TABOOS.get(taboo as usize).copied().unwrap_or("");
+    fit(vec![
+        format!("Followers of {faith} in *{civ}* {rule}."),
+        format!("*{civ}* follows {faith}, whose people {rule}."),
+        format!("*{civ}* keeps {faith}: its people {rule}."),
+    ])
+}
+
 // ---- The system ----
 
 impl History {
@@ -470,6 +507,7 @@ impl History {
                 founded_year: self.year,
                 ended_year: None,
             });
+            self.faith.taboos.push(0);
             for region in 1..self.world.regions.len() {
                 if self.world.regions[region].culture == culture {
                     self.faith_of[region] = id;
@@ -567,11 +605,12 @@ impl History {
         self.owner.len() as u32 - 1
     }
 
-    fn add_faith(&mut self, mut faith: Faith) -> u16 {
+    fn add_faith(&mut self, mut faith: Faith, taboo: u8) -> u16 {
         let id = u16::try_from(self.faith.faiths.len()).expect("ran out of faith ids");
         faith.id = id;
         faith.founded_year = self.year;
         self.faith.faiths.push(faith);
+        self.faith.taboos.push(taboo);
         id
     }
 
@@ -703,19 +742,23 @@ impl History {
         person.region = holy;
         person.note = format!("who founded the {}", strip_the(&name));
         let color = self.pick_color(0);
-        let id = self.add_faith(Faith {
-            id: 0,
-            name,
-            kind: faith_kind::ORGANIZED,
-            parent: 0,
-            culture,
-            color,
-            founder: prophet,
-            holy_region: holy,
-            creed,
-            founded_year: 0,
-            ended_year: None,
-        });
+        let taboo = pick_taboo(&mut self.dice.faith);
+        let id = self.add_faith(
+            Faith {
+                id: 0,
+                name,
+                kind: faith_kind::ORGANIZED,
+                parent: 0,
+                culture,
+                color,
+                founder: prophet,
+                holy_region: holy,
+                creed,
+                founded_year: 0,
+                ended_year: None,
+            },
+            taboo,
+        );
         for region in self.cluster(civ, holy, 5) {
             self.faith_of[region as usize] = id;
         }
@@ -743,6 +786,10 @@ impl History {
         self.trace_set(trace::FAITH, u32::from(civ), event);
         if first {
             self.mark_epoch(event);
+        }
+        if taboo != 0 {
+            let text = taboo_text(&c, &f, taboo);
+            self.log(event::RELIGION, &[civ], holy, false, text);
         }
     }
 
@@ -775,19 +822,22 @@ impl History {
         person.region = holy;
         person.note = format!("who wrote the case for {name}");
         let color = self.pick_color(0);
-        let id = self.add_faith(Faith {
-            id: 0,
-            name,
-            kind: faith_kind::IDEOLOGY,
-            parent: 0,
-            culture,
-            color,
-            founder: thinker,
-            holy_region: holy,
-            creed,
-            founded_year: 0,
-            ended_year: None,
-        });
+        let id = self.add_faith(
+            Faith {
+                id: 0,
+                name,
+                kind: faith_kind::IDEOLOGY,
+                parent: 0,
+                culture,
+                color,
+                founder: thinker,
+                holy_region: holy,
+                creed,
+                founded_year: 0,
+                ended_year: None,
+            },
+            0,
+        );
         self.faith.ideologies += 1;
         for region in self.cluster(civ, holy, 9) {
             self.faith_of[region as usize] = id;
@@ -1120,6 +1170,12 @@ impl History {
         }
         let root_name = root.name.clone();
         let color = self.pick_color(self.faith.get(parent).color);
+        let parent_taboo = self.faith.taboo(parent);
+        let taboo = if parent_taboo != 0 && self.dice.faith.chance(0.6) {
+            parent_taboo
+        } else {
+            pick_taboo(&mut self.dice.faith)
+        };
         let creed = organized_creed(&mut self.dice.faith);
         let years = self.dice.faith.between(30, 55);
         let prophet = self.add_person(person_kind::PROPHET, civ, "", years);
@@ -1133,19 +1189,22 @@ impl History {
         let person = self.person_mut(prophet);
         person.region = seed;
         person.note = format!("who broke away to found the {}", strip_the(&name));
-        let id = self.add_faith(Faith {
-            id: 0,
-            name,
-            kind: faith_kind::SECT,
-            parent,
-            culture: self.civ(civ).culture,
-            color,
-            founder: prophet,
-            holy_region: seed,
-            creed,
-            founded_year: 0,
-            ended_year: None,
-        });
+        let id = self.add_faith(
+            Faith {
+                id: 0,
+                name,
+                kind: faith_kind::SECT,
+                parent,
+                culture: self.civ(civ).culture,
+                color,
+                founder: prophet,
+                holy_region: seed,
+                creed,
+                founded_year: 0,
+                ended_year: None,
+            },
+            taboo,
+        );
         for &region in &land {
             self.faith_of[region as usize] = id;
         }
@@ -1181,6 +1240,10 @@ impl History {
         let why = "a quarrel over what the old faith taught";
         let event = self.log_why(event::RELIGION, &[civ], seed, major, text, cause, why);
         self.trace_set(trace::FAITH, u32::from(civ), event);
+        if taboo != 0 {
+            let text = taboo_text(&c, &new, taboo);
+            self.log(event::RELIGION, &[civ], seed, false, text);
+        }
     }
 
     // ---- Holy wars ----
@@ -1319,7 +1382,13 @@ impl History {
             .copied()
             .unwrap_or(0.55);
         // A realm that shares its people's faith holds together. A mixed one does not.
-        let stability = ((agree - 0.55) * 0.14).clamp(-0.06, 0.06);
+        // A shared food rule binds the table and steadies the realm a little.
+        let rule = if self.faith.taboo(own.faith) != 0 {
+            0.01
+        } else {
+            0.0
+        };
+        let stability = (((agree - 0.55) * 0.14).clamp(-0.06, 0.06) + rule).clamp(-0.06, 0.07);
         let faith = self.faith.get(own.faith);
         let old = own.faith != 0
             && matches!(faith.kind, faith_kind::ORGANIZED | faith_kind::SECT)

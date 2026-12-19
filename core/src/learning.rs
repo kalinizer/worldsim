@@ -7,7 +7,7 @@ use crate::{
 };
 
 /// Level at which each discovery is made, and how the log describes it.
-pub const DISCOVERIES: [(f64, &str); 29] = [
+pub const DISCOVERIES: [(f64, &str); 30] = [
     (0.45, "irrigate their fields"),
     (0.65, "weave cloth and fire pottery"),
     (0.85, "build carts with wheels"),
@@ -19,6 +19,7 @@ pub const DISCOVERIES: [(f64, &str); 29] = [
     (2.40, "turn soil with the heavy plough"),
     (2.60, "make paper"),
     (2.80, "steer by compass"),
+    (3.00, "order the day by clocks"),
     (3.15, "print books with movable type"),
     (3.35, "fire cannon with gunpowder"),
     (3.55, "build ships for the open ocean"),

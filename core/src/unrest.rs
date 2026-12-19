@@ -1,7 +1,7 @@
 //! Stability, breakaway provinces and collapse.
 
 use crate::{
-    contract::{event, size, stage},
+    contract::{age, event, path, size, stage},
     history::{Civ, History, trace},
     realms::{governable, stage_name},
 };
@@ -28,6 +28,7 @@ impl History {
                 continue;
             }
             self.update_stability(id);
+            self.guilds_resist(id);
             let stability = self.civ(id).stability;
             if stability < 0.17 && self.dice.unrest.chance(0.045) {
                 self.collapse(id);
@@ -35,6 +36,47 @@ impl History {
                 self.lose_province(id);
             }
         }
+    }
+
+    /// Guilds in a craft realm push back against the first machines, costing a little
+    /// stability on the year it enters the Industrial Age.
+    fn guilds_resist(&mut self, id: u16) {
+        let civ = self.civ(id);
+        if civ.path != path::CRAFTS || civ.age != age::INDUSTRIAL {
+            return;
+        }
+        let key = u32::from(id) << 8 | u32::from(age::INDUSTRIAL);
+        let age_event = self.trace_of(trace::AGE, key, 0);
+        if age_event == 0 {
+            return;
+        }
+        let stability = (self.civ(id).stability - 0.12).clamp(0.0, 1.0);
+        self.civ_mut(id).stability = stability;
+        let (name, town, region) = {
+            let civ = self.civ(id);
+            let seat = &self.settlements[civ.capital as usize];
+            (civ.name.clone(), seat.name.clone(), seat.region)
+        };
+        let text = match self.dice.unrest.below(3) {
+            0 => format!(
+                "The guilds of *{name}* resisted the new machines, and their workshops fell quiet."
+            ),
+            1 => format!(
+                "Guilds in *{town}* refused the new machines, and anger spread through *{name}*."
+            ),
+            _ => format!(
+                "The guilds of *{name}* opposed the new machines, and work in their shops slowed."
+            ),
+        };
+        self.log_why(
+            event::ECONOMY,
+            &[id],
+            region,
+            false,
+            text,
+            age_event,
+            "guilds feared for their old trades",
+        );
     }
 
     fn update_stability(&mut self, id: u16) {

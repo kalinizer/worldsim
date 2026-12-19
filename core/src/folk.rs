@@ -17,6 +17,38 @@ const MOST_ALIVE: usize = 28;
 const MOST_EVER: usize = 58;
 /// A world renames at most this many places.
 const MOST_RENAMES: u16 = 48;
+/// A folk keeps at most this many dishes in its cuisine.
+const MOST_HABITS: usize = 5;
+/// A world tells of at most this many borrowed dishes.
+const MOST_CUISINE_TOLD: u16 = 80;
+/// Dishes a people can pick up from a neighbor or trade partner.
+const DISHES: [&str; 16] = [
+    "flatbread",
+    "fish stew",
+    "rice cakes",
+    "millet porridge",
+    "pickled greens",
+    "smoked fish",
+    "spiced oil",
+    "bean paste",
+    "honey bread",
+    "salt pork",
+    "herb tea",
+    "fruit wine",
+    "cheese curds",
+    "root stew",
+    "noodle soup",
+    "roast fowl",
+];
+
+/// A dish in a people's cuisine, with where it came from.
+#[derive(Clone)]
+struct Habit {
+    dish: u8,
+    /// Folk it was learned from, or 0 for a native dish.
+    from: u16,
+    year: i32,
+}
 
 /// Sound changes: what to find, what it becomes, and where (0 anywhere, 1 at
 /// the start, 2 at the end).
@@ -58,6 +90,9 @@ pub struct FolkState {
     pub folks: Vec<Folk>,
     /// Indices into `RULES`, per folk.
     rules: Vec<Vec<u8>>,
+    /// Per folk: dishes, oldest first.
+    cuisines: Vec<Vec<Habit>>,
+    cuisine_told: u16,
     /// Last realm that held a folk's land, and the last region it lost.
     last_civ: Vec<u16>,
     last_region: Vec<u16>,
@@ -93,6 +128,8 @@ impl Default for FolkState {
                 ended_year: Some(0),
             }],
             rules: vec![Vec::new()],
+            cuisines: vec![Vec::new()],
+            cuisine_told: 0,
             last_civ: vec![0],
             last_region: vec![0],
             divided_since: vec![NONE],
@@ -119,6 +156,15 @@ impl FolkState {
             hasher.u32(rules.len() as u32);
             hasher.bytes(rules);
         }
+        for cuisine in &self.cuisines {
+            hasher.u32(cuisine.len() as u32);
+            for habit in cuisine {
+                hasher.bytes(&[habit.dish]);
+                hasher.u16(habit.from);
+                hasher.i32(habit.year);
+            }
+        }
+        hasher.u16(self.cuisine_told);
         for list in [&self.last_civ, &self.last_region, &self.seen_folk] {
             list.iter().for_each(|&x| hasher.u16(x));
         }
@@ -213,6 +259,19 @@ fn stage_word(stage: u8) -> &'static str {
     }
 }
 
+fn add_habit_link(
+    links: &mut BTreeMap<u16, Vec<(u16, bool, u16)>>,
+    folk: u16,
+    donor: u16,
+    by_route: bool,
+    region: u16,
+) {
+    let list = links.entry(folk).or_default();
+    if !list.iter().any(|&(other, _, _)| other == donor) {
+        list.push((donor, by_route, region));
+    }
+}
+
 impl History {
     /// Runs once, when the world is made.
     pub fn begin_folk(&mut self) {
@@ -239,6 +298,13 @@ impl History {
                     self.folk_of[region as usize] = id;
                 }
                 self.folk.folks[id as usize].color = self.folk_color(id, &part);
+                let land_biome = self.world.regions[part[0] as usize].biome;
+                let dish = ((usize::from(culture) + usize::from(land_biome)) % DISHES.len()) as u8;
+                self.folk.cuisines[id as usize].push(Habit {
+                    dish,
+                    from: 0,
+                    year: self.year,
+                });
             }
         }
         for id in self.alive.clone() {
@@ -304,6 +370,9 @@ impl History {
         self.crown_capitals();
         if year.rem_euclid(5) == 0 {
             self.measure_unity();
+        }
+        if year.rem_euclid(10) == 0 {
+            self.fuse_cuisines();
         }
         self.stir_nations();
     }
@@ -375,6 +444,16 @@ impl History {
             ended_year: None,
         });
         state.rules.push(rules);
+        let inherited = if parent != 0 {
+            state
+                .cuisines
+                .get(parent as usize)
+                .cloned()
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        state.cuisines.push(inherited);
         state.last_civ.push(0);
         state.last_region.push(0);
         state.divided_since.push(NONE);
@@ -1042,6 +1121,137 @@ impl History {
             _ => (0, "more people than the land could feed"),
         };
         self.log_why(event::CULTURE, &[civ], source, grand, text, cause, why);
+    }
+
+    // ---- Cuisine ----
+
+    /// A people's cuisine picks up a dish from a neighbor or a trade partner.
+    fn fuse_cuisines(&mut self) {
+        let slots = self.folk.folks.len();
+        if self.folk.cuisines.len() < slots {
+            self.folk.cuisines.resize_with(slots, Vec::new);
+        }
+        let mut links: BTreeMap<u16, Vec<(u16, bool, u16)>> = BTreeMap::new();
+        for route in self.routes.routes.iter().skip(1) {
+            if route.closed_year.is_some() {
+                continue;
+            }
+            let (Some(a), Some(b)) = (
+                self.settlements.get(route.from as usize),
+                self.settlements.get(route.to as usize),
+            ) else {
+                continue;
+            };
+            if a.ended.is_some() || b.ended.is_some() {
+                continue;
+            }
+            let a_folk = self.folk_of[a.region as usize];
+            let b_folk = self.folk_of[b.region as usize];
+            if a_folk == 0 || b_folk == 0 || a_folk == b_folk {
+                continue;
+            }
+            add_habit_link(&mut links, a_folk, b_folk, true, a.region);
+            add_habit_link(&mut links, b_folk, a_folk, true, b.region);
+        }
+        for region in 1..self.owner.len() as u16 {
+            let here = self.folk_of[region as usize];
+            if here == 0 {
+                continue;
+            }
+            for &neighbor in &self.world.regions[region as usize].neighbors {
+                let other = self.folk_of[neighbor as usize];
+                if other != 0 && other != here {
+                    add_habit_link(&mut links, here, other, false, region);
+                }
+            }
+        }
+        let snapshot = self.folk.cuisines.clone();
+        let mut adopted = Vec::new();
+        for folk in 1..slots as u16 {
+            if self.folk.folks[folk as usize].ended_year.is_some()
+                || self.folk.cuisines[folk as usize].len() >= MOST_HABITS
+            {
+                continue;
+            }
+            let Some(choices) = links.get(&folk) else {
+                continue;
+            };
+            let have: Vec<u8> = self.folk.cuisines[folk as usize]
+                .iter()
+                .map(|habit| habit.dish)
+                .collect();
+            let donors: Vec<(u16, bool, u16)> = choices
+                .iter()
+                .copied()
+                .filter(|&(donor, _, _)| {
+                    self.folk.folks[donor as usize].ended_year.is_none()
+                        && snapshot[donor as usize]
+                            .iter()
+                            .any(|habit| !have.contains(&habit.dish))
+                })
+                .collect();
+            if donors.is_empty() || !self.dice.folk.chance(0.03) {
+                continue;
+            }
+            let &(donor, by_route, region) = self.dice.folk.pick(&donors);
+            let dishes: Vec<u8> = snapshot[donor as usize]
+                .iter()
+                .map(|habit| habit.dish)
+                .filter(|dish| !have.contains(dish))
+                .collect();
+            let dish = dishes[self.dice.folk.below(dishes.len() as u32) as usize];
+            adopted.push((
+                folk,
+                donor,
+                Habit {
+                    dish,
+                    from: donor,
+                    year: self.year,
+                },
+                by_route,
+                region,
+            ));
+        }
+        for (folk, donor, habit, by_route, region) in adopted {
+            let dish_index = habit.dish;
+            self.folk.cuisines[folk as usize].push(habit);
+            if self.folk.cuisine_told >= MOST_CUISINE_TOLD || !self.dice.folk.chance(0.4) {
+                continue;
+            }
+            let owner = self.owner[region as usize];
+            let Some(civ) = self.civ_near(region, owner) else {
+                continue;
+            };
+            let name = self.folk.folks[folk as usize].name.clone();
+            let other = self.folk.folks[donor as usize].name.clone();
+            let dish = DISHES[dish_index as usize];
+            let variant = self.dice.folk.below(3);
+            let text = if by_route {
+                match variant {
+                    0 => format!(
+                        "The *{name}* took up {dish} from the *{other}* along a trade route."
+                    ),
+                    1 => format!("Traders carried {dish} from the *{other}* to the *{name}*."),
+                    _ => {
+                        format!("The *{name}* learned to cook {dish} from the *{other}* by trade.")
+                    }
+                }
+            } else {
+                match variant {
+                    0 => {
+                        format!("The *{name}* took up {dish} from the *{other}*, their neighbor.")
+                    }
+                    1 => {
+                        format!("A habit from the *{other}*, {dish}, took root among the *{name}*.")
+                    }
+                    _ => {
+                        format!("The *{name}* learned to cook {dish} from the *{other}* next door.")
+                    }
+                }
+            };
+            self.folk.cuisine_told += 1;
+            self.log(event::CULTURE, &[civ], region, false, text);
+        }
     }
 
     // ---- Nations ----

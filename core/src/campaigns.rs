@@ -49,6 +49,7 @@ mod told {
     pub const LOOT: u8 = 27;
     pub const TERMS: u8 = 28;
     pub const VASSAL: u8 = 29;
+    pub const DOUBLE: u8 = 30;
 }
 
 /// Why a war was started. Peace terms look back at it.
@@ -73,6 +74,14 @@ struct General {
     person: u32,
     /// 0 to 1.
     skill: f64,
+}
+
+/// A spy planted in another realm's camp, and whether it has changed sides.
+struct Spy {
+    owner: u16,
+    target: u16,
+    /// True after it changed sides: it now serves its old target.
+    turned: bool,
 }
 
 /// A band of hired soldiers.
@@ -131,6 +140,10 @@ pub struct CampaignState {
     plunder: BTreeMap<u16, i32>,
     /// Blockaded civ, the civ that blockades it and the year it ends.
     blockades: BTreeMap<u16, (u16, i32)>,
+    /// Spies planted in another realm's camp.
+    spies: Vec<Spy>,
+    /// A realm that has learned an enemy's plans, by (informed, against), until the year.
+    leaks: BTreeMap<(u16, u16), i32>,
     races: BTreeMap<(u16, u16), i32>,
     straits: Vec<Strait>,
     /// Winner, loser, regions gained and years of the war that just ended.
@@ -197,6 +210,16 @@ impl CampaignState {
             hasher.u16(by);
             hasher.i32(year);
         }
+        for spy in &self.spies {
+            hasher.u16(spy.owner);
+            hasher.u16(spy.target);
+            hasher.bytes(&[u8::from(spy.turned)]);
+        }
+        for (&(a, b), &until) in &self.leaks {
+            hasher.u16(a);
+            hasher.u16(b);
+            hasher.i32(until);
+        }
         for (&(a, b), &year) in &self.races {
             hasher.u16(a);
             hasher.u16(b);
@@ -238,9 +261,9 @@ impl CampaignState {
 }
 
 /// Years that must pass between two stories of the same kind anywhere in the world.
-const WORLD_GAP: [i32; 30] = [
+const WORLD_GAP: [i32; 31] = [
     600, 400, 500, 600, 450, 450, 500, 500, 450, 500, 450, 450, 400, 450, 450, 0, 450, 700, 600,
-    350, 450, 500, 500, 450, 450, 450, 450, 400, 300, 400,
+    350, 450, 500, 500, 450, 450, 450, 450, 400, 300, 400, 300,
 ];
 
 const CORSAIR_WORDS: [&str; 6] = ["Black", "Red", "Grey", "Iron", "Free", "Wolf"];
@@ -269,6 +292,7 @@ impl History {
         for key in wars {
             self.open_fronts(key);
         }
+        self.run_double_agents();
         for id in self.realms() {
             if self.is_alive(id) {
                 self.plot_coup(id);
@@ -323,6 +347,15 @@ impl History {
                 && alive(by, self)
                 && until > year
                 && self.status_between(civ, by) == status::WAR
+        });
+        c.leaks
+            .retain(|&(a, b), &mut until| alive(a, self) && alive(b, self) && until > year);
+        c.spies.retain(|spy| {
+            let at = self.status_between(spy.owner, spy.target);
+            alive(spy.owner, self)
+                && alive(spy.target, self)
+                && at != status::ALLIED
+                && (!spy.turned || at == status::WAR)
         });
         c.goals
             .retain(|&key, _| self.pacts.get(&key).is_some_and(|pact| pact.war.is_some()));
@@ -459,6 +492,12 @@ impl History {
         let caught = self.campaigns.caught.get(&pair(winner, loser));
         if caught == Some(&loser) {
             odds *= 1.4;
+        }
+        if self.campaigns.leaks.contains_key(&(winner, loser)) {
+            odds *= 1.15;
+        }
+        if self.campaigns.leaks.contains_key(&(loser, winner)) {
+            odds *= 0.87;
         }
         if self
             .campaigns
@@ -729,6 +768,7 @@ impl History {
             self.march_off(us);
             self.open_gate(us, them);
             self.blockade(us, them);
+            self.plant_spy(us, them);
         }
         if self.dice.campaigns.chance(0.04) {
             let side = if self.dice.campaigns.chance(0.5) {
@@ -737,6 +777,94 @@ impl History {
                 key.1
             };
             self.campaigns.caught.insert(key, side);
+        }
+    }
+
+    // ---- Spies and double agents ----
+
+    /// 542: a realm past its tribal days plants a spy in the camp of an enemy at war.
+    fn plant_spy(&mut self, owner: u16, target: u16) {
+        if self.civ(owner).age < age::ANCIENT
+            || self.status_between(owner, target) != status::WAR
+            || self
+                .campaigns
+                .spies
+                .iter()
+                .any(|spy| spy.owner == owner && spy.target == target)
+            || !self.dice.campaigns.chance(0.12)
+        {
+            return;
+        }
+        self.campaigns.spies.push(Spy {
+            owner,
+            target,
+            turned: false,
+        });
+    }
+
+    /// 542: a planted spy may change sides, leaking plans or wrecking stores.
+    fn run_double_agents(&mut self) {
+        for index in (0..self.campaigns.spies.len()).rev() {
+            let (owner, target, turned) = {
+                let spy = &self.campaigns.spies[index];
+                (spy.owner, spy.target, spy.turned)
+            };
+            let at = self.status_between(owner, target);
+            if !self.is_alive(owner)
+                || !self.is_alive(target)
+                || at == status::ALLIED
+                || (turned && at != status::WAR)
+            {
+                self.campaigns.spies.remove(index);
+                continue;
+            }
+            if turned || !self.dice.campaigns.chance(0.1) {
+                continue;
+            }
+            let (a, b) = (self.name(owner), self.name(target));
+            let home = self.civ(target).home;
+            self.campaigns.spies[index].owner = target;
+            self.campaigns.spies[index].target = owner;
+            self.campaigns.spies[index].turned = true;
+            let leak = self.dice.campaigns.chance(0.5);
+            let (texts, why) = if leak {
+                self.campaigns.leaks.insert((target, owner), self.year + 5);
+                (
+                    vec![
+                        format!(
+                            "A spy of *{a}* in *{b}* changed sides and gave *{b}* the secrets of *{a}*."
+                        ),
+                        format!(
+                            "An agent of *{a}* in *{b}* turned his coat and sold what it knew to *{b}*."
+                        ),
+                        format!(
+                            "*{b}* turned a spy of *{a}*, who leaked the plans of *{a}* to *{b}*."
+                        ),
+                    ],
+                    "a spy changed sides and leaked secrets",
+                )
+            } else {
+                let c = self.civ_mut(owner);
+                c.stability = (c.stability - 0.05).max(0.0);
+                self.spend(owner, -0.1);
+                (
+                    vec![
+                        format!(
+                            "A spy of *{a}* in *{b}* changed sides and wrecked the stores of *{a}*."
+                        ),
+                        format!(
+                            "An agent of *{a}* in *{b}* turned his coat and burned supplies of *{a}*."
+                        ),
+                        format!(
+                            "*{b}* turned a spy of *{a}*, who wrecked the camp of *{a}* from within."
+                        ),
+                    ],
+                    "a spy changed sides and spoiled stores",
+                )
+            };
+            if self.said(told::DOUBLE, owner, 40) {
+                self.camp_why(event::WAR, &[owner, target], home, false, texts, 0, why);
+            }
         }
     }
 

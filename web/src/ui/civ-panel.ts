@@ -112,7 +112,10 @@ export class CivPanel {
       row("Ruler", link(ruler.name, `person-${ruler.id}`, () => this.#actions.person(ruler.id), "Open this person"), ruler.house && ` of ${ruler.house}`);
     }
     const faith = civ.faith ? store.faiths.get(civ.faith) : undefined;
-    if (faith) row("State faith", dot(paletteColor(faith.color), "dot"), faith.name);
+    if (faith) {
+      const open = link(faith.name, `faith-${faith.id}`, () => window.dispatchEvent(new CustomEvent("open-faith", { detail: { id: faith.id } })), "Open this faith");
+      row("State faith", dot(paletteColor(faith.color), "dot"), open);
+    }
     const folk = civ.folk ? store.folks.get(civ.folk) : undefined;
     if (folk) row("Leading people", dot(paletteColor(folk.color), "dot"), folk.name);
     if (folk) row("Builds with", TRADITIONS[folk.culture]?.name ?? "");

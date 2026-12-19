@@ -1,6 +1,7 @@
 import type { SetUp } from "../feature";
 import { setUp as alerts } from "./alerts";
 import { setUp as city } from "./city";
+import { setUp as faith } from "./faith";
 import { setUp as globe } from "./globe";
 import { setUp as god } from "./god";
 import { setUp as graphs } from "./graphs";
@@ -31,6 +32,7 @@ export const FEATURES: readonly SetUp[] = [
   graphs,
   city,
   people,
+  faith,
   music,
   alerts,
   god,

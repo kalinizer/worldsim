@@ -51,6 +51,8 @@ struct Court {
     dynastic: bool,
     /// Year an elected ruler steps down, or 0.
     term_end: i32,
+    /// Person ruling while the ruler is a child, or 0.
+    regent: u32,
     dispute: f64,
     dispute_from: i32,
     dispute_until: i32,
@@ -96,6 +98,7 @@ impl DynastyState {
             hasher.i32(court.crowned);
             hasher.bytes(&[u8::from(court.dynastic), court.flag]);
             hasher.i32(court.term_end);
+            hasher.u32(court.regent);
             hasher.f64(court.dispute);
             hasher.i32(court.dispute_from);
             hasher.i32(court.dispute_until);
@@ -207,13 +210,19 @@ impl History {
         let Some(court) = self.dynasty.courts.get(&civ) else {
             return Effect::NONE;
         };
-        let t = self.traits_of(court.ruler);
         let age = self.year - self.person(court.ruler).born_year;
+        let governor = if court.regent != 0 && age < CHILD {
+            court.regent
+        } else {
+            court.ruler
+        };
+        let t = self.traits_of(governor);
         let mut stability = (t.skill - 0.5) * 0.12 + (t.mercy - 0.5) * 0.03;
         let mut arms = 1.0 + (t.skill - 0.5) * 0.2 + (t.boldness - 0.5) * 0.1;
         if age < CHILD {
-            stability -= 0.06;
-            arms *= 0.88;
+            let regency = court.regent != 0;
+            stability -= if regency { 0.02 } else { 0.06 };
+            arms *= if regency { 0.96 } else { 0.88 };
         }
         if self.year < court.dispute_until {
             let length = f64::from((court.dispute_until - court.dispute_from).max(1));
@@ -343,7 +352,8 @@ impl History {
             .filter(|&id| !self.is_alive(id) || self.civ(id).stage == stage::TRIBE)
             .collect();
         for id in gone {
-            let court = self.dynasty.courts.remove(&id).expect("court exists");
+            let mut court = self.dynasty.courts.remove(&id).expect("court exists");
+            self.end_regency(&mut court);
             self.finish(court.ruler);
             if self.is_alive(id) {
                 court.kin.into_iter().for_each(|kin| self.finish(kin));
@@ -494,6 +504,7 @@ impl History {
         if self.year - self.person(person).born_year < CHILD {
             court.byname = "called the Boy".to_owned();
             self.person_mut(person).note = court.byname.clone();
+            self.start_regency(id, court, scan, announce);
         }
         if announce && court.dynastic && self.traits_of(person).skill >= 0.85 {
             let (name, civ) = (self.full_name(person), self.civ(id).name.clone());
@@ -506,6 +517,71 @@ impl History {
             };
             let big = scan.regions[id as usize] >= 10;
             self.speak(&[id], region, false, if big { 0.5 } else { 0.0 }, text);
+        }
+    }
+
+    /// Names an adult kin, or a new court figure, to rule while the ruler is a child.
+    fn start_regency(&mut self, id: u16, court: &mut Court, scan: &Scan, announce: bool) {
+        if court.regent != 0 {
+            return;
+        }
+        let kin = court
+            .kin
+            .iter()
+            .copied()
+            .filter(|&k| self.year - self.person(k).born_year >= CHILD)
+            .min_by_key(|&k| (self.person(k).born_year, k));
+        let regent = match kin {
+            Some(person) => person,
+            None => {
+                let age = self.dice.dynasty.between(30, 55);
+                let person = self.add_person(person_kind::RULER, id, "", age);
+                let traits = self.fresh_traits(None);
+                self.dynasty.traits.insert(person, traits);
+                person
+            }
+        };
+        court.regent = regent;
+        if !announce {
+            return;
+        }
+        let (heir, regent_name, civ) = (
+            self.full_name(court.ruler),
+            self.full_name(regent),
+            self.civ(id).name.clone(),
+        );
+        let text = match self.dice.dynasty.below(3) {
+            0 => format!(
+                "*{regent_name}* took up the regency in *{civ}* for the child ruler *{heir}*."
+            ),
+            1 => format!("*{civ}* named *{regent_name}* regent while *{heir}* is still a child."),
+            _ => format!("Until *{heir}* comes of age, *{regent_name}* will govern *{civ}*."),
+        };
+        let text = if text.chars().count() <= 120 {
+            text
+        } else {
+            format!("*{civ}* named a regent for its child ruler.")
+        };
+        let region = self.civ(id).home;
+        let cause = self.trace_of(trace::SUCCESSION, u32::from(id), 5);
+        let big = scan.regions[id as usize] >= 6;
+        let odds = if big { 0.6 } else { 0.35 };
+        self.speak_why(
+            &[id],
+            region,
+            false,
+            odds,
+            text,
+            cause,
+            "a regent governed for a child ruler",
+        );
+    }
+
+    /// Ends the regency and forgets a court figure who was not kin.
+    fn end_regency(&mut self, court: &mut Court) {
+        let regent = std::mem::replace(&mut court.regent, 0);
+        if regent != 0 && !court.kin.contains(&regent) {
+            self.finish(regent);
         }
     }
 
@@ -524,6 +600,7 @@ impl History {
         if elected && court.term_end == 0 {
             court.dynastic = false;
             court.term_end = self.year + self.dice.dynasty.between(5, 12);
+            self.end_regency(court);
             court.kin.drain(..).for_each(|kin| self.finish(kin));
         } else if !elected && court.term_end != 0 {
             court.term_end = 0;
@@ -532,8 +609,13 @@ impl History {
         }
         self.civ_mut(id).ruler = court.ruler;
 
-        let traits = self.traits_of(court.ruler);
         let age = self.year - self.person(court.ruler).born_year;
+        if age < CHILD && court.regent == 0 {
+            self.start_regency(id, court, scan, false);
+        } else if age >= CHILD && court.regent != 0 {
+            self.end_regency(court);
+        }
+        let traits = self.traits_of(court.ruler);
         let ease = (1.0 - 0.09 * f64::from(age_level)).max(0.3);
         let i = id as usize;
         let dice = &mut self.dice.dynasty;
@@ -569,6 +651,9 @@ impl History {
             if self.dice.dynasty.chance(hazard(kin_age, ease)) {
                 self.finish(kin);
                 court.kin.retain(|&k| k != kin);
+                if court.regent == kin {
+                    court.regent = 0;
+                }
             }
         }
         let children = court
@@ -688,6 +773,7 @@ impl History {
             self.person_mut(dead).note = note.unwrap_or_default();
         }
         self.finish(dead);
+        self.end_regency(court);
         self.mourn(id, &name, cause, scan);
         if !court.dynastic {
             self.crown_stranger(id, court, scan, false);
@@ -846,7 +932,13 @@ impl History {
     ) {
         let direct = self.person(heir).parent == dead;
         let child = self.year - self.person(heir).born_year < CHILD;
-        let odds = if direct && !child { 0.06 } else { 0.3 };
+        let odds = if direct && !child {
+            0.06
+        } else if court.regent != 0 {
+            0.18
+        } else {
+            0.3
+        };
         if !self.dice.dynasty.chance(odds) {
             return;
         }
@@ -1063,6 +1155,7 @@ impl History {
         }
         self.mark_key(small, event);
         self.mark_key(large, event);
+        self.end_regency(court);
         if small == id {
             self.end_civ(id);
             court.kin.clear();
@@ -1077,7 +1170,11 @@ impl History {
         *court = theirs;
         court.ties.clear();
         let region = self.court_region(id);
-        for person in std::iter::once(court.ruler).chain(court.kin.clone()) {
+        let regent = std::iter::once(court.regent).filter(|&p| p != 0);
+        for person in std::iter::once(court.ruler)
+            .chain(court.kin.clone())
+            .chain(regent)
+        {
             let person = self.person_mut(person);
             person.civ = id;
             person.region = region;
@@ -1094,6 +1191,7 @@ impl History {
         if self.person(old).note.is_empty() {
             self.person_mut(old).note = "who was overthrown".to_owned();
         }
+        self.end_regency(court);
         self.finish(old);
         court.kin.drain(..).for_each(|kin| self.finish(kin));
         court.dynastic = self.dynastic_roll(gov);

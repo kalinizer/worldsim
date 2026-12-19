@@ -1,4 +1,4 @@
-//! Wonders, temples, great walls, canals and dams.
+//! Wonders, temples, great walls, canals, aqueducts and dams.
 //!
 //! Every work is a project for some years, then a site that stays on the map.
 //! Sites of dead realms pass to whoever holds the land, and old ones may fall
@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use crate::{
     contract::{
-        HEIGHT, WIDTH, age, biome, event, faith_kind, land_state, site_kind, stage, status,
+        HEIGHT, WIDTH, age, biome, event, faith_kind, land_state, site_kind, size, stage, status,
     },
     effects::Effect,
     faith::faith_ref,
@@ -22,6 +22,7 @@ pub const MAX_JUMP: f64 = 45.0;
 const MOST_WALLS: u8 = 4;
 const MOST_CANALS: u8 = 4;
 const MOST_DAMS: u8 = 8;
+const MOST_AQUEDUCTS: u8 = 6;
 const MOST_EMPIRE_TEMPLES: u8 = 6;
 /// Wonders and wonders in the making that one realm may have.
 const MOST_PER_REALM: usize = 3;
@@ -48,8 +49,8 @@ pub struct WorkState {
     /// Faiths whose holy place has a temple or one in the making.
     temple_faiths: Vec<u16>,
     empire_temples: Vec<u16>,
-    /// Walls, canals and dams begun so far.
-    made: [u8; 3],
+    /// Walls, canals, dams and aqueducts begun so far.
+    made: [u8; 4],
     first_wonder: bool,
     /// Regions already looked at for a canal.
     tried: BTreeSet<u16>,
@@ -61,6 +62,7 @@ pub struct WorkState {
     wonders: Vec<u8>,
     has_wall: Vec<bool>,
     canals: Vec<u8>,
+    aqueducts: Vec<u8>,
 }
 
 impl WorkState {
@@ -96,6 +98,7 @@ impl WorkState {
             .iter()
             .for_each(|&v| hasher.bytes(&[u8::from(v)]));
         hasher.bytes(&self.canals);
+        hasher.bytes(&self.aqueducts);
     }
 }
 
@@ -233,6 +236,9 @@ impl History {
         if year.rem_euclid(10) == 7 {
             self.start_dams();
         }
+        if year.rem_euclid(8) == 3 {
+            self.start_aqueducts();
+        }
         self.dams_may_burst();
         if year.rem_euclid(10) == 3 {
             self.keep_up_sites();
@@ -251,9 +257,14 @@ impl History {
             _ => 1.10,
         };
         let walled = state.has_wall.get(civ as usize).copied().unwrap_or(false);
+        let water = match state.aqueducts.get(civ as usize).copied().unwrap_or(0) {
+            0 => (0.0, 1.0),
+            1 => (0.02, 1.03),
+            _ => (0.035, 1.05),
+        };
         Effect {
-            stability: 0.05 * share,
-            wealth: (1.0 + 0.06 * share) * canal,
+            stability: 0.05 * share + water.0,
+            wealth: (1.0 + 0.06 * share) * canal * water.1,
             arms: if walled { 1.10 } else { 1.0 },
             ..Effect::NONE
         }
@@ -273,6 +284,7 @@ impl History {
         let mut wonders = vec![0u8; civs];
         let mut has_wall = vec![false; civs];
         let mut canals = vec![0u8; civs];
+        let mut aqueducts = vec![0u8; civs];
         for site in self.sites.iter().filter(|s| s.ended_year.is_none()) {
             let civ = site.civ as usize;
             match site.kind {
@@ -281,12 +293,16 @@ impl History {
                 }
                 site_kind::WALL => has_wall[civ] = true,
                 site_kind::CANAL => canals[civ] = canals[civ].saturating_add(1),
+                site_kind::MONUMENT if site.name.contains("Aqueduct") => {
+                    aqueducts[civ] = aqueducts[civ].saturating_add(1)
+                }
                 _ => {}
             }
         }
         self.works.wonders = wonders;
         self.works.has_wall = has_wall;
         self.works.canals = canals;
+        self.works.aqueducts = aqueducts;
     }
 
     fn rebuild_boost(&mut self) {
@@ -406,83 +422,101 @@ impl History {
         }
         let c = self.name_of(project.civ);
         let n = &project.name;
-        let (kind, major, lines, civs) = match project.kind {
-            site_kind::WONDER => (
-                event::CULTURE,
-                true,
-                vec![
-                    format!("*{c}* finished *{n}* after {years} years of work."),
-                    format!("After {years} years, *{c}* raised *{n}*."),
-                    format!("*{n}* stood complete at last, the pride of *{c}*."),
-                ],
-                vec![project.civ],
-            ),
-            site_kind::MONUMENT => (
-                event::CULTURE,
-                false,
-                vec![
-                    format!("*{c}* unveiled *{n}*."),
-                    format!("*{n}* was raised by *{c}* for all to see."),
-                    format!("*{c}* set up *{n}* after {years} years."),
-                ],
-                vec![project.civ],
-            ),
-            site_kind::TEMPLE => {
-                let faith = self.faith.faiths.get(project.faith as usize).map(faith_ref);
-                let lines = match faith.filter(|_| project.faith != 0) {
-                    Some(f) => vec![
-                        format!("*{c}* consecrated *{n}*, holiest house of {f}."),
-                        format!("*{n}* was consecrated by *{c}* after {years} years."),
-                        format!("*{c}* finished *{n}* for {f}."),
-                    ],
-                    None => vec![
-                        format!("*{c}* consecrated *{n}* after {years} years."),
-                        format!("*{n}* was raised by *{c}* to honor its gods."),
-                        format!("*{c}* finished *{n}*, a temple fit for an empire."),
-                    ],
-                };
-                (event::CULTURE, false, lines, vec![project.civ])
-            }
-            site_kind::WALL => {
-                let o = self.name_of(project.other);
-                (
-                    event::CULTURE,
-                    true,
-                    vec![
-                        format!("*{c}* raised *{n}* along its border with *{o}*."),
-                        format!("*{n}* now guards *{c}* against *{o}*."),
-                        format!("*{c}* walled its frontier with *{o}* in *{n}*."),
-                    ],
-                    vec![project.civ, project.other],
-                )
-            }
-            site_kind::CANAL => (
+        let aqueduct = project.kind == site_kind::MONUMENT && project.name.contains("Aqueduct");
+        let (kind, major, lines, civs) = if aqueduct {
+            (
                 event::ECONOMY,
                 false,
                 vec![
-                    format!("*{c}* opened *{n}*, joining two waters."),
-                    format!("*{n}* was dug at last by *{c}* after {years} years."),
-                    format!("Ships passed through *{n}*, dug by *{c}*."),
-                ],
-                vec![project.civ],
-            ),
-            _ => (
-                event::ECONOMY,
-                false,
-                vec![
-                    format!("*{c}* closed *{n}* across the river."),
-                    format!("*{n}* rose in *{c}* and tamed the floods."),
+                    format!("*{c}* opened *{n}*, bringing clean water to its towns."),
+                    format!("*{n}* brought fresh water to the towns of *{c}*."),
                     format!("After {years} years, *{c}* finished *{n}*."),
                 ],
                 vec![project.civ],
-            ),
+            )
+        } else {
+            match project.kind {
+                site_kind::WONDER => (
+                    event::CULTURE,
+                    true,
+                    vec![
+                        format!("*{c}* finished *{n}* after {years} years of work."),
+                        format!("After {years} years, *{c}* raised *{n}*."),
+                        format!("*{n}* stood complete at last, the pride of *{c}*."),
+                    ],
+                    vec![project.civ],
+                ),
+                site_kind::MONUMENT => (
+                    event::CULTURE,
+                    false,
+                    vec![
+                        format!("*{c}* unveiled *{n}*."),
+                        format!("*{n}* was raised by *{c}* for all to see."),
+                        format!("*{c}* set up *{n}* after {years} years."),
+                    ],
+                    vec![project.civ],
+                ),
+                site_kind::TEMPLE => {
+                    let faith = self.faith.faiths.get(project.faith as usize).map(faith_ref);
+                    let lines = match faith.filter(|_| project.faith != 0) {
+                        Some(f) => vec![
+                            format!("*{c}* consecrated *{n}*, holiest house of {f}."),
+                            format!("*{n}* was consecrated by *{c}* after {years} years."),
+                            format!("*{c}* finished *{n}* for {f}."),
+                        ],
+                        None => vec![
+                            format!("*{c}* consecrated *{n}* after {years} years."),
+                            format!("*{n}* was raised by *{c}* to honor its gods."),
+                            format!("*{c}* finished *{n}*, a temple fit for an empire."),
+                        ],
+                    };
+                    (event::CULTURE, false, lines, vec![project.civ])
+                }
+                site_kind::WALL => {
+                    let o = self.name_of(project.other);
+                    (
+                        event::CULTURE,
+                        true,
+                        vec![
+                            format!("*{c}* raised *{n}* along its border with *{o}*."),
+                            format!("*{n}* now guards *{c}* against *{o}*."),
+                            format!("*{c}* walled its frontier with *{o}* in *{n}*."),
+                        ],
+                        vec![project.civ, project.other],
+                    )
+                }
+                site_kind::CANAL => (
+                    event::ECONOMY,
+                    false,
+                    vec![
+                        format!("*{c}* opened *{n}*, joining two waters."),
+                        format!("*{n}* was dug at last by *{c}* after {years} years."),
+                        format!("Ships passed through *{n}*, dug by *{c}*."),
+                    ],
+                    vec![project.civ],
+                ),
+                _ => (
+                    event::ECONOMY,
+                    false,
+                    vec![
+                        format!("*{c}* closed *{n}* across the river."),
+                        format!("*{n}* rose in *{c}* and tamed the floods."),
+                        format!("After {years} years, *{c}* finished *{n}*."),
+                    ],
+                    vec![project.civ],
+                ),
+            }
         };
         let event_id = self.narrate(kind, &civs, project.region, major, lines);
-        let why = match project.kind {
-            site_kind::WONDER => "rulers wanted a monument that outlived them",
-            site_kind::DAM | site_kind::CANAL => "floods and thin harvests asked for it",
-            site_kind::WALL => "raiders pressed on the border",
-            _ => "a rich realm could pay for it",
+        let why = if aqueduct {
+            "crowded towns needed clean water"
+        } else {
+            match project.kind {
+                site_kind::WONDER => "rulers wanted a monument that outlived them",
+                site_kind::DAM | site_kind::CANAL => "floods and thin harvests asked for it",
+                site_kind::WALL => "raiders pressed on the border",
+                _ => "a rich realm could pay for it",
+            }
         };
         self.set_why(0, why);
         if project.kind == site_kind::WONDER && !self.works.first_wonder {
@@ -994,6 +1028,71 @@ impl History {
             ];
             self.narrate(event::DISASTER, &[civ], region, true, lines);
             self.set_why(0, "the old works had not been kept up");
+        }
+    }
+
+    // ---- Aqueducts ----
+
+    fn start_aqueducts(&mut self) {
+        if self.works.made[3] >= MOST_AQUEDUCTS {
+            return;
+        }
+        for civ in self.realms() {
+            let c = self.civ(civ);
+            if c.age < age::ANCIENT
+                || c.age > age::MEDIEVAL
+                || c.stage < stage::KINGDOM
+                || c.knowledge < 1.2
+                || c.wealth < 2.0
+                || c.stability < 0.4
+                || !self.dice.works.chance(0.25)
+            {
+                continue;
+            }
+            let has_aqueduct = |region: u16| {
+                self.sites.iter().any(|s| {
+                    s.kind == site_kind::MONUMENT
+                        && s.name.contains("Aqueduct")
+                        && s.ended_year.is_none()
+                        && s.region == region
+                }) || self.works.projects.iter().any(|p| {
+                    p.kind == site_kind::MONUMENT
+                        && p.name.contains("Aqueduct")
+                        && p.region == region
+                })
+            };
+            let options: Vec<u16> = self
+                .settlements_of(civ)
+                .into_iter()
+                .filter_map(|id| {
+                    let town = &self.settlements[id as usize];
+                    (town.size >= size::TOWN).then_some(town.region)
+                })
+                .filter(|&r| self.owner[r as usize] == civ && !has_aqueduct(r))
+                .collect();
+            if options.is_empty() {
+                continue;
+            }
+            let region = *self.dice.works.pick(&options);
+            let template = if self.dice.works.chance(0.5) {
+                "The Great Aqueduct of {}"
+            } else {
+                "The {} Aqueduct"
+            };
+            let name = fill(template, &self.world.regions[region as usize].name);
+            let years = self.dice.works.between(6, 16);
+            self.works.made[3] += 1;
+            self.begin(
+                site_kind::MONUMENT,
+                civ,
+                region,
+                years,
+                name,
+                0,
+                0,
+                Vec::new(),
+            );
+            return;
         }
     }
 

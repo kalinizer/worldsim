@@ -41,6 +41,8 @@ struct Inner {
     fullness: f64,
     /// Share of the realm's land in drought.
     dry: f64,
+    /// A secret police that quiets unrest at a cost to trust.
+    police: bool,
 }
 
 impl Inner {
@@ -55,6 +57,7 @@ impl Inner {
             since: year,
             fullness: 0.4,
             dry: 0.0,
+            police: false,
         }
     }
 
@@ -67,10 +70,15 @@ impl Inner {
             gov::DICTATORSHIP => (0.9, 0.5, 0.4, 1.4),
             _ => (0.7, 0.5, 0.5, 1.2),
         };
-        hunger * self.hunger
+        let pressure = hunger * self.hunger
             + elites * (self.elites - 0.6).max(0.0)
             + gap * self.inequality
-            + faith * (1.0 - self.legitimacy)
+            + faith * (1.0 - self.legitimacy);
+        if self.police {
+            (pressure - 0.12).max(0.0)
+        } else {
+            pressure
+        }
     }
 }
 
@@ -118,6 +126,7 @@ impl PoliticsState {
             }
             hasher.i32(inner.last_change);
             hasher.i32(inner.since);
+            hasher.u16(u16::from(inner.police));
         }
         hasher.u32(self.revolts.len() as u32);
         for revolt in &self.revolts {
@@ -185,6 +194,11 @@ impl History {
         for &id in &realms {
             if self.is_alive(id) {
                 self.drift_government(id);
+            }
+        }
+        for &id in &realms {
+            if self.is_alive(id) {
+                self.keep_secret_police(id);
             }
         }
     }
@@ -315,9 +329,63 @@ impl History {
                 gov::DEMOCRACY => 0.06,
                 gov::THEOCRACY => 0.04,
                 _ => 0.0,
-            };
+            }
+            - (if inner.police { 0.05 } else { 0.0 });
         inner.legitimacy += 0.03 * pace * (trust.clamp(0.0, 1.0) - inner.legitimacy);
-        inner.turmoil *= 0.85;
+        inner.turmoil *= if inner.police { 0.7 } else { 0.85 };
+    }
+
+    /// A late, authoritarian realm may build a secret police that quiets dissent at a
+    /// cost in trust, and now and then acts in the open.
+    fn keep_secret_police(&mut self, id: u16) {
+        let civ = self.civ(id);
+        let (age, government, name, capital) = (
+            civ.age,
+            civ.government,
+            civ.name.clone(),
+            self.settlements[civ.capital as usize].region,
+        );
+        let allowed = age >= age::INDUSTRIAL
+            && matches!(
+                government,
+                gov::DICTATORSHIP | gov::EMPIRE | gov::MONARCHY | gov::THEOCRACY
+            );
+        let active = self
+            .politics
+            .inner
+            .get(&id)
+            .is_some_and(|inner| inner.police);
+        if active {
+            if !allowed {
+                if let Some(inner) = self.politics.inner.get_mut(&id) {
+                    inner.police = false;
+                }
+                let text = format!("*{name}* dissolved its secret police.");
+                self.log(event::POLITICS, &[id], capital, false, text);
+            } else if self.dice.politics.chance(0.005) {
+                let text = match self.dice.politics.below(3) {
+                    0 => format!("The secret police of *{name}* arrested a circle of plotters."),
+                    1 => format!(
+                        "The secret police of *{name}* silenced a newspaper and jailed its editor."
+                    ),
+                    _ => format!(
+                        "The secret police of *{name}* broke up a strike before it could spread."
+                    ),
+                };
+                self.log(event::POLITICS, &[id], capital, false, text);
+            }
+            return;
+        }
+        if !allowed {
+            return;
+        }
+        if self.dice.politics.chance(0.015) {
+            if let Some(inner) = self.politics.inner.get_mut(&id) {
+                inner.police = true;
+            }
+            let text = format!("*{name}* founded a secret police to watch its people.");
+            self.log(event::POLITICS, &[id], capital, false, text);
+        }
     }
 
     /// Past a threshold of pressure, each year risks a reform or a revolution.

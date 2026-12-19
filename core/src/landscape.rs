@@ -69,12 +69,18 @@ mod told {
     pub const SINK: u8 = 13;
     pub const LONELY: u8 = 14;
     pub const SPA: u8 = 15;
+    pub const SALT: u8 = 16;
 }
 
 /// Years that must pass between two stories of the same kind anywhere in the world.
-const WORLD_GAP: [i32; 16] = [
-    40, 60, 50, 30, 120, 90, 70, 60, 40, 100, 60, 35, 20, 60, 120, 120,
+const WORLD_GAP: [i32; 17] = [
+    40, 60, 50, 30, 120, 90, 70, 60, 40, 100, 60, 35, 20, 60, 120, 120, 120,
 ];
+
+/// Years of irrigation in dry country before salt starts to build in the soil.
+const SALT_AFTER: u16 = 120;
+/// Salt in the soil at which the fields are first told of.
+const SALT_TOLD: f64 = 0.16;
 
 const PEAK_STARTS: [&str; 12] = [
     "Kar", "Ven", "Ard", "Sol", "Thal", "Gor", "Ist", "Bel", "Ner", "Hal", "Dun", "Mor",
@@ -157,6 +163,10 @@ pub struct LandscapeState {
     thirst: Vec<f64>,
     /// Whether the ash of a volcano lay on the region last year.
     ashed: Vec<bool>,
+    /// Salt in the soil of irrigated dry land, 0 to 0.8.
+    salt: Vec<f64>,
+    /// Years a dry region has been watered from the river.
+    watered: Vec<u16>,
     sea: f64,
     peaks: Vec<Peak>,
     bridges: Vec<Bridge>,
@@ -185,6 +195,7 @@ impl LandscapeState {
             &self.ice,
             &self.melt,
             &self.thirst,
+            &self.salt,
         ] {
             for &x in list {
                 hasher.f64(x);
@@ -192,6 +203,9 @@ impl LandscapeState {
         }
         for &a in &self.ashed {
             hasher.bytes(&[u8::from(a)]);
+        }
+        for &w in &self.watered {
+            hasher.u16(w);
         }
         hasher.f64(self.sea);
         for p in &self.peaks {
@@ -345,6 +359,8 @@ impl History {
         self.landscape.melt = vec![0.0; slots];
         self.landscape.thirst = vec![0.0; slots];
         self.landscape.ashed = vec![false; slots];
+        self.landscape.salt = vec![0.0; slots];
+        self.landscape.watered = vec![0; slots];
         self.landscape.sea = self.climate.temperature;
         self.landscape.marks = marks;
         self.find_soil();
@@ -664,6 +680,7 @@ impl History {
             self.change_lakes();
             self.silt_harbors();
             self.reclaim_land();
+            self.salinize_fields();
         }
         if self.year % 3 == 0 {
             self.flood_bridges();
@@ -1480,6 +1497,69 @@ impl History {
         }
     }
 
+    // 790: salt that gathers in irrigated dry fields.
+
+    fn salinize_fields(&mut self) {
+        let hot = self.climate.temperature > 0.4;
+        for region in 1..self.owner.len() as u16 {
+            let slot = region as usize;
+            let (dry, near_water) = {
+                let land = &self.world.regions[slot];
+                let near_water = self.landscape.flow[slot] > 0.5
+                    || land
+                        .neighbors
+                        .iter()
+                        .any(|&n| self.landscape.flow[n as usize] > 0.5);
+                (
+                    matches!(land.biome, biome::DESERT | biome::STEPPE),
+                    near_water,
+                )
+            };
+            let watered = dry
+                && near_water
+                && self.realm_at(region).is_some()
+                && self.town_at(region).is_some();
+            if watered {
+                self.landscape.watered[slot] = self.landscape.watered[slot].saturating_add(5);
+                if self.landscape.watered[slot] >= SALT_AFTER {
+                    let gain = if hot { 0.006 } else { 0.004 };
+                    self.landscape.salt[slot] = (self.landscape.salt[slot] + gain).min(0.8);
+                }
+            } else {
+                self.landscape.watered[slot] = self.landscape.watered[slot].saturating_sub(5);
+            }
+            if self.landscape.salt[slot] >= SALT_TOLD && self.land_said(told::SALT, region, 100_000)
+            {
+                self.tell_salt(region);
+            }
+        }
+    }
+
+    fn tell_salt(&mut self, region: u16) {
+        let Some(civ) = self.realm_at(region) else {
+            return;
+        };
+        let name = self.civ(civ).name.clone();
+        let place = self.region_name(region).to_owned();
+        let texts = vec![
+            format!(
+                "Salt crept into the irrigated fields of {place}, and the harvests of *{name}* grew thin."
+            ),
+            format!(
+                "Years of canal water left salt in the soil at {place}, and *{name}* lost fields."
+            ),
+            format!("The fields of *{name}* at {place} turned white with salt, and harvests fell."),
+        ];
+        self.land_story(
+            event::DISASTER,
+            &[civ],
+            region,
+            false,
+            texts,
+            "irrigation left salt in the soil",
+        );
+    }
+
     // 243: harbors that fill with sand.
 
     fn silt_harbors(&mut self) {
@@ -2119,6 +2199,7 @@ impl History {
         let mut food = 1.0 + 0.08 * s.flow[slot] + s.delta[slot] + s.soil[slot];
         food *= 1.0 + 0.08 * s.melt[slot];
         food *= 1.0 - s.thirst[slot];
+        food *= 1.0 - 0.25 * s.salt[slot];
         food *= 1.0 - 0.2 * s.ice[slot];
         if m & SPRING != 0 {
             food *= 1.03;

@@ -109,6 +109,10 @@ struct Books {
     seen: bool,
     /// Wealth against what is usual for its knowledge.
     rel: f64,
+    /// True while the realm insures its ships and cargo.
+    insured: bool,
+    /// Year of the last logged insurance claim, or 0 for none.
+    claim_year: i32,
 }
 
 impl Default for Books {
@@ -123,6 +127,8 @@ impl Default for Books {
             wars: 0,
             seen: false,
             rel: 1.0,
+            insured: false,
+            claim_year: 0,
         }
     }
 }
@@ -140,6 +146,8 @@ pub struct EconomyState {
     bubble: u16,
     /// Bits of `MONEY` and the first factory, oil and so on that someone already did.
     firsts: u8,
+    /// How many insurance notes have been logged so far.
+    insurance_told: u8,
 }
 
 impl EconomyState {
@@ -155,10 +163,12 @@ impl EconomyState {
             hasher.i32(b.strike_until);
             hasher.f64(b.rel);
             hasher.bytes(&[b.money, b.deeds, b.partners, b.wars, u8::from(b.seen)]);
+            hasher.bytes(&[u8::from(b.insured)]);
+            hasher.i32(b.claim_year);
         }
         hasher.i32(self.next_crash);
         hasher.u16(self.bubble);
-        hasher.bytes(&[self.firsts]);
+        hasher.bytes(&[self.firsts, self.insurance_told]);
     }
 }
 
@@ -462,6 +472,7 @@ impl History {
         self.economy.books.resize(self.civs.len(), Books::default());
         self.count_ties();
         self.settle_accounts();
+        self.insure_cargo();
         self.invent_money();
         self.run_bubbles();
         self.do_deeds();
@@ -511,6 +522,7 @@ impl History {
                 (civ.stability, civ.weariness, civ.stage == stage::TRIBE);
             let usual = typical(k);
             let books = &self.economy.books[id as usize];
+            let insured = books.insured;
             let mut target = usual * libm::pow(vigor, 1.2);
             if !tribe {
                 let average = goods[id as usize] / regions;
@@ -544,7 +556,8 @@ impl History {
                 change -= 0.02 * f64::from(books.wars.min(2))
                     + 0.0006 * (regions - 10.0).max(0.0)
                     + 0.015 * weariness.min(2.0)
-                    + 0.08 * civ.treasury.min(0.0);
+                    + 0.08 * civ.treasury.min(0.0)
+                    + if insured { 0.002 } else { 0.0 };
                 civ.treasury = (civ.treasury + change).clamp(-3.0, 6.0);
             }
             let b = &mut self.economy.books[id as usize];
@@ -866,6 +879,197 @@ impl History {
                 self.log(event::ECONOMY, &[id], region, false, text);
             }
         }
+    }
+
+    /// Late coastal and trading realms insure their ships and cargo. Policies pay out
+    /// when trade routes close or storms hit, softened by the claims they cover.
+    fn insure_cargo(&mut self) {
+        if self.furthest < age::INDUSTRIAL {
+            return;
+        }
+        for id in 1..self.civs.len() {
+            if self.civs[id].ended.is_some() {
+                let b = &mut self.economy.books[id];
+                b.insured = false;
+                b.claim_year = 0;
+            }
+        }
+        let alive = self.alive.clone();
+        self.pay_closed_routes(&alive);
+        self.sell_insurance(&alive);
+        self.strike_storms(&alive);
+    }
+
+    /// Whether a realm is late and either coastal or tied into trade.
+    fn may_insure(&self, id: u16) -> bool {
+        let civ = &self.civs[id as usize];
+        if civ.stage == stage::TRIBE || civ.age < age::INDUSTRIAL {
+            return false;
+        }
+        let coastal = self
+            .world
+            .regions
+            .get(civ.home as usize)
+            .is_some_and(|r| r.coast)
+            || self
+                .regions_of(id)
+                .iter()
+                .any(|&r| self.world.regions[r as usize].coast);
+        coastal
+            || self.economy.books[id as usize].partners > 0
+            || self.routes.routes.iter().any(|r| {
+                r.id != 0
+                    && r.closed_year.is_none()
+                    && (self.settlements[r.from as usize].civ == id
+                        || self.settlements[r.to as usize].civ == id)
+            })
+    }
+
+    /// Losses when routes closed last year. Uninsured realms bear them fully;
+    /// insured realms lose less and now and then tell of the claim.
+    fn pay_closed_routes(&mut self, alive: &[u16]) {
+        let last = self.year - 1;
+        let mut exposed: Vec<(u16, u32)> = Vec::new();
+        for route in &self.routes.routes {
+            if route.id == 0 || route.closed_year != Some(last) {
+                continue;
+            }
+            // An upgraded route closing its old road or caravan is no loss.
+            let replaced = self.routes.routes.iter().any(|other| {
+                other.id != route.id
+                    && other.closed_year.is_none()
+                    && ((other.from == route.from && other.to == route.to)
+                        || (other.from == route.to && other.to == route.from))
+            });
+            if replaced {
+                continue;
+            }
+            let (a, b) = (
+                self.settlements
+                    .get(route.from as usize)
+                    .map_or(0, |s| s.civ),
+                self.settlements.get(route.to as usize).map_or(0, |s| s.civ),
+            );
+            for civ in [a, b] {
+                if civ == 0 || !alive.contains(&civ) {
+                    continue;
+                }
+                if let Some(entry) = exposed.iter_mut().find(|e| e.0 == civ) {
+                    entry.1 += 1;
+                } else {
+                    exposed.push((civ, 1));
+                }
+            }
+        }
+        for (id, count) in exposed {
+            let severity = (0.015 * f64::from(count)).min(0.05);
+            let insured = self.economy.books[id as usize].insured;
+            self.hit(id, if insured { severity * 0.4 } else { severity });
+            if insured {
+                self.tell_claim(id);
+            }
+        }
+    }
+
+    /// Sells new policies to realms that qualify, now and then.
+    fn sell_insurance(&mut self, alive: &[u16]) {
+        for &id in alive {
+            if self.economy.books[id as usize].insured || !self.may_insure(id) {
+                continue;
+            }
+            if !self.dice.economy.chance(0.03) {
+                continue;
+            }
+            self.economy.books[id as usize].insured = true;
+            if self.economy.insurance_told >= 8 {
+                continue;
+            }
+            self.economy.insurance_told += 1;
+            let (name, home) = (
+                self.civs[id as usize].name.clone(),
+                self.civs[id as usize].home,
+            );
+            let town = self.capital_of(id).0;
+            let text = match self.dice.economy.below(3) {
+                0 => format!("Merchants of *{name}* began to insure ships and cargo."),
+                1 => format!("An insurance house in *{town}* insured the trade of *{name}*."),
+                _ => {
+                    format!("*{name}* began to insure its ships and cargo against storm and loss.")
+                }
+            };
+            self.log(event::ECONOMY, &[id], home, false, text);
+        }
+    }
+
+    /// Now and then a storm hits a coastal or trading realm. Covered cargo hurts less.
+    fn strike_storms(&mut self, alive: &[u16]) {
+        for &id in alive {
+            if !self.may_insure(id) {
+                continue;
+            }
+            if !self.dice.economy.chance(0.0015) {
+                continue;
+            }
+            let severity = self.dice.economy.range(0.03, 0.08);
+            let insured = self.economy.books[id as usize].insured;
+            self.hit(id, if insured { severity * 0.35 } else { severity });
+            let (name, home) = (
+                self.civs[id as usize].name.clone(),
+                self.civs[id as usize].home,
+            );
+            let town = self.capital_of(id).0;
+            let text = if insured {
+                match self.dice.economy.below(3) {
+                    0 => format!(
+                        "A storm wrecked ships of *{name}*; its insurers paid for the cargo."
+                    ),
+                    1 => format!(
+                        "Storms scattered the fleets of *{name}*, and its insurers covered the loss."
+                    ),
+                    _ => format!(
+                        "*{name}* lost ships and cargo to a storm, but insurers paid most of it."
+                    ),
+                }
+            } else {
+                match self.dice.economy.below(3) {
+                    0 => format!(
+                        "A storm wrecked ships of *{name}* off *{town}*, and cargo was lost."
+                    ),
+                    1 => format!(
+                        "Storms scattered the merchant fleets of *{name}*, drowning their cargo."
+                    ),
+                    _ => format!("*{name}* lost ships and cargo to a storm off *{town}*."),
+                }
+            };
+            self.log(event::DISASTER, &[id], home, false, text);
+            break;
+        }
+    }
+
+    /// Logs a claim occasionally, so covered losses do not flood the story.
+    fn tell_claim(&mut self, id: u16) {
+        let b = &self.economy.books[id as usize];
+        let (first, last) = (b.claim_year == 0, b.claim_year);
+        if !first && (self.year - last < 100 || !self.dice.economy.chance(0.08)) {
+            return;
+        }
+        if self.economy.insurance_told >= 12 {
+            return;
+        }
+        self.economy.insurance_told += 1;
+        self.economy.books[id as usize].claim_year = self.year;
+        let (name, home) = (
+            self.civs[id as usize].name.clone(),
+            self.civs[id as usize].home,
+        );
+        let text = match self.dice.economy.below(3) {
+            0 => {
+                format!("Insurers paid the merchants of *{name}* for cargo lost as routes closed.")
+            }
+            1 => format!("When trade routes closed, the insurers of *{name}* covered the cargo."),
+            _ => format!("Covered cargo softened the loss when routes closed for *{name}*."),
+        };
+        self.log(event::ECONOMY, &[id], home, false, text);
     }
 
     /// Development and smog for a tenth of the regions each year, plus finds of ore and gold.

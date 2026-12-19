@@ -365,6 +365,7 @@ struct Meta {
 struct CivRoutes {
     open: u8,
     foreign: u8,
+    container: u8,
     peak: u8,
     peak_year: i32,
     shock_until: i32,
@@ -400,6 +401,8 @@ pub struct RouteState {
     cut_told: BTreeMap<(u16, u16), i32>,
     linked: BTreeSet<(u16, u16)>,
     rail_told: BTreeSet<u16>,
+    /// Civs already told that their sea lanes carry containers.
+    container_told: BTreeSet<u16>,
     firsts: u8,
     longest: u32,
     /// Events told: links, colonies, rails, cuts, long roads.
@@ -429,6 +432,7 @@ impl Default for RouteState {
             cut_told: BTreeMap::new(),
             linked: BTreeSet::new(),
             rail_told: BTreeSet::new(),
+            container_told: BTreeSet::new(),
             firsts: 0,
             longest: 120,
             told: [0; 5],
@@ -446,7 +450,7 @@ impl RouteState {
             hasher.u32(m.length);
         }
         for c in &self.civs {
-            for v in [c.open, c.foreign, c.peak] {
+            for v in [c.open, c.foreign, c.container, c.peak] {
                 hasher.u16(v.into());
             }
             hasher.i32(c.peak_year);
@@ -470,6 +474,9 @@ impl RouteState {
             hasher.u16(b);
         }
         for &civ in &self.rail_told {
+            hasher.u16(civ);
+        }
+        for &civ in &self.container_told {
             hasher.u16(civ);
         }
         hasher.u16(self.firsts.into());
@@ -541,13 +548,14 @@ impl History {
             return Effect::NONE;
         };
         let links = f64::from(mine.foreign);
+        let containers = f64::from(mine.container);
         Effect {
             stability: if self.year < mine.shock_until {
                 -0.08
             } else {
                 0.0
             },
-            wealth: 1.0 + (0.04 * links).min(0.2),
+            wealth: 1.0 + (0.04 * links).min(0.2) + (0.02 * containers).min(0.06),
             learning: 1.0 + (0.016 * links).min(0.08),
             ..Effect::NONE
         }
@@ -613,7 +621,10 @@ impl History {
                         cut.push(id);
                     }
                 }
-                None => self.adjust_traffic(id),
+                None => {
+                    self.adjust_traffic(id);
+                    self.tell_container(&route, id);
+                }
             }
         }
         for id in cut {
@@ -627,7 +638,7 @@ impl History {
         if self.year - self.routes.meta[id as usize].traffic_year < TRAFFIC_EVERY {
             return;
         }
-        let aim = self.traffic_of(route.from, route.to);
+        let aim = self.traffic_of(route.kind, route.from, route.to);
         let now = route.traffic;
         if aim != now {
             let next = if aim > now { now + 1 } else { now - 1 };
@@ -636,11 +647,20 @@ impl History {
         }
     }
 
-    fn traffic_of(&self, a: u16, b: u16) -> u8 {
+    /// A sea lane whose ports both belong to modern or later realms.
+    fn container_route(&self, kind: u8, a: u16, b: u16) -> bool {
+        kind == route_kind::SEA
+            && [a, b]
+                .iter()
+                .all(|&s| self.civ(self.settlements[s as usize].civ).age >= age::MODERN)
+    }
+
+    fn traffic_of(&self, kind: u8, a: u16, b: u16) -> u8 {
         let (sa, sb) = (&self.settlements[a as usize], &self.settlements[b as usize]);
         let wealth = (self.civ(sa.civ).wealth + self.civ(sb.civ).wealth) / 2.0;
         let band = u8::from(wealth >= 30.0) + u8::from(wealth >= 300.0);
-        (1 + (sa.size + sb.size) / 5 + band).clamp(1, 5)
+        let containers = u8::from(self.container_route(kind, a, b));
+        (1 + (sa.size + sb.size) / 5 + band + containers).clamp(1, 5)
     }
 
     fn worth(&self, a: u16, b: u16) -> u32 {
@@ -655,6 +675,7 @@ impl History {
         for s in &mut stats {
             s.open = 0;
             s.foreign = 0;
+            s.container = 0;
         }
         for &id in &self.routes.live {
             let route = &self.routes.routes[id as usize];
@@ -662,11 +683,18 @@ impl History {
                 self.settlements[route.from as usize].civ as usize,
                 self.settlements[route.to as usize].civ as usize,
             );
+            let container = self.container_route(route.kind, route.from, route.to);
             stats[a].open = stats[a].open.saturating_add(1);
             if a != b {
                 stats[b].open = stats[b].open.saturating_add(1);
                 stats[a].foreign = stats[a].foreign.saturating_add(1);
                 stats[b].foreign = stats[b].foreign.saturating_add(1);
+            }
+            if container {
+                stats[a].container = stats[a].container.saturating_add(1);
+                if a != b {
+                    stats[b].container = stats[b].container.saturating_add(1);
+                }
             }
         }
         for &civ in &self.alive {
@@ -909,7 +937,7 @@ impl History {
             from: a,
             to: b,
             points,
-            traffic: self.traffic_of(a, b),
+            traffic: self.traffic_of(kind, a, b),
             opened_year: self.year,
             closed_year: None,
         });
@@ -1058,6 +1086,47 @@ impl History {
     }
 
     // ---- The story ----
+
+    /// Tells once when a sea lane starts carrying containers between modern ports.
+    fn tell_container(&mut self, route: &Route, id: u16) {
+        if self.routes.container_told.len() >= 8 {
+            return;
+        }
+        if !self.container_route(route.kind, route.from, route.to) {
+            return;
+        }
+        let sa = &self.settlements[route.from as usize];
+        let sb = &self.settlements[route.to as usize];
+        let (ca, cb) = (sa.civ, sb.civ);
+        let fresh = self.routes.container_told.insert(ca);
+        let fresh_b = cb != ca && self.routes.container_told.insert(cb);
+        if !fresh && !fresh_b {
+            return;
+        }
+        let (ta, tb) = (format!("*{}*", sa.name), format!("*{}*", sb.name));
+        let (na, nb) = (
+            format!("*{}*", self.civ(ca).name),
+            format!("*{}*", self.civ(cb).name),
+        );
+        let region = sa.region;
+        let civs = if ca == cb { vec![ca] } else { vec![ca, cb] };
+        let variants = if ca == cb {
+            vec![
+                format!("{na} began container shipping from {ta} to {tb}."),
+                format!("Containers crossed the sea from {ta} to {tb} for {na}."),
+                format!("Stacked boxes moved by sea from {ta} to {tb} for {na}."),
+            ]
+        } else {
+            vec![
+                format!("{na} and {nb} began container shipping between {ta} and {tb}."),
+                format!("Containers crossed the sea from {ta} to {tb} for {na} and {nb}."),
+                format!("{ta} and {tb} began container shipping for {na} and {nb}."),
+            ]
+        };
+        let pick = id as usize + (self.year - START_YEAR) as usize;
+        let text = fit(&variants, pick);
+        self.log(event::ECONOMY, &civs, region, false, text);
+    }
 
     fn tell_opening(&mut self, id: u16) {
         let route = self.routes.routes[id as usize].clone();

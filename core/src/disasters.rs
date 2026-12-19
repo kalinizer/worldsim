@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::{
     contract::{age, biome, event, land_state, site_kind, stage, status},
+    economy::Good,
     effects::Effect,
     hash::StateHasher,
     history::{History, trace},
@@ -91,6 +92,9 @@ pub struct DisasterState {
     /// Years of locusts left, and what they leave of the harvest.
     pest_left: Vec<u8>,
     pest_food: Vec<f64>,
+    /// Years of cattle plague left, and what they leave of the herds.
+    cattle_left: Vec<u8>,
+    cattle_food: Vec<f64>,
     // Per civ.
     unrest: Vec<f64>,
     /// Year until which, and by how much, survivors of a great plague earn more.
@@ -135,12 +139,14 @@ impl DisasterState {
                 self.sick_left[region],
                 self.ash_left[region],
                 self.pest_left[region],
+                self.cattle_left[region],
             ]);
             hasher.u16(self.sick_by[region]);
             hasher.f64(self.rate[region]);
             hasher.i32(self.immune_until[region]);
             hasher.f64(self.ash_food[region]);
             hasher.f64(self.pest_food[region]);
+            hasher.f64(self.cattle_food[region]);
         }
         for &value in &self.unrest {
             hasher.f64(value);
@@ -187,6 +193,8 @@ impl History {
         state.ash_food = vec![1.0; slots];
         state.pest_left = vec![0; slots];
         state.pest_food = vec![1.0; slots];
+        state.cattle_left = vec![0; slots];
+        state.cattle_food = vec![1.0; slots];
         // The ground shakes along the borders of the plates, and at times in old mountains.
         state.faults = (1..slots as u16)
             .filter(|&r| {
@@ -274,6 +282,7 @@ impl History {
     pub fn strike(&mut self) {
         self.fade_ash();
         self.fade_pests();
+        self.fade_cattle();
         self.wake_volcanoes();
         let (quake, wave) = (
             self.dice.disasters.chance(0.012),
@@ -290,6 +299,9 @@ impl History {
         self.measure_unrest();
         if self.dice.disasters.chance(0.012) {
             self.swarm();
+        }
+        if self.dice.disasters.chance(0.01) {
+            self.cattle_plague();
         }
     }
 
@@ -356,6 +368,17 @@ impl History {
                 self.disasters.pest_left[region] -= 1;
                 if self.disasters.pest_left[region] == 0 {
                     self.disasters.pest_food[region] = 1.0;
+                }
+            }
+        }
+    }
+
+    fn fade_cattle(&mut self) {
+        for region in 1..self.owner.len() {
+            if self.disasters.cattle_left[region] > 0 {
+                self.disasters.cattle_left[region] -= 1;
+                if self.disasters.cattle_left[region] == 0 {
+                    self.disasters.cattle_food[region] = 1.0;
                 }
             }
         }
@@ -688,6 +711,63 @@ impl History {
             _ => {
                 format!("The crops around {place} were eaten by locusts, and {names} went hungry.")
             }
+        });
+    }
+
+    // ---- Cattle plagues ----
+
+    /// Whether a region keeps herds on open pasture or horses.
+    fn pastoral(&self, region: u16) -> bool {
+        matches!(
+            self.world.regions[region as usize].biome,
+            biome::STEPPE | biome::GRASSLAND
+        ) || self.holds(region, Good::Horses)
+    }
+
+    /// A cattle plague sickens the herds of a pastoral stretch for a few years.
+    fn cattle_plague(&mut self) {
+        let slots = self.owner.len() as u16;
+        let centers: Vec<u16> = (1..slots)
+            .filter(|&region| self.people[region as usize] >= 200.0 && self.pastoral(region))
+            .collect();
+        if centers.is_empty() {
+            return;
+        }
+        let center = *self.dice.disasters.pick(&centers);
+        let dice = &mut self.dice.disasters;
+        let radius = dice.range(18.0, 36.0);
+        let years = dice.between(2, 4) as u8;
+        let bite = dice.range(0.45, 0.7);
+        let mut tally: BTreeMap<u16, f64> = BTreeMap::new();
+        for region in 1..slots {
+            let slot = region as usize;
+            if self.people[slot] < 1.0 || !self.pastoral(region) {
+                continue;
+            }
+            let reach = self.distance(center, region) / radius;
+            if reach > 1.0 {
+                continue;
+            }
+            let left = &mut self.disasters.cattle_left[slot];
+            *left = (*left).max(years);
+            let food = bite + (1.0 - bite) * reach;
+            let now = &mut self.disasters.cattle_food[slot];
+            *now = now.min(food);
+            let owner = self.owner[slot];
+            if owner != 0 {
+                *tally.entry(owner).or_default() += self.people[slot];
+            }
+        }
+        let civs = self.worst_hit(&tally, 2);
+        if civs.is_empty() {
+            return;
+        }
+        let place = self.region_name(center).to_owned();
+        let variant = self.dice.disasters.below(3);
+        self.report(&civs, center, false, |names| match variant {
+            0 => format!("A cattle plague struck the herds of {names} near {place}."),
+            1 => format!("Cattle plague spread through the herds of {names} around {place}."),
+            _ => format!("The cattle plague reached {place}, and the herds of {names} sickened."),
         });
     }
 
@@ -1190,6 +1270,7 @@ impl History {
             if self.disasters.sick_left[region] > 0
                 || self.disasters.ash_left[region] > 0
                 || self.disasters.pest_left[region] > 0
+                || self.disasters.cattle_left[region] > 0
             {
                 afflicted[owner] += 1;
             }
@@ -1251,6 +1332,7 @@ impl History {
         let slot = region as usize;
         let ash = self.disasters.ash_food.get(slot).copied().unwrap_or(1.0);
         let pest = self.disasters.pest_food.get(slot).copied().unwrap_or(1.0);
-        ash * pest
+        let cattle = self.disasters.cattle_food.get(slot).copied().unwrap_or(1.0);
+        ash * pest * cattle
     }
 }

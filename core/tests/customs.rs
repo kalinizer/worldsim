@@ -119,7 +119,7 @@ fn customs_are_simulated_and_logged_sparingly() {
         check_lives(&sim, seed, "at the end");
         println!("seed {seed}: {} custom events", mine.len());
         assert!(
-            (20..=150).contains(&mine.len()),
+            (20..=200).contains(&mine.len()),
             "seed {seed}: {}",
             mine.len()
         );

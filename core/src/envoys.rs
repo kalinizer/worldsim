@@ -54,10 +54,11 @@ mod told {
     pub const FRIEND: u8 = 24;
     pub const HANDBACK: u8 = 25;
     pub const JOIN: u8 = 26;
+    pub const IMMUNITY: u8 = 27;
 }
 
 /// Years that must pass between two stories of a kind: anywhere in the world, and about one realm.
-const GAPS: [(i32, i32); 27] = [
+const GAPS: [(i32, i32); 28] = [
     (200, 400),
     (40, 150),
     (100, 300),
@@ -85,6 +86,7 @@ const GAPS: [(i32, i32); 27] = [
     (200, 500),
     (0, 0),
     (100, 400),
+    (150, 400),
 ];
 
 /// Where the pairs live in a year of ten: each thread looks at a pair once in so many years.
@@ -109,6 +111,7 @@ const WHY_INSULT: &str = "an insult it would not forgive";
 const WHY_MARRIAGE: &str = "a marriage that ended in shame";
 const WHY_VILLAGE: &str = "a village lost at the treaty table";
 const WHY_PORT: &str = "a port kept past the lease";
+const WHY_IMMUNITY: &str = "its envoy was seized under safe conduct";
 
 /// A wrong one realm holds against another, which makes it likelier to attack.
 struct Grievance {
@@ -671,6 +674,7 @@ impl History {
                 continue;
             }
             self.envoy_embassies(key);
+            self.envoy_immunity(key);
             self.envoy_insult(key);
             self.envoy_trade_deal(key);
             self.envoy_exchange(key);
@@ -822,6 +826,56 @@ impl History {
             let place = self.region_name(dispute.region);
             Some((dispute.event, fit("the claim to ", place)))
         })
+    }
+
+    // ---- 514 Diplomatic immunity ----
+
+    /// Envoys usually travel under immunity. Rarely a court breaks it, and the insult lasts.
+    fn envoy_immunity(&mut self, key: (u16, u16)) {
+        if !self.envoy_due(key, 5) {
+            return;
+        }
+        let (a, b) = key;
+        let ab = self.envoy_has_embassy(a, b);
+        let ba = self.envoy_has_embassy(b, a);
+        if !ab && !ba {
+            return;
+        }
+        if !self.dice.envoys.chance(0.006) {
+            return;
+        }
+        let (from, to) = if ab && ba {
+            if self.dice.envoys.chance(0.5) {
+                (a, b)
+            } else {
+                (b, a)
+            }
+        } else if ab {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        let (x, y) = (self.envoy_name(from), self.envoy_name(to));
+        self.envoy_warm(from, to, -0.25);
+        let texts = vec![
+            format!("An envoy of *{x}* was seized in *{y}*, and *{x}* demanded justice."),
+            format!("*{y}* violated the immunity of an envoy of *{x}*, and *{x}* protested."),
+            format!("An envoy of *{x}* was held by force in *{y}*, against the custom of realms."),
+            format!("An envoy of *{x}* was harmed in *{y}* under its safe conduct."),
+        ];
+        let region = self.envoy_region(to);
+        let why = "the immunity of envoys was violated";
+        let said = self.envoy_tell(
+            told::IMMUNITY,
+            event::DIPLOMACY,
+            &[from, to],
+            region,
+            false,
+            &texts,
+            0,
+            why,
+        );
+        self.envoy_grievance(from, to, 30, said, 2.0, WHY_IMMUNITY);
     }
 
     // ---- 478 Insults ----
