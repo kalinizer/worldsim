@@ -9,7 +9,7 @@ test("the graphs panel shows the world in numbers", async ({ page }) => {
   await page.keyboard.press("g");
   const panel = page.locator("#graphs-panel");
   await expect(panel).toBeVisible();
-  await expect(panel.locator("figure.gr-chart")).toHaveCount(7);
+  await expect(panel.locator("figure.gr-chart")).toHaveCount(8);
   await expect(panel.locator(".gr-fig")).toHaveCount(5);
   for (const path of await panel.locator(".gr-pop").all()) expect(await path.getAttribute("d")).toMatch(/^M/);
   // Every chart has a text alternative.

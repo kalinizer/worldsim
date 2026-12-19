@@ -208,6 +208,10 @@
   stroke: var(--allied);
 }
 
+.gr-age {
+  stroke: var(--allied);
+}
+
 .gr-temp {
   stroke: var(--text-secondary);
   stroke-width: 1;

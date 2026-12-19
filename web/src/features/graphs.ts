@@ -280,6 +280,7 @@ export function setUp(world: World): Feature {
     gap: new Chart("gr-gap", "Wealth per head: richest and poorest civilization"),
     civs: new Chart("gr-civs", "Number of civilizations"),
     settlements: new Chart("gr-set", "Number of settlements"),
+    age: new Chart("gr-age", "Furthest age reached"),
     temperature: new Chart("gr-temp", "Temperature, compared with the usual"),
     rivals: new Chart("gr-top", "The five biggest civilizations, last 600 years"),
   };
@@ -297,6 +298,8 @@ export function setUp(world: World): Feature {
   charts.civs.series.append(civLine);
   const setLine = s("path", { class: "gr-line gr-set" });
   charts.settlements.series.append(setLine);
+  const ageLine = s("path", { class: "gr-line gr-age" });
+  charts.age.series.append(ageLine);
   const clipUp = s("clipPath", { id: "gr-up" }, s("rect"));
   const clipDown = s("clipPath", { id: "gr-down" }, s("rect"));
   const warm = s("path", { class: "gr-warm", "clip-path": "url(#gr-up)" });
@@ -470,6 +473,16 @@ export function setUp(world: World): Feature {
       chart.describe(describe(yearList, stats.map(pick), plain));
     }
 
+    // Furthest age
+    const ageChart = charts.age;
+    const ageName = (value: number): string => AGES[Math.round(value)] ?? String(value);
+    const ageY = ageChart.begin(context, years, 0, AGES.length - 1, false, ageName);
+    ageLine.setAttribute("d", linePath(n, x, (i) => ageY(stats[i]!.furthestAge)));
+    ageChart.label(0, "age", right, n ? ageY(stats[n - 1]!.furthestAge) : TOP, "var(--allied)");
+    ageChart.hideLabels(1);
+    ageChart.note.textContent = "The most advanced age any civilization has reached.";
+    ageChart.describe(describe(yearList, stats.map((stat) => stat.furthestAge), ageName));
+
     // Temperature
     const tempChart = charts.temperature;
     let cool = 0;
@@ -601,6 +614,7 @@ export function setUp(world: World): Feature {
     charts.gap.value.textContent = `richest ${plain(at.richest)} · poorest ${plain(at.poorest)}`;
     charts.civs.value.textContent = String(at.civs);
     charts.settlements.value.textContent = String(at.settlements);
+    charts.age.value.textContent = AGES[Math.round(at.furthestAge)] ?? String(at.furthestAge);
     charts.temperature.value.textContent = signed(at.temperature);
     const row = nearest(rivalRows.years.map((y) => ({ year: y }) as Stat), at.year);
     const lead = row < 0 ? undefined : rivalRows.values.map((values, k) => ({ id: rivalRows.ids[k]!, v: values[row]! })).filter((e) => !Number.isNaN(e.v)).sort((a, b) => b.v - a.v)[0];
