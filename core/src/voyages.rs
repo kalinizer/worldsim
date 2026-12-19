@@ -11,8 +11,15 @@ use crate::{
     contract::{age, event, person_kind, size, stage, status},
     effects::Effect,
     hash::StateHasher,
-    history::{Civ, History},
+    history::{Civ, History, trace},
 };
+
+/// Years a colony must stand before war or disaster can cut it off.
+const COLONY_MATURES: i32 = 10;
+/// Years a lost colony stays out of contact before ships find it again.
+const LOST_YEARS: i32 = 200;
+/// Cap on colonies out of contact at once, so the story stays rare.
+const MAX_LOST: usize = 3;
 
 /// Overseas land of one realm, still part of it.
 pub struct Colony {
@@ -23,6 +30,16 @@ pub struct Colony {
     pub founded: i32,
     /// Regions it must hold before it can stand alone.
     pub need: u32,
+}
+
+/// A colony cut off from its mother by war or disaster, waiting to be found again.
+struct LostColony {
+    mother: u16,
+    land: u16,
+    seat: u16,
+    founded: i32,
+    need: u32,
+    since: i32,
 }
 
 /// A colony that became a realm of its own but still answers to its mother.
@@ -49,6 +66,7 @@ pub struct VoyageState {
     /// Pairs of landmasses (lower first) whose peoples have met.
     met: BTreeSet<(u16, u16)>,
     colonies: Vec<Colony>,
+    lost: Vec<LostColony>,
     subjects: Vec<Subject>,
     plagues: Vec<Plague>,
     /// Civs that learn faster until the given year, after meeting a stronger people.
@@ -76,6 +94,14 @@ impl VoyageState {
             hasher.u16(c.seat);
             hasher.i32(c.founded);
             hasher.u32(c.need);
+        }
+        for c in &self.lost {
+            hasher.u16(c.mother);
+            hasher.u16(c.land);
+            hasher.u16(c.seat);
+            hasher.i32(c.founded);
+            hasher.u32(c.need);
+            hasher.i32(c.since);
         }
         for s in &self.subjects {
             hasher.u16(s.child);
@@ -129,7 +155,9 @@ impl History {
             }
         }
         self.grow_colonies();
+        self.lose_colonies();
         self.raise_colonies();
+        self.find_lost_colonies();
         self.restless_subjects();
     }
 
@@ -393,7 +421,8 @@ impl History {
             .colonies
             .iter()
             .filter(|c| c.mother == id)
-            .count();
+            .count()
+            + self.voyages.lost.iter().filter(|c| c.mother == id).count();
         if civ.age < age::SAIL || civ.stability < 0.35 || civ.regions < 10 || mine >= 4 {
             return;
         }
@@ -416,6 +445,11 @@ impl History {
                 || self
                     .voyages
                     .colonies
+                    .iter()
+                    .any(|c| c.mother == id && c.land == land)
+                || self
+                    .voyages
+                    .lost
                     .iter()
                     .any(|c| c.mother == id && c.land == land)
             {
@@ -596,6 +630,145 @@ impl History {
                 _ => format!("The colony of *{name}* spread to *{place}*."),
             };
             self.log(event::FOUNDING, &[mother], region, false, text);
+        }
+    }
+
+    fn place_at(&self, region: u16) -> String {
+        let town = self.settled[region as usize];
+        if town == 0 {
+            self.region_name(region).to_owned()
+        } else {
+            self.settlements[town as usize].name.clone()
+        }
+    }
+
+    fn colony_at_war(&self, mother: u16) -> bool {
+        self.pacts
+            .iter()
+            .any(|(&(a, b), pact)| (a == mother || b == mother) && pact.war.is_some())
+    }
+
+    fn colony_struck(&self, mother: u16, seat: u16) -> bool {
+        let home = self.civ(mother).home;
+        self.drought[seat as usize] > 0
+            || self.ruin[seat as usize] > 0.2
+            || self.drought[home as usize] > 0
+            || self.ruin[home as usize] > 0.2
+            || self.trace_of(trace::HUNGER, u32::from(mother), 15) != 0
+            || self.trace_of(trace::UPHEAVAL, u32::from(mother), 15) != 0
+    }
+
+    /// War or disaster severs a mature colony from its mother.
+    fn lose_colonies(&mut self) {
+        if self.voyages.lost.len() >= MAX_LOST {
+            return;
+        }
+        let mut index = 0;
+        while index < self.voyages.colonies.len() {
+            let (mother, land, seat, founded, need) = {
+                let c = &self.voyages.colonies[index];
+                (c.mother, c.land, c.seat, c.founded, c.need)
+            };
+            if !self.is_alive(mother) || self.year - founded < COLONY_MATURES {
+                index += 1;
+                continue;
+            }
+            let home_land = self.land_of(self.civ(mother).home);
+            let held = (1..self.owner.len())
+                .any(|r| self.owner[r] == mother && self.land_of(r as u16) == land);
+            if !held || home_land == land {
+                index += 1;
+                continue;
+            }
+            let war = self.colony_at_war(mother);
+            let struck = !war && self.colony_struck(mother, seat);
+            if (!war && !struck) || !self.dice.voyages.chance(0.06) {
+                index += 1;
+                continue;
+            }
+            let place = self.place_at(seat);
+            let name = self.civ(mother).name.clone();
+            let text = if war {
+                match self.dice.voyages.below(3) {
+                    0 => format!("War cut off the colony of *{place}* from *{name}*."),
+                    1 => format!("*{name}* was cut off from its colony at *{place}* by war."),
+                    _ => format!("The war left *{name}* cut off from its colony at *{place}*."),
+                }
+            } else {
+                match self.dice.voyages.below(3) {
+                    0 => format!("Disaster cut off the colony of *{place}* from *{name}*."),
+                    1 => {
+                        format!("*{name}* was cut off from its colony at *{place}* after disaster.")
+                    }
+                    _ => {
+                        format!("The disaster left *{name}* cut off from its colony at *{place}*.")
+                    }
+                }
+            };
+            let event = self.log(event::POLITICS, &[mother], seat, false, text);
+            self.mark_key(mother, event);
+            self.voyages.colonies.remove(index);
+            let year = self.year;
+            self.voyages.lost.push(LostColony {
+                mother,
+                land,
+                seat,
+                founded,
+                need,
+                since: year,
+            });
+            if self.voyages.lost.len() >= MAX_LOST {
+                break;
+            }
+        }
+    }
+
+    /// Ships reach a lost colony again after two centuries out of contact.
+    fn find_lost_colonies(&mut self) {
+        let mut index = 0;
+        while index < self.voyages.lost.len() {
+            let (mother, land, seat, need, since) = {
+                let c = &self.voyages.lost[index];
+                (c.mother, c.land, c.seat, c.need, c.since)
+            };
+            let alive = self.is_alive(mother);
+            let held = alive
+                && (1..self.owner.len())
+                    .any(|r| self.owner[r] == mother && self.land_of(r as u16) == land);
+            let gone = !alive || !held || self.owner[seat as usize] != mother;
+            if gone {
+                self.voyages.lost.remove(index);
+                continue;
+            }
+            if self.year - since < LOST_YEARS {
+                index += 1;
+                continue;
+            }
+            let years = self.year - since;
+            let place = self.place_at(seat);
+            let name = self.civ(mother).name.clone();
+            let text = match self.dice.voyages.below(3) {
+                0 => format!(
+                    "*{name}* found its lost colony at *{place}* again after {years} years."
+                ),
+                1 => format!(
+                    "Ships of *{name}* reached the lost colony of *{place}* after {years} years."
+                ),
+                _ => format!(
+                    "After {years} years, *{name}* found *{place}*, its lost colony, again."
+                ),
+            };
+            let event = self.log(event::EXPLORATION, &[mother], seat, true, text);
+            self.mark_key(mother, event);
+            self.voyages.lost.remove(index);
+            let year = self.year;
+            self.voyages.colonies.push(Colony {
+                mother,
+                land,
+                seat,
+                founded: year,
+                need,
+            });
         }
     }
 
@@ -805,6 +978,7 @@ impl History {
         }
         let alive = self.alive.clone();
         self.voyages.colonies.retain(|c| alive.contains(&c.mother));
+        self.voyages.lost.retain(|c| alive.contains(&c.mother));
     }
 
     fn is_overlord(&self, civ: u16) -> bool {

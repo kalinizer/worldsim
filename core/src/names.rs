@@ -285,14 +285,31 @@ impl Namer {
     }
 
     fn unique(&mut self, make: impl Fn(&mut Rng) -> String) -> String {
+        self.unique_where(make, |_| true)
+    }
+
+    fn unique_clean(&mut self, make: impl Fn(&mut Rng) -> String) -> String {
+        self.unique_where(make, is_pronounceable)
+    }
+
+    fn unique_where(
+        &mut self,
+        make: impl Fn(&mut Rng) -> String,
+        accept: impl Fn(&str) -> bool,
+    ) -> String {
         for _ in 0..40 {
             let name = make(&mut self.rng);
-            if self.used.insert(name.clone()) {
+            if accept(&name) && self.used.insert(name.clone()) {
                 return name;
             }
         }
-        // Every easy name is taken, so number one of them.
-        let base = make(&mut self.rng);
+        // Every easy name is taken or hard to say, so number a clear one.
+        let base = loop {
+            let name = make(&mut self.rng);
+            if accept(&name) {
+                break name;
+            }
+        };
         let name = (2u32..)
             .map(|number| format!("{base} {}", roman(number)))
             .find(|name| !self.used.contains(name))
@@ -301,8 +318,17 @@ impl Namer {
         name
     }
 
+    fn clean(&mut self, make: impl Fn(&mut Rng) -> String) -> String {
+        loop {
+            let name = make(&mut self.rng);
+            if is_pronounceable(&name) {
+                return name;
+            }
+        }
+    }
+
     pub fn world(&mut self) -> String {
-        self.unique(|rng| {
+        self.unique_clean(|rng| {
             let start = rng.pick(WORLD_STARTS);
             let middle = if rng.below(2) == 0 {
                 ""
@@ -316,7 +342,7 @@ impl Namer {
 
     pub fn place(&mut self, culture: u8) -> String {
         let parts = &TABLE[culture as usize];
-        self.unique(|rng| {
+        self.unique_clean(|rng| {
             join(
                 rng.pick(parts.starts),
                 rng.pick(parts.middles),
@@ -345,7 +371,7 @@ impl Namer {
 
     pub fn people(&mut self, culture: u8) -> String {
         let parts = &TABLE[culture as usize];
-        self.unique(|rng| {
+        self.unique_clean(|rng| {
             join(
                 rng.pick(parts.starts),
                 rng.pick(parts.middles),
@@ -404,8 +430,9 @@ pub const HOMELANDS: [&[u8]; CULTURES as usize] = {
 impl Namer {
     /// A first name. Unlike places and peoples, two persons may share one.
     pub fn person(&mut self, culture: u8) -> String {
-        let start = self.rng.pick(TABLE[culture as usize].starts);
-        join(start, "", self.rng.pick(PERSON_ENDS[culture as usize]))
+        let starts = TABLE[culture as usize].starts;
+        let ends = PERSON_ENDS[culture as usize];
+        self.clean(|rng| join(rng.pick(starts), "", rng.pick(ends)))
     }
 
     /// Any other name that must never repeat, such as a faith or a language.
@@ -416,11 +443,13 @@ impl Namer {
     /// A family name. Two families may share one, though seldom.
     pub fn house(&mut self, culture: u8) -> String {
         let parts = &TABLE[culture as usize];
-        join(
-            self.rng.pick(parts.starts),
-            self.rng.pick(parts.middles),
-            self.rng.pick(parts.place_ends),
-        )
+        self.clean(|rng| {
+            join(
+                rng.pick(parts.starts),
+                rng.pick(parts.middles),
+                rng.pick(parts.place_ends),
+            )
+        })
     }
 }
 
@@ -439,6 +468,25 @@ fn join(start: &str, middle: &str, end: &str) -> String {
 
 fn is_vowel(letter: char) -> bool {
     matches!(letter, 'a' | 'e' | 'i' | 'o' | 'u' | 'y')
+}
+
+/// A generated word is easy to say when it has a vowel and no run of more
+/// than three consonants.
+fn is_pronounceable(name: &str) -> bool {
+    let mut has_vowel = false;
+    let mut consonants = 0u8;
+    for letter in name.chars().map(|letter| letter.to_ascii_lowercase()) {
+        if is_vowel(letter) {
+            has_vowel = true;
+            consonants = 0;
+        } else {
+            consonants += 1;
+            if consonants > 3 {
+                return false;
+            }
+        }
+    }
+    has_vowel
 }
 
 pub fn roman(mut number: u32) -> String {

@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    contract::{Telling, age, event, site_kind, size, stage},
-    diplomacy::pair,
+    contract::{Telling, age, event, land_state, site_kind, size, stage},
+    diplomacy::{pair, year_text},
     effects::Effect,
     hash::StateHasher,
     history::History,
@@ -20,8 +20,27 @@ const MOST_RELICS: u8 = 10;
 const MOST_MYTHS: usize = 40;
 const MOST_RETOLD: u8 = 40;
 const MOST_TELLINGS: usize = 6;
+const MOST_ECHOES: u8 = 60;
+const ECHO_GAP: i32 = 60;
+const ECHO_COOLDOWN: i32 = 90;
 const GRUDGE_YEARS: i32 = 150;
 const TEXT_LIMIT: usize = 120;
+
+// Echo kinds 0 to 7 are regional afflictions; 8 is a civ losing its capital.
+const ECHO_REVOLT: u8 = 6;
+const ECHO_CAPITAL: u8 = 8;
+
+/// A regional affliction that can echo: kind, region state bit, and its story name.
+const AFFLICTIONS: [(u8, u8, &str); 8] = [
+    (0, land_state::DROUGHT, "the drought"),
+    (1, land_state::PLAGUE, "the plague"),
+    (2, land_state::FROZEN, "the killing frost"),
+    (3, land_state::FLOODED, "the flood"),
+    (4, land_state::SMOG, "the smog"),
+    (5, land_state::FALLOUT, "the fallout"),
+    (ECHO_REVOLT, land_state::REVOLT, "the revolt"),
+    (7, land_state::ASH, "the ash fall"),
+];
 
 // What a myth has picked up so far.
 const NUM: u8 = 1;
@@ -422,6 +441,12 @@ pub struct MemoryState {
     plague: u32,
     plague_year: i32,
     last_events: u32,
+    /// The previous year's region state bits.
+    land: Vec<u8>,
+    /// Last year each affliction or lost capital hit, keyed by kind and region or civ.
+    echoes: BTreeMap<u32, i32>,
+    echo_count: u8,
+    echo_year: i32,
 }
 
 impl MemoryState {
@@ -498,6 +523,15 @@ impl MemoryState {
         hasher.u32(self.plague);
         hasher.i32(self.plague_year);
         hasher.u32(self.last_events);
+        for &bits in &self.land {
+            hasher.bytes(&[bits]);
+        }
+        for (&key, &year) in &self.echoes {
+            hasher.u32(key);
+            hasher.i32(year);
+        }
+        hasher.bytes(&[self.echo_count]);
+        hasher.i32(self.echo_year);
     }
 }
 
@@ -549,6 +583,7 @@ impl History {
     pub fn remember(&mut self) {
         let year = self.year;
         self.observe();
+        self.echo_regions();
         self.make_ruins();
         self.build_on_ruins();
         self.sweep_ruins();
@@ -626,6 +661,7 @@ impl History {
                 Some((key, snap))
             })
             .collect();
+        self.memory.land.clone_from(&self.state);
     }
 
     /// The most notable event of this year that involves all of these civs.
@@ -648,6 +684,19 @@ impl History {
     fn choose_text(&mut self, options: Vec<String>) -> String {
         let index = self.dice.memory.below(options.len() as u32);
         options.into_iter().nth(index as usize).unwrap_or_default()
+    }
+
+    /// Picks one of the options that fits the event text limit, or None if none do.
+    fn choose_fitting(&mut self, options: Vec<String>) -> Option<String> {
+        let fits: Vec<String> = options
+            .into_iter()
+            .filter(|text| text.chars().count() <= TEXT_LIMIT)
+            .collect();
+        if fits.is_empty() {
+            None
+        } else {
+            Some(self.choose_text(fits))
+        }
     }
 
     fn tell(&mut self, civ: u16, event: Option<u32>, options: Vec<String>) {
@@ -805,6 +854,7 @@ impl History {
             let region = self.settlements[old_capital as usize].region;
             self.legend(SACK, id, winner, region, place, 0.0, 5.0);
         }
+        self.echo_capital_lost(id, winner, old_capital);
     }
 
     fn new_realm(&mut self, id: u16) {
@@ -922,6 +972,95 @@ impl History {
                 self.legend(WAR, winner, loser, region, place, n, f64::from(years));
             }
         }
+    }
+
+    // ---- Echoes ----
+
+    /// The first year of a new rise of an affliction, or of a lost capital, marks a repeat.
+    fn echo_due(&mut self, key: u32) -> Option<i32> {
+        let year = self.year;
+        let earlier = self.memory.echoes.insert(key, year)?;
+        if year - earlier < ECHO_GAP {
+            return None;
+        }
+        if self.memory.echo_count >= MOST_ECHOES {
+            return None;
+        }
+        if self.memory.echo_count > 0 && year - self.memory.echo_year < ECHO_COOLDOWN {
+            return None;
+        }
+        Some(earlier)
+    }
+
+    fn note_echo(&mut self) {
+        self.memory.echo_count += 1;
+        self.memory.echo_year = self.year;
+    }
+
+    fn echo_regions(&mut self) {
+        for region in 1..self.state.len() {
+            let now = self.state[region];
+            let before = self.memory.land.get(region).copied().unwrap_or(0);
+            let fresh = now & !before;
+            if fresh == 0 {
+                continue;
+            }
+            let owner = self.owner[region];
+            if owner == 0 || !self.is_alive(owner) {
+                continue;
+            }
+            for (kind, bit, noun) in AFFLICTIONS {
+                if fresh & bit != 0 {
+                    self.echo_region(kind, region as u16, owner, noun);
+                }
+            }
+        }
+    }
+
+    fn echo_region(&mut self, kind: u8, region: u16, civ: u16, noun: &'static str) {
+        let key = (u32::from(kind) << 16) | u32::from(region);
+        let Some(earlier) = self.echo_due(key) else {
+            return;
+        };
+        let when = year_text(earlier);
+        let name = self.civ(civ).name.clone();
+        let place = self.region_name(region).to_owned();
+        let options = vec![
+            format!("As in {when}, {noun} returned to *{name}* in {place}."),
+            format!("In {place}, *{name}* met {noun} again, as in {when}."),
+            format!("History repeated in {place}: *{name}* faced {noun} again, as in {when}."),
+            format!("As in {when}, {place} felt {noun} once more under *{name}*."),
+        ];
+        let Some(text) = self.choose_fitting(options) else {
+            return;
+        };
+        let kind_event = if kind == ECHO_REVOLT {
+            event::POLITICS
+        } else {
+            event::DISASTER
+        };
+        self.log(kind_event, &[civ], region, false, text);
+        self.note_echo();
+    }
+
+    fn echo_capital_lost(&mut self, civ: u16, winner: u16, old_capital: u16) {
+        let key = (u32::from(ECHO_CAPITAL) << 16) | u32::from(civ);
+        let Some(earlier) = self.echo_due(key) else {
+            return;
+        };
+        let when = year_text(earlier);
+        let (l, w) = (self.civ(civ).name.clone(), self.civ(winner).name.clone());
+        let options = vec![
+            format!("As in {when}, *{l}* lost its capital to *{w}* again."),
+            format!("*{w}* took the capital of *{l}* once more, as in {when}."),
+            format!("History repeated: *{w}* took the capital of *{l}* again, as in {when}."),
+        ];
+        let Some(text) = self.choose_fitting(options) else {
+            return;
+        };
+        let region = self.settlements[old_capital as usize].region;
+        self.log(event::WAR, &[civ, winner], region, false, text);
+        self.note_echo();
     }
 
     fn look_for_plague(&mut self) {

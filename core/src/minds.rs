@@ -72,6 +72,62 @@ impl History {
                 self.think(id, gone);
             }
         }
+        self.border_incidents();
+    }
+
+    /// How much a shared border rubs two realms the wrong way, 0 to 1.
+    /// Long borders and different cultures make for more quarrels.
+    pub fn border_friction(&self, a: u16, b: u16) -> f64 {
+        let Some(pact) = self.pacts.get(&pair(a, b)) else {
+            return 0.0;
+        };
+        if pact.border == 0 {
+            return 0.0;
+        }
+        let length = (f64::from(pact.border) / 48.0).min(1.0);
+        let culture = if self.civ(a).culture == self.civ(b).culture {
+            0.35
+        } else {
+            1.0
+        };
+        (length * culture).min(1.0)
+    }
+
+    /// A few sober words now and then about a border that keeps rubbing.
+    fn border_incidents(&mut self) {
+        if self.year.rem_euclid(5) != 0 {
+            return;
+        }
+        let keys: Vec<(u16, u16)> = self.pacts.keys().copied().collect();
+        for key in keys {
+            let Some(pact) = self.pacts.get(&key) else {
+                continue;
+            };
+            if pact.border == 0
+                || pact.status == status::WAR
+                || !self.is_alive(key.0)
+                || !self.is_alive(key.1)
+                || self.civ(key.0).stage == stage::TRIBE
+                || self.civ(key.1).stage == stage::TRIBE
+            {
+                continue;
+            }
+            let focus = pact.focus;
+            let friction = self.border_friction(key.0, key.1);
+            if friction < 0.25 || !self.dice.minds.chance(0.012 * friction) {
+                continue;
+            }
+            let (a, b) = (self.civ(key.0).name.clone(), self.civ(key.1).name.clone());
+            let place = self.region_name(focus).to_owned();
+            let roll = self.dice.minds.below(4);
+            let text = match roll {
+                0 => format!("*{a}* and *{b}* traded insults along their border."),
+                1 => format!("Riders of *{a}* and *{b}* argued over the border near {place}."),
+                2 => format!("*{a}* accused *{b}* of grazing cattle across the border."),
+                _ => format!("A quarrel over {place} worsened the mood between *{a}* and *{b}*."),
+            };
+            self.log(event::DIPLOMACY, &[key.0, key.1], focus, false, text);
+        }
     }
 
     /// Puts a plan into a ruler's head from outside. See gods/.
@@ -127,7 +183,8 @@ impl History {
             } else {
                 1.0
             };
-            let danger = hostile * theirs / (mine + self.help_for(id, n));
+            let friction = self.border_friction(id, n);
+            let danger = hostile * theirs / (mine + self.help_for(id, n)) * (1.0 + 0.18 * friction);
             if danger > fear {
                 (fears, fear) = (n, danger);
             }
@@ -150,7 +207,12 @@ impl History {
             let want = if truce {
                 0.0
             } else {
-                (edge - 0.8).clamp(0.0, 1.6) * busy * bond * (0.35 + temper) * (1.0 - 0.4 * warmth)
+                (edge - 0.8).clamp(0.0, 1.6)
+                    * busy
+                    * bond
+                    * (0.35 + temper)
+                    * (1.0 - 0.4 * warmth)
+                    * (1.0 + 0.22 * friction)
             };
             if want > greed {
                 (prey, greed) = (n, want);
@@ -314,6 +376,7 @@ impl History {
         if ours.fears == b || theirs.fears == a {
             aim -= 0.06;
         }
+        aim -= 0.12 * self.border_friction(a, b);
         for (mind, other) in [(ours, b), (theirs, a)] {
             match mind.plan {
                 plan::CONQUER if mind.about == other => aim -= 0.22,

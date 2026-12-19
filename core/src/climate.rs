@@ -1,10 +1,10 @@
-//! Climate over the centuries, droughts and plagues.
+//! Climate over the centuries, droughts, little ice ages and plagues.
 //!
 //! Temperature is a slow natural wave plus a small random walk, plus the warming
-//! industry causes.
+//! industry causes. A little ice age chills one latitude band for a few decades.
 
 use crate::{
-    contract::{START_YEAR, age, biome, climate_era, event, land_state, stage},
+    contract::{HEIGHT, START_YEAR, age, biome, climate_era, event, land_state, stage},
     effects::Effect,
     hash::StateHasher,
     history::{History, trace},
@@ -27,18 +27,47 @@ const DIRT: [f64; 8] = [0.0, 0.0, 0.0, 0.0, 0.6, 1.0, 0.9, 0.12];
 /// Warming per year per unit of dirt, and the share the air gives back each year.
 const WARMING_RATE: f64 = 0.000_000_000_32;
 const AIR_CLEANS: f64 = 0.002_5;
+/// A little ice age: how often one may begin, how long it lasts and how hard it bites.
+const COLD_SPELL_CHANCE: f64 = 0.003;
+const COLD_SPELL_YEARS: (i32, i32) = (20, 45);
+const COLD_SPELL_DEPTH: (f64, f64) = (0.10, 0.18);
 
 /// What the climate remembers between years, next to `History::climate`.
 #[derive(Default)]
 pub struct Weather {
     told: u8,
     wave: Wave,
+    /// The little ice age under way, if any.
+    cold: Option<ColdSpell>,
 }
 
 impl Weather {
     pub fn hash(&self, hasher: &mut StateHasher) {
         hasher.bytes(&[self.told]);
+        match &self.cold {
+            Some(cold) => {
+                hasher.bytes(&[1, u8::from(cold.north)]);
+                hasher.i32(cold.until);
+                for value in [cold.low, cold.high, cold.depth] {
+                    hasher.f64(value);
+                }
+            }
+            None => hasher.bytes(&[0]),
+        }
     }
+}
+
+/// A cold spell over a latitude band in one hemisphere.
+#[derive(Clone, Copy, Default)]
+struct ColdSpell {
+    /// Last year the spell lasts.
+    until: i32,
+    /// Band of `latitude(region)` it grips.
+    low: f64,
+    high: f64,
+    /// Share of the harvest it takes at its worst.
+    depth: f64,
+    north: bool,
 }
 
 /// The natural wave of this world: lengths in years and where each wave starts.
@@ -111,6 +140,59 @@ impl History {
         }
     }
 
+    /// How much a cold spell takes from a region's harvest, 0 outside its band.
+    fn spell_grip(&self, cold: &ColdSpell, region: u16) -> f64 {
+        let north = f64::from(self.world.regions[region as usize].y) < f64::from(HEIGHT) * 0.5;
+        if north != cold.north {
+            return 0.0;
+        }
+        let lat = self.latitude(region);
+        if lat < cold.low || lat > cold.high {
+            return 0.0;
+        }
+        cold.depth
+    }
+
+    /// The grip of the cold spell under way this year, or 0.
+    fn cold_grip(&self, region: u16) -> f64 {
+        match &self.weather.cold {
+            Some(cold) if self.year < cold.until => self.spell_grip(cold, region),
+            _ => 0.0,
+        }
+    }
+
+    /// The people best placed to notice a cold spell: a realm in its band with the most
+    /// people, then any living people in the band, then anyone alive.
+    fn spell_witness(&self, cold: &ColdSpell) -> Option<(u16, u16)> {
+        let mut best: Option<(f64, u16, u16)> = None;
+        for region in 1..self.owner.len() as u16 {
+            if self.spell_grip(cold, region) <= 0.0 {
+                continue;
+            }
+            let civ = self.owner[region as usize];
+            if civ == 0 || !self.is_alive(civ) {
+                continue;
+            }
+            let people = self.people[region as usize];
+            if best.is_none_or(|(most, _, _)| people > most) {
+                best = Some((people, civ, region));
+            }
+        }
+        if let Some((_, civ, region)) = best {
+            return Some((civ, region));
+        }
+        if let Some(civ) = self
+            .alive
+            .iter()
+            .copied()
+            .find(|&id| self.spell_grip(cold, self.civ(id).home) > 0.0)
+        {
+            return Some((civ, self.civ(civ).home));
+        }
+        let civ = *self.alive.first()?;
+        Some((civ, self.civ(civ).home))
+    }
+
     pub fn climate_effect(&self, civ: u16) -> Effect {
         let t = self.climate.temperature;
         let mut stability = 0.0;
@@ -144,6 +226,10 @@ impl History {
             food *= 1.0 - 0.05 * (t - 1.5).max(0.0);
             food *= 1.0 - 0.08 * (t - 2.2).max(0.0) * (0.6 + dry);
         }
+        let grip = self.cold_grip(region);
+        if grip > 0.0 {
+            food *= 1.0 - grip;
+        }
         if self.has_state(region, land_state::FROZEN) {
             food *= 0.5;
         }
@@ -158,6 +244,7 @@ impl History {
             *years = years.saturating_sub(1);
         }
         self.shift_temperature();
+        self.cold_spells();
         let extreme = (self.climate.temperature.abs() - 0.5).clamp(0.0, 2.0);
         if self.dice.climate.chance(0.028 + 0.012 * extreme) {
             self.start_drought();
@@ -470,6 +557,84 @@ impl History {
             (false, _) => format!("Families fled the drowned shore of *{town}* in *{name}*."),
         };
         self.log(event::DISASTER, &[civ], region, false, text);
+    }
+
+    /// Starts, carries and ends little ice ages that chill one band of latitude.
+    fn cold_spells(&mut self) {
+        let ending = match &self.weather.cold {
+            Some(cold) if self.year < cold.until => return,
+            Some(_) => true,
+            None => false,
+        };
+        if ending {
+            if let Some(cold) = self.weather.cold.take() {
+                self.tell_cold(&cold, false);
+            }
+            return;
+        }
+        if self.climate.era == climate_era::ICE_AGE || self.climate.temperature < -1.1 {
+            return;
+        }
+        if !self.dice.climate.chance(COLD_SPELL_CHANCE) {
+            return;
+        }
+        let length = self
+            .dice
+            .climate
+            .between(COLD_SPELL_YEARS.0, COLD_SPELL_YEARS.1);
+        let low = self.dice.climate.range(0.15, 0.55);
+        let high = low + self.dice.climate.range(0.20, 0.35);
+        let depth = self
+            .dice
+            .climate
+            .range(COLD_SPELL_DEPTH.0, COLD_SPELL_DEPTH.1);
+        let north = self.dice.climate.chance(0.6);
+        let cold = ColdSpell {
+            until: self.year + length,
+            low,
+            high,
+            depth,
+            north,
+        };
+        self.weather.cold = Some(cold);
+        self.tell_cold(&cold, true);
+    }
+
+    fn tell_cold(&mut self, cold: &ColdSpell, starting: bool) {
+        let Some((civ, region)) = self.spell_witness(cold) else {
+            return;
+        };
+        let name = self.civ(civ).name.clone();
+        let side = if cold.north { "north" } else { "south" };
+        let pick = self.dice.climate.below(3);
+        let (why, text) = if starting {
+            let why = format!("a cold spell settled over the {side}");
+            let text = match pick {
+                0 => format!(
+                    "A cold spell settled over the {side}, and harvests thinned in *{name}*."
+                ),
+                1 => format!("Summers grew cold in the {side}. *{name}* braced for lean years."),
+                _ => {
+                    format!("Frost came early across the {side}, and fields in *{name}* suffered.")
+                }
+            };
+            (why, text)
+        } else {
+            let why = format!("the cold spell over the {side} ended");
+            let text = match pick {
+                0 => format!(
+                    "The cold spell over the {side} eased, and *{name}* sowed its fields again."
+                ),
+                1 => format!(
+                    "Warmth returned to the {side}, and *{name}* looked for a fuller harvest."
+                ),
+                _ => format!(
+                    "The long cold over the {side} broke, and *{name}* hoped for better harvests."
+                ),
+            };
+            (why, text)
+        };
+        self.log_why(event::DISASTER, &[civ], region, false, text, 0, &why);
     }
 
     fn start_drought(&mut self) {

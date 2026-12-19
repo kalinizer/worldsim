@@ -20,6 +20,9 @@ const NEAR_MODERN: f64 = 4.6;
 const MOST_COALITIONS: u8 = 12;
 const MOST_WORLD_WARS: u8 = 3;
 const MOST_STRIKES: u8 = 8;
+/// Years a bloc must stand before it can fade on its own.
+const COALITION_GRACE: i32 = 8;
+const ALLIANCE_GRACE: i32 = 20;
 const NUMBERS: [&str; 7] = ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 
 /// What a bloc needs beyond the record the page sees. Parallel to `blocs`.
@@ -339,10 +342,22 @@ impl History {
             members.retain(|&id| self.live(id));
             self.blocs.blocs[index].members = members;
             let plan = self.blocs.plans[index];
-            let bloc = &self.blocs.blocs[index];
+            let kind = self.blocs.blocs[index].kind;
+            let enough = self.blocs.blocs[index].members.len() >= 2;
             let expired = plan.until > 0 && self.year >= plan.until;
-            let giant_gone = bloc.kind == bloc_kind::COALITION && !self.live(plan.giant);
-            if bloc.members.len() >= 2 && !expired && !giant_gone {
+            let giant_gone = kind == bloc_kind::COALITION && !self.live(plan.giant);
+            let fading = if !enough || expired || giant_gone {
+                0.0
+            } else if kind == bloc_kind::COALITION && self.coalition_threat_faded(index, plan) {
+                0.1
+            } else if kind == bloc_kind::ALLIANCE && self.alliance_no_longer_needed(index) {
+                0.05
+            } else {
+                0.0
+            };
+            let faded = fading > 0.0 && self.dice.blocs.chance(fading);
+            let bloc = &self.blocs.blocs[index];
+            if bloc.members.len() >= 2 && !expired && !giant_gone && !faded {
                 continue;
             }
             let (name, members, kind) = (bloc.name.clone(), bloc.members.clone(), bloc.kind);
@@ -351,13 +366,46 @@ impl History {
                 let civs: Vec<u16> = members.iter().copied().take(3).collect();
                 let text = if kind == bloc_kind::COALITION {
                     let giant = self.civ(plan.giant).name.clone();
+                    if faded {
+                        match self.dice.blocs.below(3) {
+                            0 => format!(
+                                "Fear of *{giant}* faded, and {} broke apart.",
+                                plain(&name)
+                            ),
+                            1 => format!(
+                                "With *{giant}* no longer a threat, {} dissolved.",
+                                plain(&name)
+                            ),
+                            _ => format!(
+                                "*{giant}* lost its menace, and {} came apart.",
+                                plain(&name)
+                            ),
+                        }
+                    } else {
+                        match self.dice.blocs.below(3) {
+                            0 => format!("{name} broke up, and *{giant}* was left in peace."),
+                            1 => format!(
+                                "Fear of *{giant}* faded, and {} came to an end.",
+                                plain(&name)
+                            ),
+                            _ => format!("{name} was dissolved."),
+                        }
+                    }
+                } else if kind == bloc_kind::ALLIANCE && faded {
+                    let member = self.civ(first).name.clone();
                     match self.dice.blocs.below(3) {
-                        0 => format!("{name} broke up, and *{giant}* was left in peace."),
-                        1 => format!(
-                            "Fear of *{giant}* faded, and {} came to an end.",
+                        0 => format!(
+                            "*{member}* and its friends drifted apart, and {} ended.",
                             plain(&name)
                         ),
-                        _ => format!("{name} was dissolved."),
+                        1 => format!(
+                            "Old ties wore thin, and *{member}* let {} lapse.",
+                            plain(&name)
+                        ),
+                        _ => format!(
+                            "{} dissolved as *{member}* turned to its own affairs.",
+                            plain(&name)
+                        ),
                     }
                 } else {
                     format!("{name} came to an end.")
@@ -374,6 +422,54 @@ impl History {
             self.blocs.camps = [0; 2];
         }
         self.keep_grudges_and_puppets();
+    }
+
+    /// Whether a coalition's shared fear has faded: its giant is no longer huge, or its members
+    /// together could match it.
+    fn coalition_threat_faded(&self, index: usize, plan: Plan) -> bool {
+        let bloc = &self.blocs.blocs[index];
+        if bloc.kind != bloc_kind::COALITION
+            || bloc.members.len() < 2
+            || self.year - bloc.founded_year < COALITION_GRACE
+            || !self.live(plan.giant)
+        {
+            return false;
+        }
+        let total = (self.owner.len() - 1).max(1) as f64;
+        let share = f64::from(self.civ(plan.giant).regions) / total;
+        let mine = self.power(plan.giant);
+        let strongest = bloc
+            .members
+            .iter()
+            .map(|&member| self.power(member))
+            .fold(0.0, f64::max);
+        let combined: f64 = bloc.members.iter().map(|&member| self.power(member)).sum();
+        let huge = share > 0.25 || (mine > 2.2 * strongest && share > 0.06);
+        !huge || combined > 1.25 * mine
+    }
+
+    /// Whether an alliance has no rival or war left to hold it together.
+    fn alliance_no_longer_needed(&self, index: usize) -> bool {
+        let bloc = &self.blocs.blocs[index];
+        if bloc.kind != bloc_kind::ALLIANCE
+            || bloc.members.len() < 2
+            || self.blocs.camps.contains(&bloc.id)
+            || self.year - bloc.founded_year < ALLIANCE_GRACE
+        {
+            return false;
+        }
+        for &member in &bloc.members {
+            for other in self.contacts_of(member) {
+                if other == member || bloc.members.contains(&other) || !self.live(other) {
+                    continue;
+                }
+                let stance = self.status_between(member, other);
+                if stance == status::RIVAL || stance == status::WAR {
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     fn keep_grudges_and_puppets(&mut self) {

@@ -129,6 +129,10 @@ pub struct SpaceState {
     movements: u32,
     /// Realm to the year its mood ends and how much stability it adds.
     moods: BTreeMap<u16, (i32, f64)>,
+    /// Realm to the year it began mining asteroids.
+    miners: BTreeMap<u16, i32>,
+    /// Realms that have ever begun mining asteroids.
+    asteroids: u32,
     web: i32,
     /// Bits of the one-time events that have happened.
     firsts: u8,
@@ -196,6 +200,11 @@ impl SpaceState {
             hasher.i32(until);
             hasher.f64(amount);
         }
+        for (&civ, &year) in &self.miners {
+            hasher.u16(civ);
+            hasher.i32(year);
+        }
+        hasher.u32(self.asteroids);
         hasher.i32(self.web);
         hasher.u32(u32::from(self.firsts));
         hasher.i32(self.alarm);
@@ -230,6 +239,7 @@ impl History {
         self.build_pads();
         self.launch_satellites();
         self.run_race();
+        self.mine_asteroids();
         self.run_colonies();
         self.run_information();
     }
@@ -249,6 +259,9 @@ impl History {
             let more = 1.0 + 0.01 * f64::from(dishes.min(4));
             effect.learning *= more;
             effect.wealth *= more;
+        }
+        if self.space.miners.contains_key(&civ) {
+            effect.wealth *= 1.05;
         }
         effect
     }
@@ -781,6 +794,67 @@ impl History {
         self.mark_key(winner, event);
         if self.space.ships == 0 {
             self.mark_epoch(event);
+        }
+    }
+
+    // ---- Asteroid mining ----
+
+    /// Once a station is in orbit, realms with a launch pad and the knowledge of the
+    /// space age begin mining asteroids for metal and water.
+    fn mine_asteroids(&mut self) {
+        let fallen: Vec<u16> = (self.space.miners.keys())
+            .copied()
+            .filter(|&id| !self.is_alive(id))
+            .collect();
+        for id in fallen {
+            self.space.miners.remove(&id);
+        }
+        if self.furthest < age::SPACE || self.space.done <= STATION {
+            return;
+        }
+        let ready: Vec<u16> = self
+            .realms()
+            .into_iter()
+            .filter(|&id| {
+                !self.space.miners.contains_key(&id)
+                    && self.space.pads.contains_key(&id)
+                    && self.civ(id).knowledge >= f64::from(age::SPACE)
+            })
+            .collect();
+        for id in ready {
+            if self.dice.space.chance(0.04) {
+                self.start_asteroid_mining(id);
+            }
+        }
+    }
+
+    fn start_asteroid_mining(&mut self, id: u16) {
+        let year = self.year;
+        let first = self.space.asteroids == 0;
+        self.space.miners.insert(id, year);
+        self.space.asteroids += 1;
+        let (civ, home) = (self.civ(id).name.clone(), self.civ(id).home);
+        let text = if first {
+            match self.dice.space.below(3) {
+                0 => format!(
+                    "*{civ}* sent its first mining ship to an asteroid for metals and water."
+                ),
+                1 => format!(
+                    "Miners of *{civ}* reached the first asteroid and brought back metal and ice."
+                ),
+                _ => format!("*{civ}* began asteroid mining, tapping metal and water in the belt."),
+            }
+        } else {
+            match self.dice.space.below(3) {
+                0 => format!("*{civ}* began mining asteroids for metals and water."),
+                1 => format!("A fleet of *{civ}* reached the asteroids to mine metal and ice."),
+                _ => format!("*{civ}* joined the asteroid miners, hauling ore and water home."),
+            }
+        };
+        let event = self.log(event::EXPLORATION, &[id], home, first, text);
+        if first {
+            self.mark_epoch(event);
+            self.mark_key(id, event);
         }
     }
 

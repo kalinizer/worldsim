@@ -380,7 +380,7 @@ impl Shape {
         for region in regions.iter_mut().skip(1) {
             region.name = namer.place(region.culture);
         }
-        let labels = place_labels(&regions, &to_land, namer);
+        let labels = place_labels(&regions, &to_land, &to_water, &landmass, namer);
 
         World {
             biome: biomes,
@@ -958,7 +958,25 @@ fn assign_cultures(rng: &mut Rng, regions: &mut [Region]) {
     }
 }
 
-fn place_labels(regions: &[Region], to_land: &[f64], namer: &mut Namer) -> Vec<MapLabel> {
+/// Water narrower than this many cells from shore may hold a strait.
+const STRAIT_REACH: f64 = 12.0;
+/// Land narrower than this many cells from the sea may form an isthmus.
+const ISTHMUS_REACH: f64 = 20.0;
+const MOST_STRAITS: usize = 3;
+const MOST_ISTHMUSES: usize = 3;
+
+struct Feature {
+    cell: usize,
+    rank: u64,
+}
+
+fn place_labels(
+    regions: &[Region],
+    to_land: &[f64],
+    to_water: &[f64],
+    landmass: &[u16],
+    namer: &mut Namer,
+) -> Vec<MapLabel> {
     let mut labels = Vec::new();
 
     // Seas: the points furthest from land and from each other.
@@ -1014,7 +1032,310 @@ fn place_labels(regions: &[Region], to_land: &[f64], namer: &mut Namer) -> Vec<M
             });
         }
     }
+
+    let mut used = Vec::new();
+    let mut straits = find_straits(landmass, to_land);
+    straits.sort_unstable_by_key(|feature| (Reverse(feature.rank), feature.cell));
+    for feature in straits.into_iter().take(MOST_STRAITS) {
+        if let Some(label) =
+            feature_label(regions, feature.cell, "Strait", LabelKind::Sea, &mut used)
+        {
+            labels.push(label);
+        }
+    }
+    let mut isthmuses = find_isthmuses(landmass, to_water);
+    isthmuses.sort_unstable_by_key(|feature| (Reverse(feature.rank), feature.cell));
+    for feature in isthmuses.into_iter().take(MOST_ISTHMUSES) {
+        if let Some(label) = feature_label(
+            regions,
+            feature.cell,
+            "Isthmus",
+            LabelKind::Mountains,
+            &mut used,
+        ) {
+            labels.push(label);
+        }
+    }
     labels
+}
+
+fn feature_label(
+    regions: &[Region],
+    cell: usize,
+    feature: &str,
+    kind: LabelKind,
+    used: &mut Vec<String>,
+) -> Option<MapLabel> {
+    let name = nearest_region_name(regions, cell, used)?;
+    used.push(name.clone());
+    Some(MapLabel {
+        text: format!("{feature} of {name}"),
+        kind,
+        x: (cell % W) as u16,
+        y: (cell / W) as u16,
+        angle: 0,
+    })
+}
+
+fn nearest_region_name(regions: &[Region], cell: usize, used: &[String]) -> Option<String> {
+    let (x, y) = ((cell % W) as f64, (cell / W) as f64);
+    let mut best: Option<(f64, usize)> = None;
+    let mut fallback: Option<(f64, usize)> = None;
+    for (id, region) in regions.iter().enumerate().skip(1) {
+        let dx = across(f64::from(region.x), x);
+        let dy = f64::from(region.y) - y;
+        let distance = dx * dx + dy * dy;
+        if nearer(distance, id, fallback) {
+            fallback = Some((distance, id));
+        }
+        if used.contains(&region.name) {
+            continue;
+        }
+        if nearer(distance, id, best) {
+            best = Some((distance, id));
+        }
+    }
+    best.or(fallback).map(|(_, id)| regions[id].name.clone())
+}
+
+fn nearer(distance: f64, id: usize, best: Option<(f64, usize)>) -> bool {
+    match best {
+        None => true,
+        Some((old, old_id)) => distance < old || (distance == old && id < old_id),
+    }
+}
+
+/// Fills `dist` within one component from the cells beside its far sides.
+fn component_distance(
+    starts: impl Iterator<Item = usize>,
+    id: u32,
+    component: &[u32],
+    dist: &mut [u32],
+    queue: &mut Vec<usize>,
+) {
+    queue.clear();
+    for cell in starts {
+        if dist[cell] == u32::MAX {
+            dist[cell] = 0;
+            queue.push(cell);
+        }
+    }
+    let mut next = 0;
+    while next < queue.len() {
+        let cell = queue[next];
+        next += 1;
+        let step = dist[cell] + 1;
+        for n in neighbors4(cell) {
+            if component[n] == id && dist[n] == u32::MAX {
+                dist[n] = step;
+                queue.push(n);
+            }
+        }
+    }
+}
+
+/// Narrow water passages that touch at least two separate landmasses.
+fn find_straits(landmass: &[u16], to_land: &[f64]) -> Vec<Feature> {
+    let count = usize::from(landmass.iter().copied().max().unwrap_or(0)) + 1;
+    let mut sizes = vec![0u32; count];
+    for &id in landmass {
+        if id != 0 {
+            sizes[usize::from(id)] += 1;
+        }
+    }
+    let mut component = vec![0u32; CELLS];
+    let mut dist = vec![u32::MAX; CELLS];
+    let mut cells = Vec::new();
+    let mut walk = Vec::new();
+    let mut out = Vec::new();
+    let mut next_id = 0u32;
+    for start in 0..CELLS {
+        if component[start] != 0 || landmass[start] != 0 || to_land[start] > STRAIT_REACH {
+            continue;
+        }
+        next_id += 1;
+        component[start] = next_id;
+        cells.clear();
+        cells.push(start);
+        let mut next = 0;
+        let mut touched: Vec<u16> = Vec::new();
+        while next < cells.len() {
+            let cell = cells[next];
+            next += 1;
+            for n in neighbors4(cell) {
+                let id = landmass[n];
+                if id != 0 {
+                    if !touched.contains(&id) {
+                        touched.push(id);
+                    }
+                } else if to_land[n] <= STRAIT_REACH && component[n] == 0 {
+                    component[n] = next_id;
+                    cells.push(n);
+                }
+            }
+        }
+        if touched.len() < 2 {
+            continue;
+        }
+        let mut sorted = touched;
+        sorted.sort_unstable_by_key(|&id| (Reverse(sizes[usize::from(id)]), id));
+        let (a, b) = (sorted[0], sorted[1]);
+        component_distance(
+            cells
+                .iter()
+                .copied()
+                .filter(|&cell| neighbors4(cell).any(|n| landmass[n] == a)),
+            next_id,
+            &component,
+            &mut dist,
+            &mut walk,
+        );
+        let from_a: Vec<u32> = cells.iter().map(|&cell| dist[cell]).collect();
+        for &cell in &cells {
+            dist[cell] = u32::MAX;
+        }
+        component_distance(
+            cells
+                .iter()
+                .copied()
+                .filter(|&cell| neighbors4(cell).any(|n| landmass[n] == b)),
+            next_id,
+            &component,
+            &mut dist,
+            &mut walk,
+        );
+        let mut best = (u32::MAX, usize::MAX);
+        for (&cell, &da) in cells.iter().zip(&from_a) {
+            if da == u32::MAX || dist[cell] == u32::MAX {
+                continue;
+            }
+            let total = da.saturating_add(dist[cell]);
+            if total < best.0 || (total == best.0 && cell < best.1) {
+                best = (total, cell);
+            }
+        }
+        for &cell in &cells {
+            dist[cell] = u32::MAX;
+        }
+        if best.1 != usize::MAX {
+            out.push(Feature {
+                cell: best.1,
+                rank: u64::from(sizes[usize::from(a)]) + u64::from(sizes[usize::from(b)]),
+            });
+        }
+    }
+    out
+}
+
+/// Narrow land passages that join two larger pieces of the same landmass.
+fn find_isthmuses(landmass: &[u16], to_water: &[f64]) -> Vec<Feature> {
+    let mut wide = vec![0u32; CELLS];
+    let mut wide_sizes = vec![0u32];
+    let mut cells = Vec::new();
+    let mut next_wide = 0u32;
+    for start in 0..CELLS {
+        if wide[start] != 0 || landmass[start] == 0 || to_water[start] < ISTHMUS_REACH {
+            continue;
+        }
+        next_wide += 1;
+        wide[start] = next_wide;
+        cells.clear();
+        cells.push(start);
+        let mut next = 0;
+        while next < cells.len() {
+            let cell = cells[next];
+            next += 1;
+            for n in neighbors4(cell) {
+                if wide[n] == 0 && landmass[n] != 0 && to_water[n] >= ISTHMUS_REACH {
+                    wide[n] = next_wide;
+                    cells.push(n);
+                }
+            }
+        }
+        wide_sizes.push(cells.len() as u32);
+    }
+
+    let mut narrow = vec![0u32; CELLS];
+    let mut dist = vec![u32::MAX; CELLS];
+    let mut walk = Vec::new();
+    let mut out = Vec::new();
+    let mut next_narrow = 0u32;
+    for start in 0..CELLS {
+        if narrow[start] != 0 || landmass[start] == 0 || to_water[start] >= ISTHMUS_REACH {
+            continue;
+        }
+        next_narrow += 1;
+        narrow[start] = next_narrow;
+        cells.clear();
+        cells.push(start);
+        let mut next = 0;
+        let mut touched: Vec<u32> = Vec::new();
+        while next < cells.len() {
+            let cell = cells[next];
+            next += 1;
+            for n in neighbors4(cell) {
+                let id = wide[n];
+                if id != 0 {
+                    if !touched.contains(&id) {
+                        touched.push(id);
+                    }
+                } else if landmass[n] != 0 && to_water[n] < ISTHMUS_REACH && narrow[n] == 0 {
+                    narrow[n] = next_narrow;
+                    cells.push(n);
+                }
+            }
+        }
+        if touched.len() < 2 {
+            continue;
+        }
+        let mut sorted = touched;
+        sorted.sort_unstable_by_key(|&id| (Reverse(wide_sizes[id as usize]), id));
+        let (a, b) = (sorted[0], sorted[1]);
+        component_distance(
+            cells
+                .iter()
+                .copied()
+                .filter(|&cell| neighbors4(cell).any(|n| wide[n] == a)),
+            next_narrow,
+            &narrow,
+            &mut dist,
+            &mut walk,
+        );
+        let from_a: Vec<u32> = cells.iter().map(|&cell| dist[cell]).collect();
+        for &cell in &cells {
+            dist[cell] = u32::MAX;
+        }
+        component_distance(
+            cells
+                .iter()
+                .copied()
+                .filter(|&cell| neighbors4(cell).any(|n| wide[n] == b)),
+            next_narrow,
+            &narrow,
+            &mut dist,
+            &mut walk,
+        );
+        let mut best = (u32::MAX, usize::MAX);
+        for (&cell, &da) in cells.iter().zip(&from_a) {
+            if da == u32::MAX || dist[cell] == u32::MAX {
+                continue;
+            }
+            let total = da.saturating_add(dist[cell]);
+            if total < best.0 || (total == best.0 && cell < best.1) {
+                best = (total, cell);
+            }
+        }
+        for &cell in &cells {
+            dist[cell] = u32::MAX;
+        }
+        if best.1 != usize::MAX {
+            out.push(Feature {
+                cell: best.1,
+                rank: u64::from(wide_sizes[a as usize]) + u64::from(wide_sizes[b as usize]),
+            });
+        }
+    }
+    out
 }
 
 /// Connected groups of regions that mostly share one biome.

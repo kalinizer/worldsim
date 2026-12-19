@@ -31,6 +31,9 @@ const SEEN: u8 = 8;
 /// Knowledge a realm needs before women can win each next step of rights.
 const WOMEN_AT: [f64; 5] = [2.0, 3.0, 4.0, 4.6, 5.2];
 
+/// Years between one famine proverb and the next in the same realm.
+const FAMINE_MEMORY_GAP: i32 = 120;
+
 #[derive(Clone)]
 struct Ways {
     flags: u8,
@@ -40,6 +43,8 @@ struct Ways {
     bondage: u8,
     bondage_ended: i32,
     banned: i32,
+    /// Year of the last famine proverb or custom, or NONE.
+    famine_told: i32,
     hours: f64,
     /// One value per decade, like the realm's population record.
     history: Vec<u8>,
@@ -55,6 +60,7 @@ impl Default for Ways {
             bondage: 0,
             bondage_ended: NONE,
             banned: NONE,
+            famine_told: NONE,
             hours: 48.0,
             history: Vec::new(),
         }
@@ -75,6 +81,7 @@ impl CustomsState {
             hasher.f64(w.hours);
             hasher.i32(w.bondage_ended);
             hasher.i32(w.banned);
+            hasher.i32(w.famine_told);
             hasher.bytes(&w.history);
         }
     }
@@ -197,6 +204,7 @@ impl History {
         if first {
             self.first_sight(id);
         }
+        self.remember_famine(id, hunger, famine);
         self.reform_women(id);
         self.reform_bondage(id);
         self.reform_work(id);
@@ -267,6 +275,31 @@ impl History {
             _ => return,
         };
         self.report_custom(id, level + 1 == 5, &texts);
+    }
+
+    /// A hungry year leaves a proverb or a habit behind, now and then.
+    fn remember_famine(&mut self, id: u16, hunger: f64, famine: bool) {
+        if !famine && hunger < 0.15 {
+            return;
+        }
+        let year = self.year;
+        let told = self.customs.ways[id as usize].famine_told;
+        if year.saturating_sub(told) < FAMINE_MEMORY_GAP {
+            return;
+        }
+        if self.civ(id).regions < 5 {
+            return;
+        }
+        self.customs.ways[id as usize].famine_told = year;
+        let name = self.civ(id).name.clone();
+        let texts = vec![
+            format!("After the lean years, *{name}* kept a custom of sharing the last loaf."),
+            format!("Hunger taught *{name}* a proverb: count the grain twice before winter."),
+            format!("Since the famine, *{name}* has kept a custom of saving bread for guests."),
+            format!("The famine gave *{name}* a proverb: a full granary is a wall against hunger."),
+            format!("In *{name}*, the lean years are remembered whenever bread is shared."),
+        ];
+        self.report_custom(id, false, &texts);
     }
 
     fn reform_bondage(&mut self, id: u16) {

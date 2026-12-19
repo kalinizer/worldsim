@@ -8,6 +8,22 @@ use crate::{
 
 const MOST_TRIBES: usize = 46;
 
+/// Last words remembered for people who were known for something.
+const LAST_WORDS: [&str; 12] = [
+    "I have seen enough of the world.",
+    "Keep the fire burning after me.",
+    "Tell them I did what I could.",
+    "One more spring, then rest.",
+    "I leave with few regrets.",
+    "Do not weep for me.",
+    "I was glad of the road I walked.",
+    "Remember me as I was.",
+    "The rest is for those after me.",
+    "I wish I had planted more trees.",
+    "Let the fields be sown in spring.",
+    "I am not afraid of the dark.",
+];
+
 /// How much more food a people's knowledge lets the same land give.
 pub fn food_factor(knowledge: f64) -> f64 {
     if knowledge < 1.0 {
@@ -131,6 +147,59 @@ impl History {
                 self.people[region] -= moving;
                 self.people[n as usize] += moving;
             }
+        }
+        self.speak_last_words();
+    }
+
+    /// Records the last words of notable people who died the year before.
+    /// The people step runs before deaths later in a year, so this keeps a one-year lag
+    /// without storing any new state.
+    fn speak_last_words(&mut self) {
+        let Some(died) = self.year.checked_sub(1) else {
+            return;
+        };
+        let dead: Vec<u32> = self
+            .persons
+            .iter()
+            .skip(1)
+            .filter(|person| {
+                person.died_year == Some(died)
+                    && !person.note.is_empty()
+                    && died - person.born_year >= 18
+            })
+            .map(|person| person.id)
+            .collect();
+        for id in dead {
+            if !self.dice.tribes.chance(0.05) {
+                continue;
+            }
+            let person = self.person(id);
+            let (civ, region) = (person.civ, person.region);
+            if civ == 0 || usize::from(civ) >= self.civs.len() || !self.is_alive(civ) {
+                continue;
+            }
+            let name = self.full_name(id);
+            let civ_name = self.civ(civ).name.clone();
+            let quote = *self.dice.tribes.pick(&LAST_WORDS);
+            let text = match self.dice.tribes.below(3) {
+                0 => format!("The last words of *{name}* of *{civ_name}*: {quote}"),
+                1 => format!("*{name}* of *{civ_name}* left these last words: {quote}"),
+                _ => format!("*{name}* of *{civ_name}* said as last words: {quote}"),
+            };
+            let text = if text.chars().count() <= 120 {
+                text
+            } else {
+                format!("The last words of *{name}*: {quote}")
+            };
+            if text.chars().count() > 120 {
+                continue;
+            }
+            let here = if region == 0 {
+                self.civ(civ).home
+            } else {
+                region
+            };
+            self.log(event::CULTURE, &[civ], here, false, text);
         }
     }
 

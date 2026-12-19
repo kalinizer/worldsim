@@ -3,7 +3,9 @@
 use crate::minds::plan;
 use crate::{
     contract::{age, event, size, stage},
-    history::{CIV_COLORS, History},
+    history::{CIV_COLORS, History, trace},
+    names::roman,
+    plates::across,
 };
 
 pub fn stage_name(stage: u8) -> &'static str {
@@ -29,6 +31,7 @@ pub fn governable(knowledge: f64, vigor: f64) -> f64 {
 
 impl History {
     pub fn grow_realms(&mut self) {
+        self.name_successors();
         for id in self.tribes() {
             self.try_to_unite(id);
         }
@@ -127,6 +130,115 @@ impl History {
             .filter(|&color| closeness[color as usize - 1] <= least)
             .collect();
         *self.dice.realms.pick(&options)
+    }
+
+    /// Realms raised from a fallen empire's towns take a directional name from it, such as
+    /// Eastern Vael. Collapses happen at the end of a year, so their heirs are named next spring.
+    fn name_successors(&mut self) {
+        let Some(fallen_year) = self.year.checked_sub(1) else {
+            return;
+        };
+        let mut fallen: Vec<(u16, u32)> = Vec::new();
+        for old in 1..self.civs.len() {
+            let old_id = old as u16;
+            if self.civ(old_id).ended != Some(fallen_year) {
+                continue;
+            }
+            let event = self.trace_of(trace::FALL, u32::from(old_id), 1);
+            if event != 0 {
+                fallen.push((old_id, event));
+            }
+        }
+        if fallen.is_empty() {
+            return;
+        }
+        let children: Vec<u16> = self
+            .alive
+            .iter()
+            .copied()
+            .filter(|&id| {
+                let civ = self.civ(id);
+                civ.founded == fallen_year
+                    && civ.stage > stage::TRIBE
+                    && fallen
+                        .iter()
+                        .any(|&(_, event)| civ.notable.iter().any(|&(_, noted)| noted == event))
+            })
+            .collect();
+        for child in children {
+            let Some(&(old, fall_event)) = fallen.iter().find(|&&(_, event)| {
+                self.civ(child)
+                    .notable
+                    .iter()
+                    .any(|&(_, noted)| noted == event)
+            }) else {
+                continue;
+            };
+            let old_name = self.civ(old).name.clone();
+            let old_home = self.civ(old).home;
+            let seat = self.civ(child).home;
+            let place = self.region_name(seat).to_owned();
+            let prefix = self.direction_prefix(old_home, seat);
+            let new_name = self.free_name(format!("{prefix} {old_name}"));
+            self.civ_mut(child).name = new_name.clone();
+            let text = match self.dice.realms.below(3) {
+                0 => format!(
+                    "The heirs of *{old_name}* around *{place}* named their realm *{new_name}*."
+                ),
+                1 => format!(
+                    "*{new_name}* rose from the ruins of *{old_name}*, ruled from *{place}*."
+                ),
+                _ => format!(
+                    "The rulers at *{place}* named their realm *{new_name}*, after *{old_name}*."
+                ),
+            };
+            let text = if text.chars().count() <= 120 {
+                text
+            } else {
+                format!("*{new_name}* took its name from *{old_name}*.")
+            };
+            let event = self.log_why(
+                event::FOUNDING,
+                &[child, old],
+                seat,
+                false,
+                text,
+                fall_event,
+                "it claimed the old empire's legacy",
+            );
+            self.mark_key(child, event);
+        }
+    }
+
+    /// Which side of the fallen capital a successor's own seat lies on.
+    fn direction_prefix(&self, old_home: u16, seat: u16) -> &'static str {
+        if old_home == 0 || seat == 0 {
+            return "New";
+        }
+        let from = &self.world.regions[old_home as usize];
+        let to = &self.world.regions[seat as usize];
+        let dx = across(f64::from(from.x), f64::from(to.x));
+        let dy = f64::from(i32::from(to.y) - i32::from(from.y));
+        if dx == 0.0 && dy == 0.0 {
+            "New"
+        } else if dy.abs() >= dx.abs() {
+            if dy < 0.0 { "Northern" } else { "Southern" }
+        } else if dx < 0.0 {
+            "Western"
+        } else {
+            "Eastern"
+        }
+    }
+
+    /// Keeps derived successor names unique without drawing new names.
+    fn free_name(&self, base: String) -> String {
+        if self.civs.iter().all(|civ| civ.name != base) {
+            return base;
+        }
+        (2u32..)
+            .map(|number| format!("{base} {}", roman(number)))
+            .find(|name| self.civs.iter().all(|civ| &civ.name != name))
+            .expect("there is always a higher number")
     }
 
     fn claim_land(&mut self, id: u16) {

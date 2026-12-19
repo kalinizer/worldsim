@@ -60,11 +60,15 @@ pub mod act {
     pub const APOSTLE: u8 = 34;
     pub const RELIC: u8 = 35;
     pub const REMEMBER: u8 = 36;
+    pub const BRING_RAIN: u8 = 37;
 }
 
 /// Name, acts that cost it less.
 pub const DOMAINS: [(&str, &[u8]); 8] = [
-    ("the harvest", &[act::HARVEST, act::SPRING, act::DROUGHT]),
+    (
+        "the harvest",
+        &[act::HARVEST, act::SPRING, act::DROUGHT, act::BRING_RAIN],
+    ),
     ("the hearth", &[act::CHILDREN, act::CALM, act::HEAL]),
     ("war", &[act::COURAGE, act::NIGHTMARE, act::SHIELD]),
     ("the sea and storms", &[act::STORM, act::FLOOD, act::SIGN]),
@@ -288,7 +292,7 @@ const fn kind(
 }
 
 /// Choices for TEACH and LAW depend on the world and are made in `view.rs`.
-pub const ACTS: [ActKind; 36] = [
+pub const ACTS: [ActKind; 37] = [
     kind(
         act::DREAM,
         "Send a dream",
@@ -649,6 +653,16 @@ pub const ACTS: [ActKind; 36] = [
         "",
         &[],
     ),
+    kind(
+        act::BRING_RAIN,
+        "Bring rain",
+        "Give",
+        Aim::Realm,
+        16.0,
+        0.92,
+        "Ends a drought in their land. Even in wet years it waters the fields.",
+        &[],
+    ),
 ];
 
 pub fn kind_of(id: u8) -> Option<&'static ActKind> {
@@ -704,7 +718,9 @@ pub fn leads_to(act: u8, choice: u32, news: u8, age: i32) -> bool {
             matches!(news, event::COLLAPSE | event::DISASTER) && age < 25
         }
         (act::HOLY, _) => matches!(news, event::RELIGION | event::CULTURE) && age < 160,
-        (act::HARVEST | act::CHILDREN | act::SPRING, _) => news == event::FOUNDING && age < 40,
+        (act::HARVEST | act::CHILDREN | act::SPRING | act::BRING_RAIN, _) => {
+            news == event::FOUNDING && age < 40
+        }
         (act::CALM, _) => news == event::CULTURE && age < 40,
         _ => false,
     }
@@ -1429,6 +1445,7 @@ impl History {
                 }
                 format!("Water rose at {place}, and the land around it will stay green.")
             }
+            act::BRING_RAIN => self.bring_rain(gods, index, deed, civ, took),
             act::LAW => self.give_law(gods, index, choice, took, deed, civ),
             act::CLEAR => {
                 let Some(law) = gods.laws.iter_mut().find(|l| l.id == target) else {
@@ -1870,6 +1887,59 @@ impl History {
             format!("*{name}* gave the *{people}* a law: \"{words}\"."),
         );
         format!("\"{words}\". {people} carved it into stone, with only one mistake.")
+    }
+
+    /// Rain on a realm: ends its drought, and waters the fields for a time.
+    fn bring_rain(
+        &mut self,
+        gods: &mut Gods,
+        index: usize,
+        deed: u32,
+        civ: u16,
+        took: bool,
+    ) -> String {
+        let people = self.civ(civ).name.clone();
+        if !took {
+            return match gods.dice.below(3) {
+                0 => format!("You called the rain over {people}. The clouds broke up before noon."),
+                1 => format!("The sky over {people} darkened, then cleared. Not a drop fell."),
+                _ => format!("The people of {people} watched the horizon all day. No rain came."),
+            };
+        }
+        let land = self.lands_of(civ);
+        let dry = land
+            .iter()
+            .any(|&r| self.drought[r as usize] > 0 || self.has_state(r, land_state::DROUGHT));
+        for &r in &land {
+            self.drought[r as usize] = 0;
+            self.set_state(r, land_state::DROUGHT, false);
+        }
+        self.boon(
+            gods,
+            index,
+            deed,
+            "Rain",
+            civ,
+            0,
+            15,
+            Push { food: 0.10, ..N },
+        );
+        if dry {
+            let home = self.civ(civ).home;
+            let text = format!("Rain returned to *{people}*, and the drought ended.");
+            self.log(event::DISASTER, &[civ], home, index == PLAYER, text);
+            match gods.dice.below(3) {
+                0 => format!("The rain came back to {people}, and the dry years ended."),
+                1 => format!("Water filled the wells of {people} again, and the drought broke."),
+                _ => format!("A long rain fell on {people}. The dry spell was over."),
+            }
+        } else {
+            match gods.dice.below(3) {
+                0 => format!("Gentle rain fell on {people}, and the fields drank it in."),
+                1 => format!("Rain crossed the land of {people}, and the wells rose."),
+                _ => format!("Rain came to {people} before the dry years could begin."),
+            }
+        }
     }
 
     /// A blow to one place and, weaker, to what lies around it.

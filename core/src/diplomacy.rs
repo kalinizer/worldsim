@@ -8,6 +8,11 @@ use crate::{
     history::History,
 };
 
+/// Years a non-aggression pact usually holds.
+const NAP_TERM: (i32, i32) = (30, 60);
+/// Years before a pair may sign another pact after one ends.
+const NAP_REST: i32 = 12;
+
 pub struct War {
     pub name: String,
     pub attacker: u16,
@@ -27,6 +32,10 @@ pub struct Pact {
     pub border: u32,
     /// A region both care about, usually on the border.
     pub focus: u16,
+    /// Last year the non-aggression pact holds, or 0 when there is none.
+    pub nap_until: i32,
+    /// Earliest year the pair may sign another non-aggression pact.
+    pub nap_next: i32,
     pub war: Option<War>,
 }
 
@@ -38,6 +47,8 @@ impl Pact {
         hasher.i32(self.truce);
         hasher.u32(self.border);
         hasher.u16(self.focus);
+        hasher.i32(self.nap_until);
+        hasher.i32(self.nap_next);
         if let Some(war) = &self.war {
             hasher.str(&war.name);
             hasher.u16(war.attacker);
@@ -126,6 +137,8 @@ impl History {
                 truce: year + 5,
                 border,
                 focus,
+                nap_until: 0,
+                nap_next: 0,
                 war: None,
             });
             pact.border = border;
@@ -141,19 +154,39 @@ impl History {
     }
 
     fn drift(&mut self, key: (u16, u16)) {
+        let year = self.year;
+        let (status_now, nap_until) = {
+            let pact = &self.pacts[&key];
+            (pact.status, pact.nap_until)
+        };
+        if status_now == status::WAR {
+            if nap_until != 0 {
+                self.end_nap(key, true);
+            }
+            return;
+        }
+        if nap_until != 0 && year >= nap_until {
+            self.end_nap(key, false);
+        }
+        let nap_until = self.pacts[&key].nap_until;
+        let active_nap = nap_until > year;
+        if active_nap {
+            let pact = self.pacts.get_mut(&key).expect("pair exists");
+            pact.truce = pact.truce.max(nap_until);
+        }
         let (a, b) = (self.civ(key.0), self.civ(key.1));
         let same_culture = a.culture == b.culture;
         let anger = a.temper + b.temper;
         let pact = &self.pacts[&key];
-        if pact.status == status::WAR {
-            return;
-        }
         let mut aim = 0.42 - 0.62 * anger;
         if same_culture {
             aim += 0.18;
         }
         if pact.status == status::TRADE {
             aim += 0.15;
+        }
+        if active_nap {
+            aim += 0.08;
         }
         if pact.border == 0 {
             aim *= 0.3;
@@ -169,20 +202,152 @@ impl History {
             return;
         }
         let next = match now {
-            status::NEUTRAL if warmth > 0.22 && in_touch => status::TRADE,
-            status::NEUTRAL if warmth < -0.36 && in_touch => status::RIVAL,
-            status::TRADE if warmth > 0.52 && in_touch => status::ALLIED,
-            status::TRADE if warmth < -0.08 || !in_touch => status::NEUTRAL,
-            status::ALLIED if warmth < 0.18 => status::TRADE,
-            status::RIVAL if warmth > -0.12 || !in_touch => status::NEUTRAL,
-            _ => return,
+            status::NEUTRAL if warmth > 0.22 && in_touch => Some(status::TRADE),
+            status::NEUTRAL if warmth < -0.36 && in_touch => Some(status::RIVAL),
+            status::TRADE if warmth > 0.52 && in_touch => Some(status::ALLIED),
+            status::TRADE if warmth < -0.08 || !in_touch => Some(status::NEUTRAL),
+            status::ALLIED if warmth < 0.18 => Some(status::TRADE),
+            status::RIVAL if warmth > -0.12 || !in_touch => Some(status::NEUTRAL),
+            _ => None,
         };
-        self.set_status(key, next);
-        self.announce(key, now, next);
+        if let Some(next) = next {
+            self.set_status(key, next);
+            self.announce(key, now, next);
+        }
+        self.offer_nap(key, warmth, active_nap);
+    }
+
+    /// A pair at peace may promise not to attack each other for a term.
+    fn offer_nap(&mut self, key: (u16, u16), warmth: f64, active: bool) {
+        let year = self.year;
+        let (border, status_now, nap_until, nap_next, focus) = {
+            let pact = &self.pacts[&key];
+            (
+                pact.border,
+                pact.status,
+                pact.nap_until,
+                pact.nap_next,
+                pact.focus,
+            )
+        };
+        if active
+            || nap_until != 0
+            || border == 0
+            || year < nap_next
+            || warmth <= -0.25
+            || !matches!(status_now, status::NEUTRAL | status::TRADE | status::RIVAL)
+        {
+            return;
+        }
+        let odds = if status_now == status::RIVAL {
+            0.00025
+        } else {
+            0.0005
+        };
+        if !self.dice.diplomacy.chance(odds) {
+            return;
+        }
+        let term = self.dice.diplomacy.between(NAP_TERM.0, NAP_TERM.1);
+        let until = year + term;
+        let roll = self.dice.diplomacy.below(3);
+        if let Some(pact) = self.pacts.get_mut(&key) {
+            pact.nap_until = until;
+            pact.nap_next = 0;
+            // The war system already honors a truce, so the promise needs no new hook there.
+            pact.truce = pact.truce.max(until);
+        }
+        let (a, b) = (self.civ(key.0).name.clone(), self.civ(key.1).name.clone());
+        let text = match roll {
+            0 => format!("*{a}* and *{b}* signed a non-aggression pact."),
+            1 => format!("*{a}* and *{b}* signed a non-aggression pact for {term} years."),
+            _ => format!(
+                "Envoys of *{a}* and *{b}* drew up a non-aggression pact between their realms."
+            ),
+        };
+        self.log_why(
+            event::DIPLOMACY,
+            &[key.0, key.1],
+            focus,
+            false,
+            text,
+            0,
+            "a pledge not to make war",
+        );
+    }
+
+    /// Ends a non-aggression pact, either by its term running out or by war.
+    fn end_nap(&mut self, key: (u16, u16), violated: bool) {
+        let year = self.year;
+        let Some((focus, attacker)) = self
+            .pacts
+            .get(&key)
+            .map(|pact| (pact.focus, pact.war.as_ref().map(|war| war.attacker)))
+        else {
+            return;
+        };
+        if let Some(pact) = self.pacts.get_mut(&key) {
+            pact.nap_until = 0;
+            pact.nap_next = year + NAP_REST;
+            if violated {
+                // A broken promise leaves a grievance even after the war is over.
+                pact.warmth = (pact.warmth - 0.35).clamp(-1.0, 1.0);
+            }
+        }
+        let (a, b) = (self.civ(key.0).name.clone(), self.civ(key.1).name.clone());
+        let roll = self.dice.diplomacy.below(3);
+        let (text, why) = if violated {
+            let violator = attacker.filter(|&id| id == key.0 || id == key.1);
+            let text = match (violator, roll) {
+                (Some(v), 0) => {
+                    let (x, y) = if v == key.0 { (&a, &b) } else { (&b, &a) };
+                    format!("*{x}* broke its non-aggression pact with *{y}* by going to war.")
+                }
+                (Some(v), 1) => {
+                    let (x, y) = if v == key.0 { (&a, &b) } else { (&b, &a) };
+                    format!("*{x}* went to war with *{y}*, breaking the non-aggression pact.")
+                }
+                (Some(v), _) => {
+                    let x = if v == key.0 { &a } else { &b };
+                    format!(
+                        "The non-aggression pact of *{a}* and *{b}* died when *{x}* declared war."
+                    )
+                }
+                (None, 0) => format!("War broke the non-aggression pact of *{a}* and *{b}*."),
+                (None, 1) => {
+                    format!("*{a}* and *{b}* went to war, against their non-aggression pact.")
+                }
+                (None, _) => {
+                    format!("The non-aggression pact of *{a}* and *{b}* was broken by war.")
+                }
+            };
+            (text, "one side broke its word")
+        } else {
+            let text = match roll {
+                0 => format!("The non-aggression pact of *{a}* and *{b}* ran out."),
+                1 => format!("*{a}* and *{b}* let their non-aggression pact expire."),
+                _ => format!(
+                    "The non-aggression pact between *{a}* and *{b}* lapsed after its term."
+                ),
+            };
+            (text, "the agreed term ran out")
+        };
+        self.log_why(
+            event::DIPLOMACY,
+            &[key.0, key.1],
+            focus,
+            false,
+            text,
+            0,
+            why,
+        );
     }
 
     pub fn set_status(&mut self, key: (u16, u16), next: u8) {
         let year = self.year;
+        let had_nap = self.pacts.get(&key).is_some_and(|pact| pact.nap_until != 0);
+        if next == status::WAR && had_nap {
+            self.end_nap(key, true);
+        }
         if let Some(pact) = self.pacts.get_mut(&key) {
             pact.status = next;
             pact.since = year;
@@ -287,6 +452,9 @@ impl History {
     }
 
     fn describe(&self, id: u16, other: u16, pact: &Pact) -> String {
+        if pact.status != status::WAR && self.year < pact.nap_until {
+            return format!("Non-aggression until {}", year_text(pact.nap_until));
+        }
         match pact.status {
             status::WAR => match &pact.war {
                 Some(war) => {

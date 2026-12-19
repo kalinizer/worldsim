@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    contract::{self, event, land_state, person_kind as kind, status},
+    contract::{self, event, land_state, person_kind as kind, stage, status},
     effects::Effect,
     hash::StateHasher,
     history::History,
@@ -25,6 +25,55 @@ const GOLDEN_GAP: i32 = 250;
 const DARK_GAP: i32 = 650;
 /// Chance per realm and year, before the realm's own conditions.
 const RATE: f64 = 0.0009;
+/// Most epic poems one world makes.
+const MOST_EPICS: u32 = 24;
+/// Years between two new epics.
+const EPIC_GAP: i32 = 8;
+/// Longest an epic title may be, so its event still fits in 120 characters.
+const EPIC_TITLE_LIMIT: usize = 36;
+/// Chance that a great victory or a new crown inspires an epic.
+const EPIC_CHANCE: f64 = 0.55;
+
+const EPIC_VICTORY: u8 = 0;
+const EPIC_FOUNDING: u8 = 1;
+const EPIC_GOLDEN: u8 = 2;
+
+const EPIC_NOUNS: [&str; 10] = [
+    "Song",
+    "Lay",
+    "Saga",
+    "Tale",
+    "Book",
+    "Ballad",
+    "Chronicle",
+    "Legend",
+    "Hymn",
+    "Epic",
+];
+const EPIC_VICTORY_WORDS: [&str; 8] = [
+    "Red", "Long", "Great", "Iron", "Bitter", "Bright", "Last", "High",
+];
+const EPIC_FOUNDING_WORDS: [&str; 8] = [
+    "First", "New", "Stone", "Proud", "Old", "High", "Strong", "Early",
+];
+const EPIC_GOLDEN_WORDS: [&str; 8] = [
+    "Golden", "Bright", "Rich", "Good", "High", "Last", "Warm", "Full",
+];
+const EPIC_VICTORY_TEXTS: [&str; 3] = [
+    "The victory of {p} became {w}, an epic of {c}.",
+    "Poets of {c} made {w}, an epic of {p}'s victory.",
+    "{c} sang {w}, an epic of the victory of {p}.",
+];
+const EPIC_FOUNDING_TEXTS: [&str; 3] = [
+    "The rise of {c} inspired {w}, an epic of its first kings.",
+    "The crown of {c} inspired {w}, an epic sung in {t}.",
+    "Poets of {c} wrote {w}, an epic of {t}.",
+];
+const EPIC_GOLDEN_TEXTS: [&str; 3] = [
+    "The golden years of {c} inspired {w}, an epic.",
+    "Poets of {t} wrote {w}, an epic of {c}.",
+    "The plenty of {c} became {w}, an epic sung in {t}.",
+];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Need {
@@ -876,6 +925,12 @@ pub struct GeniusState {
     /// Realms that rediscovered old books, and until when it helps.
     boosts: Vec<(u16, i32)>,
     last_birth: BTreeMap<u16, i32>,
+    /// Epic poems written so far, so no title repeats.
+    epics: BTreeSet<String>,
+    epic_total: u32,
+    last_epic: i32,
+    /// Realm stage last seen, to notice a new kingdom or empire.
+    stages: BTreeMap<u16, u8>,
     made: [u32; 8],
     events: u32,
     majors: u32,
@@ -897,6 +952,10 @@ impl Default for GeniusState {
             leader: (0, 0),
             boosts: Vec::new(),
             last_birth: BTreeMap::new(),
+            epics: BTreeSet::new(),
+            epic_total: 0,
+            last_epic: contract::START_YEAR - EPIC_GAP,
+            stages: BTreeMap::new(),
             made: [0; 8],
             events: 0,
             majors: 0,
@@ -957,6 +1016,17 @@ impl GeniusState {
             hasher.u16(civ);
             hasher.i32(year);
         }
+        hasher.u32(self.epics.len() as u32);
+        for title in &self.epics {
+            hasher.str(title);
+        }
+        hasher.u32(self.epic_total);
+        hasher.i32(self.last_epic);
+        hasher.u32(self.stages.len() as u32);
+        for (&civ, &seen) in &self.stages {
+            hasher.u16(civ);
+            hasher.bytes(&[seen]);
+        }
         for &count in &self.made {
             hasher.u32(count);
         }
@@ -995,6 +1065,7 @@ struct Words {
     town: String,
     enemy: String,
     region: String,
+    work: String,
     years: i32,
 }
 
@@ -1011,6 +1082,7 @@ impl Words {
             .replace("{p}", &name(&self.person))
             .replace("{c}", &name(&self.civ))
             .replace("{t}", &name(&self.town))
+            .replace("{w}", &name(&self.work))
             .replace("{e}", &name(&self.enemy))
             .replace("{r}", &self.region)
             .replace("{n}", &self.years.to_string())
@@ -1042,6 +1114,7 @@ impl History {
         }
         self.watch_golden_ages(&realms, &wars);
         self.watch_dark_ages(&realms);
+        self.watch_foundings(&realms);
         self.birth_geniuses(&realms, &wars);
         self.tell_endings();
         self.rediscover(&realms);
@@ -1146,6 +1219,7 @@ impl History {
             town: town.name.clone(),
             enemy: enemy.map_or(String::new(), |e| self.civ(e).name.clone()),
             region: self.region_name(town.region).to_owned(),
+            work: String::new(),
             years: 0,
         }
     }
@@ -1159,6 +1233,117 @@ impl History {
             roll -= weight;
         }
         weights.len() - 1
+    }
+
+    // ---- Epic poems ----
+
+    fn epic_ready(&self) -> bool {
+        self.genius.epic_total < MOST_EPICS && self.year - self.genius.last_epic >= EPIC_GAP
+    }
+
+    /// Notices realms that rise to a kingdom or empire and lets it inspire an epic.
+    fn watch_foundings(&mut self, realms: &[u16]) {
+        self.genius.stages.retain(|id, _| realms.contains(id));
+        for &id in realms {
+            let now = self.civ(id).stage;
+            let before = self.genius.stages.insert(id, now);
+            if before.is_some_and(|old| now > old)
+                && now >= stage::KINGDOM
+                && self.epic_ready()
+                && self.dice.genius.chance(EPIC_CHANCE)
+            {
+                let region = self.capital_region(id);
+                self.compose_epic(id, 0, region, EPIC_FOUNDING);
+            }
+        }
+    }
+
+    fn epic_texts(kind: u8) -> &'static [&'static str] {
+        match kind {
+            EPIC_VICTORY => &EPIC_VICTORY_TEXTS,
+            EPIC_FOUNDING => &EPIC_FOUNDING_TEXTS,
+            _ => &EPIC_GOLDEN_TEXTS,
+        }
+    }
+
+    fn epic_adjectives(kind: u8) -> &'static [&'static str] {
+        match kind {
+            EPIC_VICTORY => &EPIC_VICTORY_WORDS,
+            EPIC_FOUNDING => &EPIC_FOUNDING_WORDS,
+            _ => &EPIC_GOLDEN_WORDS,
+        }
+    }
+
+    /// Makes a fresh title for an epic, built from its realm, capital and hero.
+    fn make_epic_title(&mut self, words: &Words, kind: u8) -> String {
+        let mut subjects: Vec<&str> = Vec::new();
+        for subject in [&words.town, &words.civ, &words.region, &words.person] {
+            if !subject.is_empty() && !subjects.contains(&subject.as_str()) {
+                subjects.push(subject);
+            }
+        }
+        if subjects.is_empty() {
+            subjects.push("the age");
+        }
+        let adjectives = Self::epic_adjectives(kind);
+        for _ in 0..16 {
+            let noun = EPIC_NOUNS[self.dice.genius.below(EPIC_NOUNS.len() as u32) as usize];
+            let subject = subjects[self.dice.genius.below(subjects.len() as u32) as usize];
+            let title = if self.dice.genius.below(2) == 0 {
+                let adjective =
+                    adjectives[self.dice.genius.below(adjectives.len() as u32) as usize];
+                format!("The {adjective} {noun} of {subject}")
+            } else {
+                format!("The {noun} of {subject}")
+            };
+            if title.chars().count() <= EPIC_TITLE_LIMIT && !self.genius.epics.contains(&title) {
+                return title;
+            }
+        }
+        let noun = EPIC_NOUNS[(self.genius.epic_total as usize) % EPIC_NOUNS.len()];
+        let base = format!("The {noun} of {}", subjects[0]);
+        let base = if base.chars().count() <= EPIC_TITLE_LIMIT - 5 {
+            base
+        } else {
+            format!("The {noun}")
+        };
+        (2u32..)
+            .map(|number| format!("{base} {}", crate::names::roman(number)))
+            .find(|title| !self.genius.epics.contains(title))
+            .expect("there is always a higher number")
+    }
+
+    /// Writes an epic poem inspired by a great event of a realm.
+    fn compose_epic(&mut self, civ: u16, person: u32, region: u16, kind: u8) {
+        if !self.epic_ready() || !self.is_alive(civ) {
+            return;
+        }
+        let mut words = self.words_for_civ(civ);
+        let capital = self.civ(civ).capital;
+        if capital != 0 {
+            let town = &self.settlements[capital as usize];
+            words.town = town.name.clone();
+            words.region = self.region_name(town.region).to_owned();
+        }
+        if person != 0 {
+            words.person = self.full_name(person);
+        }
+        let title = self.make_epic_title(&words, kind);
+        words.work = title.clone();
+        let templates = Self::epic_texts(kind);
+        let first = self.dice.genius.below(templates.len() as u32) as usize;
+        for step in 0..templates.len() {
+            let text = words.fill(templates[(first + step) % templates.len()], true);
+            if self
+                .genius_say(event::CULTURE, &[civ], region, Weight::Minor, text)
+                .is_some()
+            {
+                self.genius.epics.insert(title);
+                self.genius.epic_total += 1;
+                self.genius.last_epic = self.year;
+                return;
+            }
+        }
     }
 
     // ---- Golden ages ----
@@ -1217,6 +1402,9 @@ impl History {
                 });
                 self.genius.last_golden.insert(id, year);
                 self.genius.golden_total += 1;
+                if self.epic_ready() {
+                    self.compose_epic(id, 0, region, EPIC_GOLDEN);
+                }
                 return;
             }
         }
@@ -1356,6 +1544,7 @@ impl History {
             town: String::new(),
             enemy: String::new(),
             region: self.region_name(self.civ(civ).home).to_owned(),
+            work: String::new(),
             years: 0,
         }
     }
@@ -1559,6 +1748,13 @@ impl History {
         let event = self.genius_say(event_of(person_kind), &[id], region, weight, text);
         if let Some(event) = event.filter(|_| weight == Weight::Notable && power > 0.9) {
             self.mark_key(id, event);
+        }
+        if person_kind == kind::CONQUEROR
+            && power > 0.72
+            && self.epic_ready()
+            && self.dice.genius.chance(EPIC_CHANCE)
+        {
+            self.compose_epic(id, person, region, EPIC_VICTORY);
         }
         let ends = if person_kind == kind::REBEL {
             self.year + self.dice.genius.between(3, 14)
