@@ -233,3 +233,13 @@ test("the glide moves in whole cells and ends exactly on the target", () => {
   expect(glideAt(from, to, 1)).toEqual({ x: 100, y: 50 });
   expect(glideAt(from, to, 0.5).x).toBeGreaterThan(50);
 });
+
+test("watchers can pause on new faiths, watch moments and very big events (0003)", () => {
+  const none = { greatPowers: new Set<number>(), aboutFollowed: false };
+  const all = { ...DEFAULT_SETTINGS, faiths: true, moments: true, big: true };
+  expect(counts(event(1, { type: 5, major: true }), all, none)).toBe(true);
+  expect(counts(event(2, { type: 5, major: false }), all, none)).toBe(false);
+  expect(counts(event(3, { importance: 90 }), all, none)).toBe(true);
+  expect(counts(event(4, { importance: 50 }), all, { ...none, moment: true })).toBe(true);
+  expect(counts(event(5, { importance: 90 }), DEFAULT_SETTINGS, none)).toBe(false);
+});

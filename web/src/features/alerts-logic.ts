@@ -9,9 +9,19 @@ export interface AlertSettings {
   disasters: boolean;
   /** Major events about the city, realm or house that is followed. */
   followed: boolean;
+  /** 0003: a new faith is founded. */
+  faiths: boolean;
+  /** 0003: coronations, new realms and declarations of war (the story layer's watch moments). */
+  moments: boolean;
+  /** 0003: any event of importance 85 or more. */
+  big: boolean;
 }
 
-export const DEFAULT_SETTINGS: AlertSettings = { pause: true, wars: false, collapses: false, disasters: false, followed: false };
+export const DEFAULT_SETTINGS: AlertSettings = {
+  pause: true, wars: false, collapses: false, disasters: false, followed: false, faiths: false, moments: false, big: false,
+};
+/** Importance from which the "big events" rule counts an event. */
+export const BIG_IMPORTANCE = 85;
 
 const KEY = "alerts-settings";
 /** At 25 years per second a pause every few seconds would be tiresome. */
@@ -24,6 +34,7 @@ export const OLD_NEWS = 40;
 
 const WAR = 0;
 const COLLAPSE = 4;
+const RELIGION = 5;
 const DISASTER = 6;
 
 /** Reads the saved settings. Broken or missing storage gives the defaults. */
@@ -64,6 +75,8 @@ export interface Context {
   greatPowers: ReadonlySet<number>;
   /** Whether the event is about what the viewer follows. */
   aboutFollowed: boolean;
+  /** Whether the story layer flagged it as a watch moment. */
+  moment?: boolean;
 }
 
 /** The five largest realms, and every empire. A war needs two of them. */
@@ -79,6 +92,9 @@ export function counts(event: HistoryEvent, settings: AlertSettings, context: Co
   if (settings.followed && event.major && context.aboutFollowed) return true;
   if (settings.wars && event.type === WAR && event.civs.filter((id) => context.greatPowers.has(id)).length >= 2) return true;
   if (settings.collapses && event.type === COLLAPSE) return true;
+  if (settings.faiths && event.type === RELIGION && event.major) return true;
+  if (settings.moments && context.moment) return true;
+  if (settings.big && (event.importance ?? 0) >= BIG_IMPORTANCE) return true;
   return settings.disasters && event.type === DISASTER && event.major;
 }
 

@@ -18,6 +18,9 @@ const OPTIONS: { name: keyof AlertSettings; label: string }[] = [
   { name: "collapses", label: "Collapses of realms" },
   { name: "disasters", label: "Disasters" },
   { name: "followed", label: "What I follow" },
+  { name: "faiths", label: "New faiths" },
+  { name: "moments", label: "Coronations, new realms, declarations of war" },
+  { name: "big", label: "Any very big event" },
 ];
 
 /** Pause on big moments, and follow a city, civ or family. */
@@ -346,7 +349,7 @@ export function setUp(world: World): Feature {
         // After a skip the report tells the news, and a loading game brings only old ones.
         for (const event of world.god.skipping ? [] : changes.events) {
           const about = follow !== null && involves(follow, event);
-          if (counts(event, settings, { greatPowers: powers, aboutFollowed: about })) moments.push(event);
+          if (counts(event, settings, { greatPowers: powers, aboutFollowed: about, moment: store.story.moments.has(event.id) })) moments.push(event);
         }
         if (follow && changes.events.length > 0) {
           recent = remember(recent, changes.events, follow);
