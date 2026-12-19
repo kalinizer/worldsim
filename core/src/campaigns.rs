@@ -428,6 +428,11 @@ impl History {
 
     // ---- What a war asks every battle ----
 
+    /// The person who leads a realm's armies now, or 0. For the story layer.
+    pub fn general_of(&self, civ: u16) -> u32 {
+        self.campaigns.generals.get(&civ).map_or(0, |general| general.person)
+    }
+
     /// How much a side's general sways its luck, 0.8 to 1.3.
     pub fn general_edge(&self, civ: u16) -> f64 {
         self.campaigns

@@ -19,6 +19,7 @@ import { setUp as space } from "./space";
 import { setUp as story } from "./story";
 import { setUp as timeline } from "./timeline";
 import { setUp as weather } from "./weather";
+import { setUp as workshop } from "./workshop";
 
 /** Every feature, in the order they start. Drawing order within a map layer follows it too. */
 export const FEATURES: readonly SetUp[] = [
@@ -42,4 +43,5 @@ export const FEATURES: readonly SetUp[] = [
   recap,
   story,
   saga,
+  workshop,
 ];

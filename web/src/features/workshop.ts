@@ -1,0 +1,284 @@
+import { Container, Sprite, Texture } from "pixi.js";
+import type { Feature, World } from "../feature";
+import { getRequested } from "../settings";
+import { make, refill } from "../ui/dom";
+import { formatYear } from "../year";
+import {
+  type AccessibilitySettings,
+  cssVariables,
+  loadAccessibilitySettings,
+  MOTION_LABEL,
+  MOTION_SETTINGS,
+  rootAttributes,
+  saveAccessibilitySettings,
+  TEXT_SIZE_LABEL,
+  TEXT_SIZES,
+} from "./accessibility-settings";
+import { chronicleFileName, chronicleHtml, chronicleMarkdown } from "./chronicle-markdown";
+import { compareByIds, suggestPair } from "./compare-civs";
+import { eventHeatmaps, HEAT_KINDS, HEAT_TITLE, type HeatKind } from "./event-heatmaps";
+import { buildLanguageTree, languageFamilies } from "./language-tree";
+import { seedShareLink } from "./seed-share";
+import { civsCsv, statsCsv } from "./stats-csv";
+import { addNote, loadNotes, removeNote, saveNotes } from "./watch-notes";
+import "./workshop.css";
+
+const ICON = "M3 14.5l5.5-5.5M10 3.5a3 3 0 0 0 3.8 3.8L15 8.5l-2 2-1.2-1.2A3 3 0 0 0 8 13.1M4 4l3 3";
+type Section = "share" | "compare" | "heat" | "languages" | "notes" | "settings";
+
+/**
+ * Tools that already had their logic and tests but no place on the page: sharing a world (0968, 1156),
+ * the book and table exports (0841, 0918), comparing two realms (0890, 0966), war and plague heatmaps
+ * (0899, 0900), language families (0419, 0464), the watcher's own notes (0912, 1249) and the
+ * accessibility settings (0933, 0943, 1256, 1257, 1265).
+ */
+export function setUp(world: World): Feature {
+  const { store, info, map } = world;
+  let open = false;
+  let section: Section = "share";
+  let notes = loadNotes(info.seed);
+  let access: AccessibilitySettings = loadAccessibilitySettings();
+  let heat: HeatKind | null = null;
+  let compare: [number, number] | null = null;
+  const regionName = (id: number) => info.regions[id - 1]?.name ?? "the sea";
+
+  applyAccess(access);
+
+  const { panel, body } = world.panels.make("workshop-panel", "Workshop");
+  const tool = world.addTool("Workshop", "x", ICON, () => (open ? world.panels.close() : show()));
+
+  function show(): void {
+    open = true;
+    tool.setAttribute("aria-pressed", "true");
+    render();
+    world.panels.open(panel, () => {
+      open = false;
+      tool.setAttribute("aria-pressed", "false");
+    });
+  }
+
+  const button = (label: string, press: () => void, className = "chip") => {
+    const made = make("button", { type: "button", class: className }, label);
+    made.addEventListener("click", press);
+    return made;
+  };
+
+  function download(name: string, text: string, type: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const link = make("a", { href: url, download: name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  }
+
+  function render(): void {
+    if (!open) return;
+    const names: [Section, string][] = [
+      ["share", "Share and export"],
+      ["compare", "Compare"],
+      ["heat", "Heatmaps"],
+      ["languages", "Languages"],
+      ["notes", "My notes"],
+      ["settings", "Reading"],
+    ];
+    const tabs = make("div", { class: "chips", role: "tablist" }, ...names.map(([id, label]) => {
+      const chip = button(label, () => {
+        section = id;
+        render();
+      });
+      chip.setAttribute("role", "tab");
+      chip.setAttribute("aria-selected", String(section === id));
+      return chip;
+    }));
+    const content = make("div", { class: "workshop-content" });
+    refill(body, make("div", { class: "workshop" }, tabs, content));
+    if (section === "share") renderShare(content);
+    else if (section === "compare") renderCompare(content);
+    else if (section === "heat") renderHeat(content);
+    else if (section === "languages") renderLanguages(content);
+    else if (section === "notes") renderNotes(content);
+    else renderSettings(content);
+  }
+
+  function renderShare(into: HTMLElement): void {
+    const link = seedShareLink(info.seed, getRequested(), `${location.origin}${location.pathname}`) ?? "";
+    const field = make("input", { type: "text", readonly: true, value: link, "aria-label": "Link to this world" }) as HTMLInputElement;
+    const copied = make("span", { class: "caption" });
+    into.append(
+      make("p", { class: "caption" }, "Anyone who opens this link gets the same world and the same history."),
+      field,
+      button("Copy link", () => {
+        field.select();
+        void navigator.clipboard?.writeText(link).then(() => (copied.textContent = "Copied."), () => (copied.textContent = "Select the link and copy it."));
+      }),
+      copied,
+      make("h4", {}, "Export"),
+      make("div", { class: "row" },
+        button("Chronicle as Markdown", () => download(chronicleFileName({ info }, "md"), chronicleMarkdown({ info, store }), "text/markdown")),
+        button("Chronicle as a web page", () => download(chronicleFileName({ info }, "html"), chronicleHtml({ info, store }), "text/html")),
+        button("Statistics as CSV", () => download(`${info.name}-statistics.csv`, statsCsv(store.stats), "text/csv")),
+        button("Realms as CSV", () => download(`${info.name}-realms.csv`, civsCsv(store.civs), "text/csv")),
+      ),
+    );
+  }
+
+  function renderCompare(into: HTMLElement): void {
+    const realms = store.realms();
+    if (realms.length < 2) {
+      into.append(make("p", { class: "caption" }, "Two realms are needed to compare."));
+      return;
+    }
+    compare ??= suggestPair(store);
+    const [a, b] = compare ?? [realms[0]!.id, realms[1]!.id];
+    const picker = (value: number, set: (id: number) => void) => {
+      const select = make("select", { "aria-label": "Realm" }) as HTMLSelectElement;
+      for (const civ of realms) select.append(make("option", { value: String(civ.id), selected: civ.id === value }, civ.name));
+      select.addEventListener("change", () => {
+        set(Number(select.value));
+        render();
+      });
+      return select;
+    };
+    into.append(make("div", { class: "row" }, picker(a, (id) => (compare = [id, b])), make("span", {}, "and"), picker(b, (id) => (compare = [a, id]))));
+    const result = compareByIds(store, a, b);
+    if (!result) return;
+    into.append(make("p", {}, result.summary));
+    const table = make("table", { class: "compare" }, make("tr", {}, make("th", {}, ""), make("th", {}, result.a.name), make("th", {}, result.b.name)));
+    for (const row of result.rows) {
+      table.append(make("tr", {}, make("th", {}, row.label), make("td", { class: row.winner === "a" ? "ahead" : "" }, row.a), make("td", { class: row.winner === "b" ? "ahead" : "" }, row.b)));
+    }
+    into.append(table);
+  }
+
+  function renderHeat(into: HTMLElement): void {
+    const maps = eventHeatmaps(store.events, info.regions);
+    into.append(
+      make("p", { class: "caption" }, "Where wars and plagues struck most, over the whole run so far."),
+      make("div", { class: "row" }, ...HEAT_KINDS.map((kind) => button(heat === kind ? `Hide ${HEAT_TITLE[kind]}` : `Show ${HEAT_TITLE[kind]} on the map`, () => {
+        heat = heat === kind ? null : kind;
+        drawHeat();
+        render();
+      }))),
+    );
+    for (const kind of HEAT_KINDS) {
+      const map = maps[kind];
+      into.append(make("h4", {}, `${HEAT_TITLE[kind]}${map.firstYear !== null ? `, ${formatYear(map.firstYear)} to ${formatYear(map.lastYear ?? map.firstYear)}` : ""}`));
+      if (map.spots.length === 0) into.append(make("p", { class: "caption" }, "None yet."));
+      for (const spot of map.spots.slice(0, 8)) {
+        into.append(make("p", { class: "spot" }, button(spot.name, () => world.jumpTo(spot.region), "link"), make("span", { class: "caption" }, ` ${spot.value} · ${Math.round(spot.share * 100)}%`)));
+      }
+    }
+  }
+
+  // The heatmap on the map: one square per hot region, darker for hotter.
+  const heatLayer = new Container();
+  map.layer("air").addChild(heatLayer);
+  function drawHeat(): void {
+    heatLayer.removeChildren().forEach((child) => child.destroy());
+    if (!heat) return;
+    const spots = eventHeatmaps(store.events, info.regions)[heat].spots;
+    for (const spot of spots.slice(0, 120)) {
+      const square = new Sprite(Texture.WHITE);
+      square.tint = heat === "wars" ? 0xd2573f : 0x7a2c3c;
+      square.alpha = 0.15 + 0.13 * spot.level;
+      square.width = square.height = 10 + spot.level * 2;
+      square.anchor.set(0.5);
+      square.position.set(spot.x, spot.y);
+      heatLayer.addChild(square);
+    }
+  }
+
+  function renderLanguages(into: HTMLElement): void {
+    const tree = buildLanguageTree(store.folks);
+    const families = languageFamilies(tree, store.year);
+    into.append(make("p", { class: "caption" }, "Peoples grouped by the language they came from. Indented names split off from the one above."));
+    if (families.length === 0) into.append(make("p", { class: "caption" }, "No peoples yet."));
+    for (const family of families.slice(0, 20)) {
+      const list = make("ul", { class: "family" });
+      const walk = (id: number, depth: number) => {
+        const node = tree.nodes.get(id);
+        if (!node || depth > 8) return;
+        const gone = node.endedYear !== null && node.endedYear <= store.year;
+        const item = make("li", {}, `${node.language} (${node.name})`, gone ? make("span", { class: "caption" }, " gone") : "");
+        item.style.marginLeft = `${depth * 12}px`;
+        list.append(item);
+        for (const child of node.children) walk(child, depth + 1);
+      };
+      walk(family.root, 0);
+      into.append(make("h4", {}, `${family.language} family: ${family.living} of ${family.languages} still spoken`), list);
+    }
+  }
+
+  function renderNotes(into: HTMLElement): void {
+    const text = make("textarea", { rows: "3", maxlength: "500", "aria-label": "Your note", placeholder: "What you noticed this year" }) as HTMLTextAreaElement;
+    const add = button("Add a note for this year", () => {
+      if (!text.value.trim()) return;
+      notes = addNote(notes, { text: text.value, year: store.year });
+      saveNotes(info.seed, notes);
+      render();
+    });
+    into.append(make("p", { class: "caption" }, "Your own notes while watching, kept with this world on this computer."), text, add);
+    for (const note of [...notes].reverse()) {
+      const where = [note.year !== null ? formatYear(note.year) : "", note.region ? regionName(note.region) : ""].filter(Boolean).join(", ");
+      into.append(make("p", { class: "note" }, make("small", {}, where), ` ${note.text} `, button("Delete", () => {
+        notes = removeNote(notes, note.id);
+        saveNotes(info.seed, notes);
+        render();
+      }, "link")));
+    }
+  }
+
+  function renderSettings(into: HTMLElement): void {
+    const choice = <T extends string>(label: string, options: readonly T[], names: Readonly<Record<T, string>>, value: T, set: (v: T) => void) =>
+      make("label", { class: "setting" }, make("b", {}, label), make("span", { class: "row" }, ...options.map((option) => {
+        const chip = button(names[option], () => {
+          set(option);
+          saveAccessibilitySettings(access);
+          applyAccess(access);
+          render();
+        });
+        chip.setAttribute("aria-pressed", String(option === value));
+        return chip;
+      })));
+    const toggle = (label: string, value: boolean, set: (v: boolean) => void) => {
+      const box = make("input", { type: "checkbox" }) as HTMLInputElement;
+      box.checked = value;
+      box.addEventListener("change", () => {
+        set(box.checked);
+        saveAccessibilitySettings(access);
+        applyAccess(access);
+      });
+      return make("label", { class: "setting" }, box, make("b", {}, label));
+    };
+    into.append(
+      choice("Text size", TEXT_SIZES, TEXT_SIZE_LABEL, access.textSize, (v) => (access = { ...access, textSize: v })),
+      choice("Motion", MOTION_SETTINGS, MOTION_LABEL, access.motion, (v) => (access = { ...access, motion: v })),
+      toggle("High contrast panels", access.highContrast, (v) => (access = { ...access, highContrast: v })),
+      toggle("Easier to read font in the chronicle", access.dyslexiaFont, (v) => (access = { ...access, dyslexiaFont: v })),
+    );
+  }
+
+  return {
+    frame() {
+      if (open && (section === "heat" || section === "languages") && store.year % 25 === 0) render();
+      if (heat && store.year % 25 === 0) drawHeat();
+    },
+    key(key) {
+      if (key !== "x") return false;
+      if (open) world.panels.close();
+      else show();
+      return true;
+    },
+  };
+}
+
+/** Puts the reading settings on the page root, where the style sheet reads them. */
+function applyAccess(settings: AccessibilitySettings): void {
+  const root = document.documentElement;
+  for (const [name, value] of Object.entries(rootAttributes(settings))) root.setAttribute(name, value);
+  for (const name of ["--ui-text-scale", "--chronicle-font", "--canvas", "--surface", "--surface-raised", "--border", "--text-primary", "--text-secondary", "--text-muted", "--brass"]) {
+    root.style.removeProperty(name);
+  }
+  for (const [name, value] of Object.entries(cssVariables(settings))) root.style.setProperty(name, value);
+}

@@ -71,6 +71,11 @@ fn the_story_is_told_and_changes_no_history() {
     for kind in [0, 1, 2] {
         assert!(kinds.contains(&kind), "note kind {kind} missing: {kinds:?}");
     }
+    // 0574, 0575: generals who win wars are remembered by name.
+    assert!(
+        notes.iter().any(|n| n["kind"] == 4 && !n["persons"].as_array().unwrap().is_empty()),
+        "a general's victory is a legend"
+    );
     for note in &notes {
         let text = note["text"].as_str().unwrap();
         assert!(text.chars().count() <= 280, "{text}");

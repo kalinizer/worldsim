@@ -100,6 +100,8 @@ pub struct StoryState {
     feud_arcs: BTreeMap<(u16, u16), u32>,
     pair_omens: BTreeMap<(u16, u16), (bool, i32)>,
     ruler_wars: BTreeMap<(u32, u32), u32>,
+    /// Wars each general won (0574), for the cast and for legends.
+    victories: BTreeMap<u32, u32>,
     reigns: BTreeMap<u16, Reign>,
     leader: u16,
     last_owner: Vec<u16>,
@@ -777,6 +779,47 @@ impl History {
                 };
                 self.story_end_arc(track.arc, &line);
             }
+            // 0574 and 0575: the general who won it, and the one who keeps winning.
+            if winner != 0 {
+                let general = self.general_of(winner);
+                let alive = general != 0 && self.persons.get(general as usize).is_some_and(|p| p.died_year.is_none());
+                if alive {
+                    let wins = {
+                        let wins = self.story.victories.entry(general).or_insert(0);
+                        *wins += 1;
+                        *wins
+                    };
+                    let who = self.persons[general as usize].name.clone();
+                    let w = self.civ(winner).name.clone();
+                    let war = if track.name.is_empty() { "the war".to_owned() } else { track.name.clone() };
+                    let region = self.pacts.get(&key).map_or(self.civ(winner).home, |p| p.focus);
+                    if track.arc != 0 {
+                        let arc = self.story.arc_mut(track.arc);
+                        if !arc.persons.contains(&general) {
+                            arc.persons.push(general);
+                        }
+                    }
+                    let (text, importance) = if wins == 2 {
+                        (
+                            self.story_say(
+                                "hero",
+                                &format!("[{who} of *{w}* won a second war, and songs about the general spread far beyond *{w}*.|Twice victorious, {who} of *{w}* became a legend in their own life.]"),
+                            ),
+                            60,
+                        )
+                    } else {
+                        (
+                            self.story_say(
+                                "victor",
+                                &format!("[{who} was hailed in *{w}* as the victor of {war}.|*{w}* owed {war} to its general, {who}.]"),
+                            ),
+                            if wins > 2 { 55 } else { 45 },
+                        )
+                    };
+                    let event = self.story_biggest(winner);
+                    self.story_note(note_kind::LEGEND, &[winner, loser], region, &[general], event, track.arc, importance, text);
+                }
+            }
             // 0806: the small beat the big.
             if winner != 0 {
                 let (mine, theirs) = (track.people[side], track.people[1 - side]);
@@ -1189,6 +1232,8 @@ impl History {
             if !person.note.is_empty() {
                 score += 8;
             }
+            let wins = self.story.victories.get(&id).copied().unwrap_or(0);
+            score += (12 * wins as i32).min(30);
             if let Some(reign) = self.story.reigns.get(&person.civ).filter(|r| r.person == id) {
                 score += ((year - reign.since) / 5).min(15);
             }
@@ -1196,6 +1241,8 @@ impl History {
                 format!("ruler of *{realm}*")
             } else {
                 let what = match person.kind {
+                    person_kind::CONQUEROR if wins >= 2 => "hero of many wars",
+                    person_kind::CONQUEROR if person.note.starts_with("general") => "general",
                     person_kind::CONQUEROR => "conqueror",
                     person_kind::PROPHET => "prophet",
                     person_kind::INVENTOR => "inventor",
