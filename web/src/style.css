@@ -725,12 +725,20 @@ main {
 
 .found-bar {
   display: flex;
+  gap: 12px;
   justify-content: space-between;
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
 
+.found-actions {
+  display: flex;
+  flex: none;
+  gap: 12px;
+}
+
 #sort,
+#export-log,
 .link {
   padding: 0;
   border: 0;
@@ -746,6 +754,7 @@ main {
 }
 
 #sort:hover,
+#export-log:hover,
 .link:hover {
   text-decoration: underline;
 }
@@ -1259,4 +1268,16 @@ main {
 .why-cause:focus-visible {
   outline: 2px solid var(--brass);
   outline-offset: 2px;
+}
+
+/* Screenshot mode (U): the world alone, with nothing drawn over it. */
+body.shot main,
+body.shot #ticker,
+body.shot #chronicle,
+body.shot #civ-panel,
+body.shot .map-tools,
+body.shot #pick-hint,
+body.shot #tooltip,
+body.shot #error {
+  display: none;
 }

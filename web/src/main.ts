@@ -419,6 +419,10 @@ worker.onerror = (event) => showError(event.message || "The simulation worker st
 
 element("zoom-in").addEventListener("click", () => map?.zoomBy(1));
 element("zoom-out").addEventListener("click", () => map?.zoomBy(-1));
+const setShot = (on: boolean): void => {
+  document.body.classList.toggle("shot", on);
+};
+element("shot").addEventListener("click", () => setShot(!document.body.classList.contains("shot")));
 element("deep").addEventListener("click", () => setDeep(element("deep").getAttribute("aria-pressed") !== "true"));
 element("recenter").addEventListener("click", () => map?.recenter());
 element("pick-cancel").addEventListener("click", () => picking?.(null));
@@ -444,6 +448,8 @@ window.addEventListener("keydown", (event) => {
     chronicle?.focusSearch();
   } else if (event.key === "h" || event.key === "H") {
     openChronicle(!chronicle?.isOpen);
+  } else if (event.key === "u" || event.key === "U") {
+    setShot(!document.body.classList.contains("shot"));
   } else {
     features.some((feature) => feature.key?.(event.key.toLowerCase()));
   }

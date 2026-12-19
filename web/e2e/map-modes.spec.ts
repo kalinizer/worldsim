@@ -2,6 +2,18 @@ import { expect, test } from "@playwright/test";
 
 const OUT = process.env.MODES_SHOTS ?? "test-results";
 
+test("screenshot mode hides the interface and comes back", async ({ page }) => {
+  await page.goto("/?seed=42");
+  await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
+  await page.locator("#shot").click();
+  await expect(page.locator("body")).toHaveClass(/shot/);
+  await expect(page.locator("#ticker")).toBeHidden();
+  await expect(page.locator("#modes")).toBeHidden();
+  await page.keyboard.press("u");
+  await expect(page.locator("body")).not.toHaveClass(/shot/);
+  await expect(page.locator("#ticker")).toBeVisible();
+});
+
 test("religion shows a legend, development a scale, and the narrow window gets a More menu", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));

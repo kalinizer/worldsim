@@ -6,6 +6,7 @@ import { matches, type Filter } from "./chronicle-filter";
 import { dot, element, make, refill } from "./dom";
 import { eventIcon, pinIcon } from "./icons";
 import { EVENT_TYPES, civColor, eventText, plural } from "./text";
+import { chronicleText } from "./chronicle-export";
 import { whyLine } from "./why";
 
 /** Rows added at a time while scrolling. */
@@ -55,6 +56,15 @@ export class Chronicle {
       this.#newestFirst = !this.#newestFirst;
       this.#sort.textContent = this.#newestFirst ? "Newest first" : "Oldest first";
       this.#rebuild();
+    });
+    element("export-log").addEventListener("click", () => {
+      const blob = new Blob([chronicleText(this.#store.events)], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "chronicle.txt";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
     this.#scroll.addEventListener("scroll", () => {
       const { scrollTop, clientHeight, scrollHeight } = this.#scroll;
