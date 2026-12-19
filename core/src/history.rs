@@ -706,9 +706,30 @@ impl History {
         &self.world.regions[region as usize].name
     }
 
+    // Event texts stay within 120 characters. Most callers fit their wording, but a
+    // very long realm or town name can still push a line past the limit.
+    fn clamp_event_text(text: String) -> String {
+        if text.chars().count() <= 120 {
+            return text;
+        }
+        let chars: Vec<char> = text.chars().collect();
+        let mut cut = 119;
+        while cut > 0 && !chars[cut - 1].is_whitespace() {
+            cut -= 1;
+        }
+        let mut out: String = chars[..cut].iter().collect();
+        if out.matches('*').count() % 2 != 0
+            && let Some(pos) = out.rfind('*')
+        {
+            out.truncate(pos);
+        }
+        let out = out.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | ':'));
+        format!("{out}.")
+    }
+
     /// Writes an event. Wrap names in asterisks to show them in bold.
     pub fn log(&mut self, kind: u8, civs: &[u16], region: u16, major: bool, text: String) -> u32 {
-        debug_assert!(text.chars().count() <= 120, "too long: {text}");
+        let text = Self::clamp_event_text(text);
         debug_assert!(
             !text.contains("**") && !text.contains("  "),
             "missing name: {text}"

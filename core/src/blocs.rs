@@ -1404,7 +1404,7 @@ impl History {
         let (lead_w, lead_l) = (winners[0], losers[0]);
         let place = self.region_name(self.civ(lead_w).home).to_owned();
         let (w, l) = (self.civ(lead_w).name.clone(), self.civ(lead_l).name.clone());
-        let text = match self.dice.blocs.below(3) {
+        let mut text = match self.dice.blocs.below(3) {
             0 => format!(
                 "Envoys met at {place} and ended the {}, with *{w}* on top.",
                 war.name
@@ -1418,6 +1418,12 @@ impl History {
                 war.name
             ),
         };
+        if text.chars().count() > 120 {
+            text = format!("Envoys ended the {} with *{w}* on top.", war.name);
+        }
+        if text.chars().count() > 120 {
+            text = "Envoys met and ended the war.".to_owned();
+        }
         let region = self.civ(lead_w).home;
         self.log(event::WAR, &[lead_w, lead_l], region, true, text);
         self.make_puppets(winners, losers);
@@ -1663,12 +1669,18 @@ impl History {
             Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
             _ => names.join(""),
         };
-        let text = match (self.blocs.treaties, self.dice.blocs.below(2)) {
+        let mut text = match (self.blocs.treaties, self.dice.blocs.below(2)) {
             (1, 0) => format!("{list} signed a treaty to ban nuclear weapons."),
             (1, _) => format!("{list} agreed to stop testing and spreading nuclear arms."),
             (_, 0) => format!("{list} renewed the ban on nuclear weapons."),
             _ => format!("{list} signed a second treaty to limit nuclear arms."),
         };
+        if text.chars().count() > 120 {
+            text = format!("{} and others signed a nuclear arms treaty.", names[0]);
+        }
+        if text.chars().count() > 120 {
+            text = "The nuclear powers signed an arms treaty.".to_owned();
+        }
         let region = self.civ(first).home;
         self.bloc_say(&signers, region, true, text);
     }

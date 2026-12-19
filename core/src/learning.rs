@@ -43,6 +43,48 @@ const HIGHEST: f64 = 7.99;
 const TRIBAL_LIMIT: f64 = 0.50;
 /// A civ falls back an age only once it is this far below the line.
 const SLACK: f64 = 0.12;
+/// First discovery that can be kept as a state secret (paper, at 2.6).
+const SECRET_FROM: usize = 9;
+/// Years a secret is kept at most before it spreads on its own.
+const SECRET_MAX: i32 = 70;
+/// Yearly chance that a kept secret is stolen or spreads.
+const SECRET_LEAK: f64 = 0.035;
+/// High trace slot, well clear of the event-cause slots in `history::trace`.
+/// Secrets live here so their state is hashed without adding fields elsewhere.
+const SECRET_SLOT: u8 = 202;
+
+/// Short names of the discoveries that can become tech secrets, from `SECRET_FROM` on.
+const SECRET_TECH: [&str; 21] = [
+    "paper",
+    "the compass",
+    "clocks",
+    "movable type",
+    "gunpowder",
+    "ocean ships",
+    "the telescope",
+    "the steam engine",
+    "the railway",
+    "the telegraph",
+    "vaccines",
+    "electric light",
+    "powered flight",
+    "radio",
+    "the atom",
+    "the computer",
+    "the world wide web",
+    "gene editing",
+    "the satellite",
+    "fusion power",
+    "life off Earth",
+];
+
+const KEPT_WHY: &str = "its scholars kept the new craft close";
+const STOLEN_WHY: &str = "a rival learned the secret by stealth";
+const SPREAD_WHY: &str = "the secret spread through trade and travel";
+
+fn secret_key(civ: u16, discovery: usize) -> u32 {
+    u32::from(civ) << 8 | discovery as u32
+}
 
 fn age_for(knowledge: f64) -> u8 {
     (knowledge.max(0.0) as u8).min(age::SPACE)
@@ -85,15 +127,35 @@ impl History {
             .map(|&id| self.civ(id).knowledge)
             .fold(0.0, f64::max);
         let pace = self.world_pace(best);
+        let hidden = self.secret_holders();
         for id in self.alive.clone() {
-            self.learn(id, usual, best, pace);
+            self.learn(id, usual, best, pace, &hidden);
         }
         for id in self.realms() {
             self.pick_path(id, usual);
             self.change_age(id);
             self.name_discoveries(id);
         }
+        self.keep_secrets();
         self.teach_regions();
+    }
+
+    /// Living realms that currently keep at least one tech secret, in id order.
+    fn secret_holders(&self) -> Vec<u16> {
+        let mut holders = Vec::new();
+        for (&(_, key), &(value, _)) in self
+            .traces
+            .range((SECRET_SLOT, 0)..=(SECRET_SLOT, u32::MAX))
+        {
+            if value == 0 {
+                continue;
+            }
+            let civ = (key >> 8) as u16;
+            if holders.last() != Some(&civ) && self.is_alive(civ) {
+                holders.push(civ);
+            }
+        }
+        holders
     }
 
     /// Where the leading realm is expected to stand. A world that lags the schedule
@@ -152,7 +214,8 @@ impl History {
     }
 
     /// `usual` is the average knowledge of all realms, `best` the highest.
-    fn learn(&mut self, id: u16, usual: f64, best: f64, world: f64) {
+    /// `hidden` lists the living realms keeping a tech secret.
+    fn learn(&mut self, id: u16, usual: f64, best: f64, world: f64, hidden: &[u16]) {
         let civ = self.civ(id);
         let mut gain = 0.0;
         if civ.stage == stage::TRIBE {
@@ -222,7 +285,14 @@ impl History {
                 } else {
                     1.0
                 };
-                gain += rate * leader * ahead * (1.0 + 4.0 * (civ.knowledge - 2.0).max(0.0));
+                // A realm guarding a secret gives away much less of what it knows.
+                let secrecy = if hidden.binary_search(&other).is_ok() {
+                    0.5
+                } else {
+                    1.0
+                };
+                gain +=
+                    rate * leader * secrecy * ahead * (1.0 + 4.0 * (civ.knowledge - 2.0).max(0.0));
             }
         }
         gain *= 1.0 + 0.06 * f64::from(traders.min(4));
@@ -410,6 +480,7 @@ impl History {
         self.civ_mut(id).learned += 1;
         self.discoveries[next] = self.discoveries[next].saturating_add(1);
         let (name, home) = (self.civ(id).name.clone(), self.civ(id).home);
+        let first = self.discoveries[next] == 1;
         match self.discoveries[next] {
             1 => {
                 let text = format!("*{name}* was the first to {skill}.");
@@ -424,6 +495,181 @@ impl History {
                 self.log_why(event::DISCOVERY, &[id], home, false, text, first, why);
             }
             _ => {}
+        }
+        if first {
+            self.maybe_keep_secret(id, next, &name, home);
+        }
+    }
+
+    /// A first discoverer may keep a later craft to itself for a while.
+    fn maybe_keep_secret(&mut self, id: u16, discovery: usize, name: &str, home: u16) {
+        if discovery < SECRET_FROM {
+            return;
+        }
+        let keep = match self.civ(id).path {
+            path::GUNPOWDER => 0.78,
+            path::LEARNING => 0.68,
+            _ => 0.60,
+        };
+        if !self.dice.learning.chance(keep) {
+            return;
+        }
+        self.trace_set(SECRET_SLOT, secret_key(id, discovery), 1);
+        let Some(&tech) = SECRET_TECH.get(discovery - SECRET_FROM) else {
+            return;
+        };
+        let texts = vec![
+            format!("*{name}* kept the secret of {tech} to itself."),
+            format!("*{name}* guarded {tech} as a state secret."),
+            format!("Scholars in *{name}* held the secret of {tech} close."),
+        ];
+        self.say_secret(&[id], home, KEPT_WHY, &texts);
+    }
+
+    /// Resolves kept secrets that were stolen, spread, or whose holder is gone.
+    fn keep_secrets(&mut self) {
+        let active: Vec<(u32, i32)> = self
+            .traces
+            .range((SECRET_SLOT, 0)..=(SECRET_SLOT, u32::MAX))
+            .filter_map(|(&(_, key), &(value, year))| (value != 0).then_some((key, year)))
+            .collect();
+        if active.is_empty() {
+            return;
+        }
+        let realms = self.realms();
+        for (key, since) in active {
+            let holder = (key >> 8) as u16;
+            let discovery = (key & 0xff) as usize;
+            if !self.is_alive(holder) || discovery < SECRET_FROM || discovery >= DISCOVERIES.len() {
+                self.traces.remove(&(SECRET_SLOT, key));
+                continue;
+            }
+            if self.year <= since {
+                continue;
+            }
+            // Another realm reaching the same discovery ends the secret.
+            let knower = realms
+                .iter()
+                .copied()
+                .find(|&other| other != holder && self.civ(other).learned as usize > discovery);
+            if let Some(other) = knower {
+                self.finish_secret(holder, discovery, other, false, key);
+                continue;
+            }
+            let age = self.year - since;
+            let due = age >= SECRET_MAX || self.dice.learning.chance(SECRET_LEAK);
+            if !due {
+                continue;
+            }
+            let contacts: Vec<u16> = self
+                .contacts_of(holder)
+                .into_iter()
+                .filter(|&other| {
+                    other != holder && self.is_alive(other) && self.civ(other).stage > stage::TRIBE
+                })
+                .collect();
+            if contacts.is_empty() {
+                let other = realms.iter().copied().find(|&other| other != holder);
+                if let Some(other) = other {
+                    self.finish_secret(holder, discovery, other, false, key);
+                } else {
+                    self.traces.remove(&(SECRET_SLOT, key));
+                }
+                continue;
+            }
+            let hostile: Vec<u16> = contacts
+                .iter()
+                .copied()
+                .filter(|&other| {
+                    matches!(
+                        self.status_between(holder, other),
+                        status::WAR | status::RIVAL
+                    )
+                })
+                .collect();
+            let friendly: Vec<u16> = contacts
+                .iter()
+                .copied()
+                .filter(|&other| {
+                    matches!(
+                        self.status_between(holder, other),
+                        status::TRADE | status::ALLIED
+                    )
+                })
+                .collect();
+            let stolen = !hostile.is_empty() && self.dice.learning.chance(0.6);
+            let pool = if stolen {
+                hostile
+            } else if !friendly.is_empty() {
+                friendly
+            } else {
+                contacts
+            };
+            let pick = self.dice.learning.below(pool.len() as u32) as usize;
+            let other = pool[pick];
+            self.finish_secret(holder, discovery, other, stolen, key);
+        }
+    }
+
+    /// Ends one kept secret with a stolen or spread event and gives the receiver a lift.
+    fn finish_secret(&mut self, holder: u16, discovery: usize, other: u16, stolen: bool, key: u32) {
+        if discovery < SECRET_FROM {
+            return;
+        }
+        let Some(&tech) = SECRET_TECH.get(discovery - SECRET_FROM) else {
+            return;
+        };
+        self.traces.remove(&(SECRET_SLOT, key));
+        let holder_name = self.civ(holder).name.clone();
+        let other_name = self.civ(other).name.clone();
+        let home = self.civ(holder).home;
+        let gain = if stolen { 0.05 } else { 0.03 };
+        let civ = self.civ_mut(other);
+        civ.knowledge = (civ.knowledge + gain).clamp(0.0, HIGHEST);
+        let (texts, why) = if stolen {
+            (
+                vec![
+                    format!("*{other_name}* stole the secret of {tech} from *{holder_name}*."),
+                    format!(
+                        "A spy of *{other_name}* carried the secret of {tech} out of *{holder_name}*."
+                    ),
+                    format!(
+                        "*{holder_name}* lost the secret of {tech} to agents of *{other_name}*."
+                    ),
+                ],
+                STOLEN_WHY,
+            )
+        } else {
+            (
+                vec![
+                    format!("The secret of {tech} spread from *{holder_name}* to *{other_name}*."),
+                    format!(
+                        "*{other_name}* learned the secret of {tech} from *{holder_name}*, and the secret was out."
+                    ),
+                    format!(
+                        "Traders carried the secret of {tech} from *{holder_name}* to *{other_name}*."
+                    ),
+                ],
+                SPREAD_WHY,
+            )
+        };
+        self.say_secret(&[holder, other], home, why, &texts);
+    }
+
+    /// Logs one secret story, choosing a wording that fits and reads cleanly.
+    fn say_secret(&mut self, civs: &[u16], home: u16, why: &str, texts: &[String]) {
+        let start = self.dice.learning.below(texts.len() as u32) as usize;
+        let text = (0..texts.len())
+            .map(|i| &texts[(start + i) % texts.len()])
+            .find(|text| {
+                text.chars().count() <= 120
+                    && !text.contains("**")
+                    && !text.contains("  ")
+                    && !text.contains('\u{2014}')
+            })
+            .cloned();
+        if let Some(text) = text {
+            self.log_why(event::DISCOVERY, civs, home, false, text, 0, why);
         }
     }
 

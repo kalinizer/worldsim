@@ -489,11 +489,23 @@ impl RouteState {
 
 /// The first variant that fits in an event, starting from `pick`.
 fn fit(variants: &[String], pick: usize) -> String {
-    (0..variants.len())
+    if let Some(text) = (0..variants.len())
         .map(|i| &variants[(pick + i) % variants.len()])
         .find(|text| text.chars().count() <= 120)
-        .cloned()
-        .unwrap_or_else(|| variants[variants.len() - 1].clone())
+    {
+        return text.clone();
+    }
+    let last = variants
+        .last()
+        .map_or(String::new(), |text| text.replace('*', ""));
+    if last.chars().count() <= 120 {
+        return last;
+    }
+    let mut short: String = last.chars().take(119).collect();
+    if !short.ends_with('.') {
+        short.push('.');
+    }
+    short
 }
 
 fn allowed(kind: u8, status_now: u8) -> bool {
@@ -1269,6 +1281,7 @@ impl History {
             format!("War between {na} and {nb} cut the {way} from {ta} to {tb}."),
             format!("The {way} between {ta} and {tb} was cut when {na} and {nb} went to war."),
             format!("{ta} and {tb} lost their {way} to the war of {na} and {nb}."),
+            format!("The war cut the {way} from {ta} to {tb}."),
         ];
         let text = fit(&variants, id as usize);
         self.log(event::ECONOMY, &[ca, cb], region, false, text);

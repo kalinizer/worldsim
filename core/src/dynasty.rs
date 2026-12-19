@@ -63,6 +63,8 @@ struct Court {
     byname: String,
     /// Living children and siblings of the ruler.
     kin: Vec<u32>,
+    /// Ids among `kin` who were born out of wedlock.
+    illegitimate: Vec<u32>,
     /// Realms a ruler of this house married into, with the year.
     ties: Vec<(u16, i32)>,
     flag: u8,
@@ -108,6 +110,9 @@ impl DynastyState {
             hasher.f64(court.peak_centre.1);
             hasher.str(&court.byname);
             for &kin in &court.kin {
+                hasher.u32(kin);
+            }
+            for &kin in &court.illegitimate {
                 hasher.u32(kin);
             }
             for &(civ, year) in &court.ties {
@@ -602,6 +607,7 @@ impl History {
             court.term_end = self.year + self.dice.dynasty.between(5, 12);
             self.end_regency(court);
             court.kin.drain(..).for_each(|kin| self.finish(kin));
+            court.illegitimate.clear();
         } else if !elected && court.term_end != 0 {
             court.term_end = 0;
             court.dynastic = self.dynastic_roll(gov);
@@ -651,6 +657,7 @@ impl History {
             if self.dice.dynasty.chance(hazard(kin_age, ease)) {
                 self.finish(kin);
                 court.kin.retain(|&k| k != kin);
+                court.illegitimate.retain(|&k| k != kin);
                 if court.regent == kin {
                     court.regent = 0;
                 }
@@ -663,11 +670,15 @@ impl History {
             .count();
         let odds = [0.10, 0.03, 0.012].get(children).copied().unwrap_or(0.0);
         if (18..=48).contains(&age) && self.dice.dynasty.chance(odds) {
+            let bastard = self.dice.dynasty.chance(0.12);
             let child = self.add_person(person_kind::RULER, id, &court.house, 0);
             self.person_mut(child).parent = court.ruler;
             let traits = self.fresh_traits(Some(court.ruler));
             self.dynasty.traits.insert(child, traits);
             court.kin.push(child);
+            if bastard {
+                court.illegitimate.push(child);
+            }
         }
     }
 
@@ -778,6 +789,7 @@ impl History {
         if !court.dynastic {
             self.crown_stranger(id, court, scan, false);
             court.kin.drain(..).for_each(|kin| self.finish(kin));
+            court.illegitimate.clear();
             if court.term_end != 0 {
                 court.term_end = self.year + self.dice.dynasty.between(5, 12);
             }
@@ -788,13 +800,43 @@ impl History {
         }
         match self.pick_heir(id, court, dead) {
             Some(heir) => {
+                let bastard = court.illegitimate.contains(&heir);
                 court.kin.retain(|&k| k != heir);
+                court.illegitimate.retain(|&k| k != heir);
                 self.install(id, court, heir, scan, true);
-                self.maybe_dispute(id, court, &name, dead, heir, scan);
+                if bastard {
+                    self.crown_bastard(id, heir);
+                }
+                self.maybe_dispute(id, court, &name, dead, heir, scan, bastard);
                 true
             }
             None => self.house_ends(id, court, scan),
         }
+    }
+
+    /// A child born out of wedlock takes the crown, and the court says so.
+    fn crown_bastard(&mut self, id: u16, heir: u32) {
+        let (civ, name) = (self.civ(id).name.clone(), self.full_name(heir));
+        let text = match self.dice.dynasty.below(3) {
+            0 => format!("*{name}*, born out of wedlock, took the throne of *{civ}*."),
+            1 => format!("*{civ}* crowned *{name}*, a ruler's child born out of wedlock."),
+            _ => format!("The crown of *{civ}* passed to *{name}*, born out of wedlock."),
+        };
+        let text = if text.chars().count() <= 120 {
+            text
+        } else {
+            format!("*{civ}* crowned a ruler's child born out of wedlock.")
+        };
+        let region = self.civ(id).home;
+        self.speak_why(
+            &[id],
+            region,
+            false,
+            0.5,
+            text,
+            0,
+            "no child born in wedlock could rule",
+        );
     }
 
     /// 45: where the palace guard is stronger than the law, it picks the next ruler, and the
@@ -814,6 +856,7 @@ impl History {
             return false;
         }
         court.kin.drain(..).for_each(|kin| self.finish(kin));
+        court.illegitimate.clear();
         court.ties.clear();
         self.crown_stranger(id, court, scan, false);
         // The guard picks someone it can lead.
@@ -898,7 +941,9 @@ impl History {
                 .filter(|&k| pick(k))
                 .min_by_key(|&k| (this.person(k).born_year, k))
         };
-        let child = eldest(self, &|k| self.person(k).parent == dead);
+        let wedlock = |k: u32| !court.illegitimate.contains(&k);
+        let child = eldest(self, &|k| self.person(k).parent == dead && wedlock(k))
+            .or_else(|| eldest(self, &|k| self.person(k).parent == dead));
         let sibling = || eldest(self, &|k| parent != 0 && self.person(k).parent == parent);
         let anyone = || eldest(self, &|_| true);
         if let Some(found) = child.or_else(sibling).or_else(anyone) {
@@ -921,6 +966,7 @@ impl History {
         Some(cousin)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn maybe_dispute(
         &mut self,
         id: u16,
@@ -929,10 +975,13 @@ impl History {
         dead: u32,
         heir: u32,
         scan: &Scan,
+        bastard: bool,
     ) {
         let direct = self.person(heir).parent == dead;
         let child = self.year - self.person(heir).born_year < CHILD;
-        let odds = if direct && !child {
+        let odds = if bastard {
+            0.35
+        } else if direct && !child {
             0.06
         } else if court.regent != 0 {
             0.18
@@ -961,7 +1010,9 @@ impl History {
             0.0
         };
         let region = self.civ(id).home;
-        let why = if child {
+        let why = if bastard {
+            "the heir was born out of wedlock"
+        } else if child {
             "the new ruler was a child"
         } else if direct {
             "rivals doubted the heir's claim"
@@ -1115,6 +1166,7 @@ impl History {
             }
         }
         court.kin.clear();
+        court.illegitimate.clear();
         court.ties.clear();
         self.crown_stranger(id, court, scan, true);
         true
@@ -1159,6 +1211,7 @@ impl History {
         if small == id {
             self.end_civ(id);
             court.kin.clear();
+            court.illegitimate.clear();
             return false;
         }
         // The claimant's house now rules here.
@@ -1194,6 +1247,7 @@ impl History {
         self.end_regency(court);
         self.finish(old);
         court.kin.drain(..).for_each(|kin| self.finish(kin));
+        court.illegitimate.clear();
         court.dynastic = self.dynastic_roll(gov);
         court.term_end = if hereditary(gov) == Some(false) {
             self.year + self.dice.dynasty.between(5, 12)

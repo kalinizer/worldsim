@@ -31,6 +31,11 @@ const AIR_CLEANS: f64 = 0.002_5;
 const COLD_SPELL_CHANCE: f64 = 0.003;
 const COLD_SPELL_YEARS: (i32, i32) = (20, 45);
 const COLD_SPELL_DEPTH: (f64, f64) = (0.10, 0.18);
+/// A volcanic winter: how long the cold years last and how far they chill the world.
+const VOLCANIC_YEARS: (i32, i32) = (6, 12);
+const VOLCANIC_DEPTH: (f64, f64) = (0.35, 0.65);
+/// Share of a harvest the cold years take per degree of cooling, at their worst.
+const VOLCANIC_FAMINE: f64 = 0.18;
 
 /// What the climate remembers between years, next to `History::climate`.
 #[derive(Default)]
@@ -39,6 +44,8 @@ pub struct Weather {
     wave: Wave,
     /// The little ice age under way, if any.
     cold: Option<ColdSpell>,
+    /// The volcanic winter under way, if any.
+    volcanic: Option<VolcanicWinter>,
 }
 
 impl Weather {
@@ -51,6 +58,15 @@ impl Weather {
                 for value in [cold.low, cold.high, cold.depth] {
                     hasher.f64(value);
                 }
+            }
+            None => hasher.bytes(&[0]),
+        }
+        match &self.volcanic {
+            Some(winter) => {
+                hasher.bytes(&[1]);
+                hasher.i32(winter.start);
+                hasher.i32(winter.until);
+                hasher.f64(winter.depth);
             }
             None => hasher.bytes(&[0]),
         }
@@ -68,6 +84,25 @@ struct ColdSpell {
     /// Share of the harvest it takes at its worst.
     depth: f64,
     north: bool,
+}
+
+/// Cold years worldwide after a great volcanic eruption.
+#[derive(Clone, Copy, Default)]
+struct VolcanicWinter {
+    start: i32,
+    until: i32,
+    /// Degrees of cooling in its first year, fading to nothing by `until`.
+    depth: f64,
+}
+
+impl VolcanicWinter {
+    fn cooling(&self, year: i32) -> f64 {
+        if year < self.start || year >= self.until {
+            return 0.0;
+        }
+        let left = f64::from(self.until - year) / f64::from(self.until - self.start);
+        self.depth * left
+    }
 }
 
 /// The natural wave of this world: lengths in years and where each wave starts.
@@ -226,6 +261,10 @@ impl History {
             food *= 1.0 - 0.05 * (t - 1.5).max(0.0);
             food *= 1.0 - 0.08 * (t - 2.2).max(0.0) * (0.6 + dry);
         }
+        let cooling = self.volcanic_cooling_at(self.year);
+        if cooling > 0.0 {
+            food *= 1.0 - VOLCANIC_FAMINE * cooling;
+        }
         let grip = self.cold_grip(region);
         if grip > 0.0 {
             food *= 1.0 - grip;
@@ -256,18 +295,106 @@ impl History {
         self.freeze_and_flood();
     }
 
+    /// Cooling from a volcanic winter still under way in `year`.
+    fn volcanic_cooling_at(&self, year: i32) -> f64 {
+        self.weather
+            .volcanic
+            .map_or(0.0, |winter| winter.cooling(year))
+    }
+
     /// Moves the natural temperature towards the wave, adds the warming, names the era.
     fn shift_temperature(&mut self) {
-        let natural = self.climate.temperature - self.climate.warming;
+        let prior = self.volcanic_cooling_at(self.year - 1);
+        let natural = self.climate.temperature - self.climate.warming + prior;
         let target = self.weather.wave.natural(self.year);
         let noise = self.dice.climate.range(-0.015, 0.015);
         let step = ((target - natural) * 0.1 + noise).clamp(-0.02, 0.02);
         let natural = (natural + step).clamp(-2.5, 1.5);
         let before = self.climate.warming;
         self.pollute();
-        self.climate.temperature = natural + self.climate.warming;
+        self.volcanic_winters();
+        let cooling = self.volcanic_cooling_at(self.year);
+        self.climate.temperature = natural + self.climate.warming - cooling;
         self.tell_pollution(before);
         self.name_era();
+    }
+
+    /// Starts a worldwide volcanic winter after a great eruption, and ends it when due.
+    fn volcanic_winters(&mut self) {
+        if let Some(winter) = self.weather.volcanic {
+            if self.year < winter.until {
+                return;
+            }
+            self.weather.volcanic = None;
+            return;
+        }
+        // Great eruptions leave ash for 3 to 8 years; small ones for at most 2.
+        let great = (1..self.owner.len() as u16).any(|r| self.ash_years_left(r) >= 3);
+        if !great {
+            return;
+        }
+        let (length, depth) = {
+            let dice = &mut self.dice.climate;
+            (
+                dice.between(VOLCANIC_YEARS.0, VOLCANIC_YEARS.1),
+                dice.range(VOLCANIC_DEPTH.0, VOLCANIC_DEPTH.1),
+            )
+        };
+        let start = self.year;
+        self.weather.volcanic = Some(VolcanicWinter {
+            start,
+            until: start + length,
+            depth,
+        });
+        self.tell_volcanic_winter();
+    }
+
+    /// The living civ nearest the great eruption's ash, or the northernmost one.
+    fn volcanic_witness(&self) -> Option<u16> {
+        let mut best: Option<(f64, u16)> = None;
+        for region in 1..self.owner.len() as u16 {
+            if self.ash_years_left(region) < 3 {
+                continue;
+            }
+            let civ = self.owner[region as usize];
+            if civ == 0 || !self.is_alive(civ) {
+                continue;
+            }
+            let people = self.people[region as usize];
+            if best.is_none_or(|(most, id)| people > most || (people == most && civ < id)) {
+                best = Some((people, civ));
+            }
+        }
+        best.map(|(_, civ)| civ).or_else(|| self.northern_civ())
+    }
+
+    fn tell_volcanic_winter(&mut self) {
+        let Some(civ) = self.volcanic_witness() else {
+            return;
+        };
+        let name = self.civ(civ).name.clone();
+        let home = self.civ(civ).home;
+        let pick = self.dice.climate.below(3);
+        let text = match pick {
+            0 => format!(
+                "Ash from a great eruption dimmed the sun, and cold years fell on *{name}*."
+            ),
+            1 => format!(
+                "A great eruption darkened the sky, and *{name}* faced cold summers and failed harvests."
+            ),
+            _ => format!(
+                "Dust from a great eruption cooled the world, and *{name}* suffered lean, cold years."
+            ),
+        };
+        self.log_why(
+            event::DISASTER,
+            &[civ],
+            home,
+            true,
+            text,
+            0,
+            "a great eruption chilled the world",
+        );
     }
 
     /// Industry adds warming; the air slowly takes it back.
@@ -303,7 +430,9 @@ impl History {
     }
 
     fn name_era(&mut self) {
-        let (t, old) = (self.climate.temperature, self.climate.era);
+        // Volcanic winters are transient, so they do not rename the age.
+        let t = self.climate.temperature + self.volcanic_cooling_at(self.year);
+        let old = self.climate.era;
         let new = match old {
             climate_era::OVERHEATED if t > 1.9 => old,
             _ if t > 2.2 => climate_era::OVERHEATED,

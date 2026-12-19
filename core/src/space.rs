@@ -133,6 +133,8 @@ pub struct SpaceState {
     miners: BTreeMap<u16, i32>,
     /// Realms that have ever begun mining asteroids.
     asteroids: u32,
+    /// Realm to the year its orbital solar farm began beaming power home.
+    solar: BTreeMap<u16, i32>,
     web: i32,
     /// Bits of the one-time events that have happened.
     firsts: u8,
@@ -204,6 +206,10 @@ impl SpaceState {
             hasher.u16(civ);
             hasher.i32(year);
         }
+        for (&civ, &year) in &self.solar {
+            hasher.u16(civ);
+            hasher.i32(year);
+        }
         hasher.u32(self.asteroids);
         hasher.i32(self.web);
         hasher.u32(u32::from(self.firsts));
@@ -240,6 +246,7 @@ impl History {
         self.launch_satellites();
         self.run_race();
         self.mine_asteroids();
+        self.build_solar_farms();
         self.run_colonies();
         self.run_information();
     }
@@ -261,6 +268,9 @@ impl History {
             effect.wealth *= more;
         }
         if self.space.miners.contains_key(&civ) {
+            effect.wealth *= 1.05;
+        }
+        if self.space.solar.contains_key(&civ) {
             effect.wealth *= 1.05;
         }
         effect
@@ -858,6 +868,64 @@ impl History {
         }
     }
 
+    // ---- Orbital solar farms ----
+
+    /// Once a station is in orbit, realms of the space age with a launch pad may
+    /// build solar farms in orbit and beam power down to their cities.
+    fn build_solar_farms(&mut self) {
+        let fallen: Vec<u16> = (self.space.solar.keys())
+            .copied()
+            .filter(|&id| !self.is_alive(id))
+            .collect();
+        for id in fallen {
+            self.space.solar.remove(&id);
+        }
+        if self.furthest < age::SPACE || self.space.done <= STATION {
+            return;
+        }
+        let ready: Vec<u16> = self
+            .realms()
+            .into_iter()
+            .filter(|&id| {
+                !self.space.solar.contains_key(&id)
+                    && self.space.pads.contains_key(&id)
+                    && self.civ(id).knowledge >= f64::from(age::SPACE)
+            })
+            .collect();
+        for id in ready {
+            if self.dice.space.chance(0.04) {
+                self.start_solar_farm(id);
+            }
+        }
+    }
+
+    fn start_solar_farm(&mut self, id: u16) {
+        let year = self.year;
+        let first = self.space.solar.is_empty();
+        self.space.solar.insert(id, year);
+        let (civ, home) = (self.civ(id).name.clone(), self.civ(id).home);
+        let text = if first {
+            match self.dice.space.below(3) {
+                0 => format!("*{civ}* opened the first solar farm in orbit and beamed power home."),
+                1 => format!("Orbiting solar mirrors of *{civ}* sent power down to its cities."),
+                _ => format!("*{civ}* built a solar farm above the clouds to power its cities."),
+            }
+        } else {
+            match self.dice.space.below(3) {
+                0 => format!("*{civ}* raised another solar farm in orbit and beamed power home."),
+                1 => {
+                    format!("A new solar farm of *{civ}* turned sunlight into power for its grid.")
+                }
+                _ => format!("Engineers of *{civ}* sent power from a solar farm in orbit."),
+            }
+        };
+        let event = self.log(event::EXPLORATION, &[id], home, first, text);
+        if first {
+            self.mark_epoch(event);
+            self.mark_key(id, event);
+        }
+    }
+
     // ---- Moon and Mars ----
 
     fn run_colonies(&mut self) {
@@ -1119,7 +1187,7 @@ impl History {
         if web == 0 {
             if since >= 6 && info.len() >= 2 && self.dice.space.chance(0.15) {
                 self.space.web = year;
-                let text = match self.dice.space.below(3) {
+                let mut text = match self.dice.space.below(3) {
                     0 => format!(
                         "A web of cables and satellites joined *{name}*, *{other}* and the rest into one network."
                     ),
@@ -1130,6 +1198,12 @@ impl History {
                         "*{name}* and *{other}* linked their networks, and soon the whole world was on the web."
                     ),
                 };
+                if text.chars().count() > 120 {
+                    text = format!("*{name}* and *{other}* linked the world on the web.");
+                }
+                if text.chars().count() > 120 {
+                    text = "The global web went live.".to_owned();
+                }
                 let event = self.log(event::CULTURE, &[top, second], home, true, text);
                 self.mark_epoch(event);
             }

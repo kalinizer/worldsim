@@ -347,15 +347,21 @@ impl History {
         if era == 0 {
             return None;
         }
-        let template = *self.dice.warfare.pick(lines(line, era));
-        Some(
+        let templates = lines(line, era);
+        let start = self.dice.warfare.below(templates.len() as u32) as usize;
+        let render = |template: &str| {
             template
                 .replace("{a}", fields.a)
                 .replace("{d}", fields.d)
                 .replace("{p}", fields.place)
                 .replace("{n}", fields.war)
-                .replace("{y}", &fields.years.to_string()),
-        )
+                .replace("{y}", &fields.years.to_string())
+        };
+        let text = (0..templates.len())
+            .map(|i| render(templates[(start + i) % templates.len()]))
+            .find(|text| text.chars().count() <= 120)
+            .unwrap_or_else(|| "The fighting ended in a treaty.".to_owned());
+        Some(text)
     }
 }
 
