@@ -34,6 +34,16 @@ fn pronounced(name: &str) -> bool {
 }
 
 fn check(name: &str, at: &str) {
+    // Successor realms are named "New X" on purpose (realms.rs), so check word by word.
+    if let Some((first, rest)) = name.split_once(' ') {
+        check(first, at);
+        check(rest, at);
+        return;
+    }
+    // Restored realms carry a number ("Kesh II").
+    if name.chars().all(|c| "IVXLC".contains(c)) {
+        return;
+    }
     assert!(
         name.starts_with(|c: char| c.is_ascii_uppercase()),
         "{at}: {name} has no capital"
