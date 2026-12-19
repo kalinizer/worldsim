@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     contract::{
         Arc, CastEntry, Chapter, PersonTies, START_YEAR, StoryChanges, StoryNote, Tension, Tie,
-        arc_kind, event, faith_kind, land_state, note_kind, person_kind, stage, status,
+        age, arc_kind, event, faith_kind, government, land_state, note_kind, person_kind, stage, status,
     },
     diplomacy::year_text,
     history::History,
@@ -100,6 +100,8 @@ pub struct StoryState {
     feud_arcs: BTreeMap<(u16, u16), u32>,
     pair_omens: BTreeMap<(u16, u16), (bool, i32)>,
     ruler_wars: BTreeMap<(u32, u32), u32>,
+    /// Per realm: how many discoveries it knew and since when (0399).
+    learning: BTreeMap<u16, (u8, i32, bool)>,
     /// Wars each general won (0574), for the cast and for legends.
     victories: BTreeMap<u32, u32>,
     reigns: BTreeMap<u16, Reign>,
@@ -318,6 +320,10 @@ impl History {
         self.story_tension();
         self.story_prophecies();
         self.story_gather();
+        self.story_learning(&ranks);
+        if (self.year - START_YEAR) % 50 == 0 {
+            self.story_census(&ranks);
+        }
         if (self.year - START_YEAR) % 10 == 0 {
             self.story_cast(&ranks);
         }
@@ -632,6 +638,22 @@ impl History {
         } else {
             format!(", brought down by {why}")
         };
+        // 0615: the last ruler is remembered by the title the realm gave them.
+        let last_ruler = self.story.reigns.get(&id).map_or(0, |r| r.person);
+        let last_text = match self.persons.get(last_ruler as usize).filter(|_| last_ruler != 0) {
+            Some(person) => {
+                let title = match self.civ(id).government {
+                    government::EMPIRE => "Emperor",
+                    government::MONARCHY => "King",
+                    government::CHIEFDOM => "Chief",
+                    government::THEOCRACY => "High Priest",
+                    government::DICTATORSHIP => "Strongman",
+                    _ => "Consul",
+                };
+                format!(" {} is remembered as the Last {title}.", person.name)
+            }
+            None => String::new(),
+        };
         let heirs_text = match heirs.len() {
             0 => String::new(),
             1 => format!(" Its lands passed to *{}*.", self.civ(heirs[0]).name),
@@ -642,7 +664,7 @@ impl History {
             }
         };
         let text = format!(
-            "*{name}* ({} to {}). {born}.{height} It fell in {}{cause}.{heirs_text}",
+            "*{name}* ({} to {}). {born}.{height} It fell in {}{cause}.{last_text}{heirs_text}",
             year_text(founded),
             year_text(year),
             year_text(year)
@@ -650,7 +672,8 @@ impl History {
         let mut civs = vec![id];
         civs.extend(heirs.iter().take(3));
         let importance = if track.peak_regions >= 5 { 60 } else { 35 };
-        self.story_note(note_kind::OBITUARY, &civs, seat, &[], fall_event, 0, importance, text.clone());
+        let persons: Vec<u32> = if last_ruler != 0 { vec![last_ruler] } else { Vec::new() };
+        self.story_note(note_kind::OBITUARY, &civs, seat, &persons, fall_event, 0, importance, text.clone());
         // Arcs end with the realm; a big realm gets a fall arc of its own.
         let open: Vec<u32> = self
             .story
@@ -1197,6 +1220,48 @@ impl History {
                 list.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
                 list.truncate(16);
             }
+        }
+    }
+
+    /// 0399: a realm that learns nothing new for two hundred years gets a line from the narrator.
+    fn story_learning(&mut self, ranks: &[u16]) {
+        let year = self.year;
+        for &id in ranks {
+            let (learned, top_age) = (self.civ(id).learned, self.civ(id).age >= age::SPACE);
+            let entry = self.story.learning.entry(id).or_insert((learned, year, false));
+            if learned != entry.0 {
+                *entry = (learned, year, false);
+                continue;
+            }
+            if entry.2 || year - entry.1 < 200 || top_age {
+                continue;
+            }
+            entry.2 = true;
+            let name = self.civ(id).name.clone();
+            let text = self.story_say(
+                "stagnation",
+                &format!("[For two hundred years *{name}* had learned nothing new.|Learning stood still in *{name}*: no new art or craft in two centuries.|The scholars of *{name}* copied old books and wrote no new ones.]"),
+            );
+            let home = self.civ(id).home;
+            self.story_note(note_kind::OMEN, &[id], home, &[], 0, 0, 35, text);
+        }
+        let alive: BTreeSet<u16> = self.alive.iter().copied().collect();
+        self.story.learning.retain(|civ, _| alive.contains(civ));
+    }
+
+    /// 0183: every fifty years the scribes of the greatest literate realm count its people.
+    fn story_census(&mut self, ranks: &[u16]) {
+        for &id in ranks.iter().take(1) {
+            let civ = self.civ(id);
+            if civ.age < age::ANCIENT {
+                continue;
+            }
+            let (name, people, home) = (civ.name.clone(), civ.population, civ.home);
+            let text = self.story_say(
+                "census",
+                &format!("[The scribes of *{name}* counted about {} people.|A census in *{name}* found about {} souls.]", about(people), about(people)),
+            );
+            self.story_note(note_kind::ARC, &[id], home, &[], 0, 0, 15, text);
         }
     }
 

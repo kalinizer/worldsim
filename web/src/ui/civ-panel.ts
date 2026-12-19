@@ -50,7 +50,7 @@ export class CivPanel {
       civ.endedYear === null
         ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}${civ.golden ? " · Golden age" : ""}`
         : `Ended ${formatYear(civ.endedYear)}`;
-    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
+    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
   }
 
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
@@ -96,6 +96,19 @@ export class CivPanel {
     if (!tension || tension.level < SPIRAL) return [];
     const reasons = tension.reasons.join(", ");
     return [make("p", { class: "spiral", role: "note" }, make("strong", {}, "Collapse spiral. "), `Trouble is building: ${reasons}.`)];
+  }
+
+  /** 0706: realms this one has fought again and again, from the story layer's war arcs. */
+  #enemies(civ: number): HTMLElement[] {
+    const counts = new Map<number, number>();
+    for (const arc of this.#store.story.arcsOf(civ)) {
+      if (arc.kind !== 0) continue;
+      for (const other of arc.civs) if (other !== civ) counts.set(other, (counts.get(other) ?? 0) + 1);
+    }
+    const top = [...counts].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 3);
+    if (top.length === 0) return [];
+    const names = top.map(([id, n]) => `${this.#store.civs.get(id)?.name ?? "a lost realm"} (${n} wars)`);
+    return [make("p", { class: "enemies" }, make("strong", {}, "Old enemies: "), names.join(", "))];
   }
 
   #troubles({ troubles }: CivDetail): HTMLElement[] {

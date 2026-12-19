@@ -946,6 +946,12 @@ main {
   font-weight: 600;
 }
 
+.enemies {
+  margin: 4px 0;
+  color: var(--text-secondary);
+  font: 500 12px/1.4 var(--sans);
+}
+
 .spiral {
   margin: 6px 0;
   padding: 6px 10px;
