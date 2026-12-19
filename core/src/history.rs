@@ -718,7 +718,7 @@ impl History {
             cut -= 1;
         }
         let mut out: String = chars[..cut].iter().collect();
-        if out.matches('*').count() % 2 != 0
+        if !out.matches('*').count().is_multiple_of(2)
             && let Some(pos) = out.rfind('*')
         {
             out.truncate(pos);
