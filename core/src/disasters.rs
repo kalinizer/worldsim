@@ -88,6 +88,9 @@ pub struct DisasterState {
     immune_until: Vec<i32>,
     ash_left: Vec<u8>,
     ash_food: Vec<f64>,
+    /// Years of locusts left, and what they leave of the harvest.
+    pest_left: Vec<u8>,
+    pest_food: Vec<f64>,
     // Per civ.
     unrest: Vec<f64>,
     /// Year until which, and by how much, survivors of a great plague earn more.
@@ -128,11 +131,16 @@ impl DisasterState {
             }
         }
         for region in 0..self.sick_left.len() {
-            hasher.bytes(&[self.sick_left[region], self.ash_left[region]]);
+            hasher.bytes(&[
+                self.sick_left[region],
+                self.ash_left[region],
+                self.pest_left[region],
+            ]);
             hasher.u16(self.sick_by[region]);
             hasher.f64(self.rate[region]);
             hasher.i32(self.immune_until[region]);
             hasher.f64(self.ash_food[region]);
+            hasher.f64(self.pest_food[region]);
         }
         for &value in &self.unrest {
             hasher.f64(value);
@@ -177,6 +185,8 @@ impl History {
         state.immune_until = vec![i32::MIN; slots];
         state.ash_left = vec![0; slots];
         state.ash_food = vec![1.0; slots];
+        state.pest_left = vec![0; slots];
+        state.pest_food = vec![1.0; slots];
         // The ground shakes along the borders of the plates, and at times in old mountains.
         state.faults = (1..slots as u16)
             .filter(|&r| {
@@ -263,6 +273,7 @@ impl History {
     /// Runs every year.
     pub fn strike(&mut self) {
         self.fade_ash();
+        self.fade_pests();
         self.wake_volcanoes();
         let (quake, wave) = (
             self.dice.disasters.chance(0.012),
@@ -277,6 +288,9 @@ impl History {
         self.start_plagues();
         self.run_plagues();
         self.measure_unrest();
+        if self.dice.disasters.chance(0.012) {
+            self.swarm();
+        }
     }
 
     // ---- Names and words ----
@@ -335,6 +349,17 @@ impl History {
     }
 
     // ---- Volcanoes ----
+
+    fn fade_pests(&mut self) {
+        for region in 1..self.owner.len() {
+            if self.disasters.pest_left[region] > 0 {
+                self.disasters.pest_left[region] -= 1;
+                if self.disasters.pest_left[region] == 0 {
+                    self.disasters.pest_food[region] = 1.0;
+                }
+            }
+        }
+    }
 
     fn fade_ash(&mut self) {
         for region in 1..self.owner.len() {
@@ -607,6 +632,61 @@ impl History {
             }
             (false, true, _) => {
                 format!("Waves tore through the harbors of {place}, drowning {lost} of {names}.")
+            }
+        });
+    }
+
+    // ---- Locusts ----
+
+    /// A swarm eats a stretch of countryside for a few years.
+    fn swarm(&mut self) {
+        let slots = self.owner.len() as u16;
+        let mut center = 0;
+        for _ in 0..8 {
+            let region = 1 + self.dice.disasters.below(u32::from(slots) - 1) as u16;
+            if self.people[region as usize] >= 200.0 {
+                center = region;
+                break;
+            }
+        }
+        if center == 0 {
+            return;
+        }
+        let dice = &mut self.dice.disasters;
+        let radius = dice.range(18.0, 40.0);
+        let years = dice.between(2, 4) as u8;
+        let bite = dice.range(0.45, 0.75);
+        let mut tally: BTreeMap<u16, f64> = BTreeMap::new();
+        for region in 1..slots {
+            let slot = region as usize;
+            if self.people[slot] < 1.0 {
+                continue;
+            }
+            let reach = self.distance(center, region) / radius;
+            if reach > 1.0 {
+                continue;
+            }
+            let left = &mut self.disasters.pest_left[slot];
+            *left = (*left).max(years);
+            let food = bite + (1.0 - bite) * reach;
+            let now = &mut self.disasters.pest_food[slot];
+            *now = now.min(food);
+            let owner = self.owner[slot];
+            if owner != 0 {
+                *tally.entry(owner).or_default() += self.people[slot];
+            }
+        }
+        let civs = self.worst_hit(&tally, 2);
+        if civs.is_empty() {
+            return;
+        }
+        let place = self.region_name(center).to_owned();
+        let variant = self.dice.disasters.below(3);
+        self.report(&civs, center, false, |names| match variant {
+            0 => format!("Locusts came to {place}, and the fields of {names} were eaten bare."),
+            1 => format!("A swarm of locusts settled on {place}, and {names} lost the harvest."),
+            _ => {
+                format!("The crops around {place} were eaten by locusts, and {names} went hungry.")
             }
         });
     }
@@ -1107,7 +1187,10 @@ impl History {
         let mut afflicted = vec![0u32; civs];
         for region in 1..self.owner.len() {
             let owner = self.owner[region] as usize;
-            if self.disasters.sick_left[region] > 0 || self.disasters.ash_left[region] > 0 {
+            if self.disasters.sick_left[region] > 0
+                || self.disasters.ash_left[region] > 0
+                || self.disasters.pest_left[region] > 0
+            {
                 afflicted[owner] += 1;
             }
         }
@@ -1165,10 +1248,9 @@ impl History {
     }
 
     pub fn disasters_food(&self, region: u16) -> f64 {
-        self.disasters
-            .ash_food
-            .get(region as usize)
-            .copied()
-            .unwrap_or(1.0)
+        let slot = region as usize;
+        let ash = self.disasters.ash_food.get(slot).copied().unwrap_or(1.0);
+        let pest = self.disasters.pest_food.get(slot).copied().unwrap_or(1.0);
+        ash * pest
     }
 }

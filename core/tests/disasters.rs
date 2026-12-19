@@ -21,6 +21,7 @@ struct Findings {
     great_plagues: usize,
     disasters: usize,
     volcanoes: usize,
+    locusts: usize,
 }
 
 fn watch(seed: u32) -> Findings {
@@ -34,6 +35,7 @@ fn watch(seed: u32) -> Findings {
         great_plagues: 0,
         disasters: 0,
         volcanoes: 0,
+        locusts: 0,
     };
     for _ in 0..YEARS {
         sim.tick();
@@ -49,6 +51,7 @@ fn watch(seed: u32) -> Findings {
                 let text = event["text"].as_str().unwrap();
                 found.disasters += 1;
                 found.great_plagues += usize::from(is_great_plague_start(text));
+                found.locusts += usize::from(text.contains("locust"));
             }
         }
         for region in 1..regions {
@@ -118,6 +121,10 @@ fn check(seed: u32) {
         found.great_plagues
     );
     assert!(found.volcanoes >= 5);
+    assert!(
+        found.locusts >= 1,
+        "seed {seed}: no locust swarm in {YEARS} years"
+    );
     // Climate writes disasters too, so only a loose bound is safe.
     assert!(
         found.disasters >= 30,
