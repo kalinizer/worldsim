@@ -10,6 +10,7 @@ const event = (id: number, year: number, type: number, text: string): HistoryEve
   region: 7,
   major: true,
   epoch: false,
+  importance: 40,
   text,
   cause: 0,
   why: "",

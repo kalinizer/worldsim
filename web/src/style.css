@@ -424,7 +424,7 @@ main {
 .speed button {
   display: grid;
   place-items: center;
-  width: 44px;
+  width: 34px;
   height: 36px;
   border: 0;
   border-radius: 8px;
@@ -450,6 +450,11 @@ main {
 .speed svg {
   width: 16px;
   fill: currentColor;
+}
+
+.speed-label {
+  font: 600 12px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .rate {
@@ -939,6 +944,19 @@ main {
   font-size: 14px;
   color: var(--text-primary);
   font-weight: 600;
+}
+
+.spiral {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--war);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font: 500 13px/1.4 var(--sans);
+}
+
+.spiral strong {
+  color: var(--war);
 }
 
 .troubles {

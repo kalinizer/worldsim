@@ -367,6 +367,33 @@ impl History {
         self.log(kind, civs, region, major, text)
     }
 
+    /// Works under construction, for the page (0006). Reporting only.
+    pub fn projects_now(&self) -> Vec<crate::contract::BuildProject> {
+        self.works
+            .projects
+            .iter()
+            .map(|p| {
+                let (x, y) = match p.points.as_slice() {
+                    [x, y, ..] => (*x, *y),
+                    _ => {
+                        let region = &self.world.regions[p.region as usize];
+                        (region.x, region.y)
+                    }
+                };
+                crate::contract::BuildProject {
+                    kind: p.kind,
+                    civ: p.civ,
+                    region: p.region,
+                    name: p.name.clone(),
+                    start_year: p.started,
+                    finish_year: p.started + p.years,
+                    x,
+                    y,
+                }
+            })
+            .collect()
+    }
+
     fn progress_projects(&mut self) {
         if self.works.projects.is_empty() {
             return;

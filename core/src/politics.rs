@@ -921,6 +921,15 @@ impl History {
         effect
     }
 
+    /// How close a realm is to breaking, about 0.5 to 2.5, or 0 when it has no inner state.
+    /// Read by the story layer only.
+    pub fn pressure_of(&self, civ: u16) -> f64 {
+        self.politics
+            .inner
+            .get(&civ)
+            .map_or(0.0, |inner| inner.pressure(self.civ(civ).government))
+    }
+
     /// What this realm struggles with, in a few words each, worst first.
     pub fn troubles_of(&self, civ: u16) -> Vec<String> {
         let Some(inner) = self.politics.inner.get(&civ) else {

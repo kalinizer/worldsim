@@ -1382,6 +1382,22 @@ impl History {
         }
     }
 
+    /// Grudges other realms still hold against this one, for the story layer.
+    pub fn grudges_against(&self, civ: u16) -> u32 {
+        let year = self.year;
+        self.memory
+            .grudges
+            .iter()
+            .filter(|&(&(a, b), &(holder, until))| (a == civ || b == civ) && holder != civ && until > year)
+            .count() as u32
+    }
+
+    /// Whether either of two realms holds a grudge against the other.
+    pub fn grudge_between(&self, a: u16, b: u16) -> bool {
+        let key = if a < b { (a, b) } else { (b, a) };
+        self.memory.grudges.get(&key).is_some_and(|&(_, until)| until > self.year)
+    }
+
     /// An apology ends the grudge between two realms.
     pub fn forgive_grudge(&mut self, key: (u16, u16)) {
         self.memory.grudges.remove(&key);

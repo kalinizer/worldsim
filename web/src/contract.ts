@@ -1,6 +1,6 @@
 // Data formats shared with the Rust core. Holds only what docs/contracts.md says.
 
-export const CONTRACT_VERSION = 5;
+export const CONTRACT_VERSION = 6;
 
 export interface WorldInfo {
   seed: number;
@@ -30,6 +30,8 @@ export interface WorldSettings {
   rain?: number;
   /** How worn the land is, 0 (young, sharp mountains) to 1 (old, low hills). Default 0.5. */
   age?: number;
+  /** 1114: the seed of history, apart from the map's. Missing: the map's own seed. */
+  history?: number;
 }
 
 /** A piece of the crust, with its middle and the way it drifts. */
@@ -74,6 +76,124 @@ export interface Changes {
   armies?: Army[];
   /** Battles fought since the last call. */
   battles: Battle[];
+  /** The story layer: what history means, told as chapters, arcs and omens. */
+  story: StoryChanges;
+  /** Every work under construction, in each year the list changes. Missing when unchanged. */
+  projects?: BuildProject[];
+}
+
+/** 0006: a wonder, temple, wall, canal, dam or aqueduct being built. */
+export interface BuildProject {
+  /** The site kind it becomes. */
+  kind: number;
+  civ: number;
+  region: number;
+  name: string;
+  startYear: number;
+  /** When it is due. It may be dropped before then. */
+  finishYear: number;
+  x: number;
+  y: number;
+}
+
+/** Everything the story layer wrote since the last call. History never reads it. */
+export interface StoryChanges {
+  /** A few sentences about the new world. Only in the first frame, null after that. */
+  prologue: string | null;
+  notes: StoryNote[];
+  /** Arcs that began, changed or ended since the last call, in full. */
+  arcs: Arc[];
+  /** Tension now: realms on edge (`other` 0) and pairs of rivals. The whole list each time. */
+  tensions: Tension[];
+  /** Chapters that closed since the last call. */
+  chapters: Chapter[];
+  /** The people who matter most right now, most important first. Null when unchanged. */
+  cast: CastEntry[] | null;
+  /** Events that always slow playback: coronations, foundings of realms, declarations of war. */
+  moments: number[];
+}
+
+/** 0 omen, 1 obituary, 2 prophecy, 3 prophecy fulfilled, 4 legend, 5 feud, 6 turning point, 7 arc. */
+export const NOTE_KIND = { omen: 0, obituary: 1, prophecy: 2, fulfilled: 3, legend: 4, feud: 5, turningPoint: 6, arc: 7 } as const;
+/** 0 war, 1 rise, 2 fall, 3 rebellion to empire, 4 feud, 5 reign, 6 last stand. */
+export const ARC_KIND = { war: 0, rise: 1, fall: 2, rebelToEmpire: 3, feud: 4, reign: 5, lastStand: 6 } as const;
+
+/** A line the narrator adds beside the chronicle. Never an event. */
+export interface StoryNote {
+  id: number;
+  year: number;
+  kind: number;
+  civs: number[];
+  region: number;
+  persons: number[];
+  /** The event it is about, or 0. */
+  event: number;
+  /** The arc it belongs to, or 0. */
+  arc: number;
+  importance: number;
+  /** Names in asterisks. At most 280 characters. */
+  text: string;
+}
+
+export interface Arc {
+  id: number;
+  kind: number;
+  title: string;
+  civs: number[];
+  persons: number[];
+  region: number;
+  startYear: number;
+  endYear: number | null;
+  recap: string;
+  /** At most 8, oldest first. */
+  events: number[];
+}
+
+export interface Tension {
+  civ: number;
+  /** The rival, or 0 for trouble inside the realm. */
+  other: number;
+  /** 0 to 1. From 0.6 the map shows a storm cloud. */
+  level: number;
+  region: number;
+  reasons: string[];
+}
+
+export interface Chapter {
+  /** 1 for the first century. */
+  index: number;
+  startYear: number;
+  endYear: number;
+  title: string;
+  era: string;
+  summary: string[];
+  cast: CastEntry[];
+  /** Three people worth following in the next chapter. */
+  picks: number[];
+  biggest: number;
+  arcs: number[];
+}
+
+export interface CastEntry {
+  person: number;
+  civ: number;
+  score: number;
+  role: string;
+}
+
+export interface PersonTies {
+  person: number;
+  family: Tie[];
+  allies: Tie[];
+  rivals: Tie[];
+}
+
+export interface Tie {
+  person: number;
+  civ: number;
+  label: string;
+  /** How the tie changed, oldest first. Empty when unknown. */
+  history: string;
 }
 
 /** An army in the field. Ids are never reused. */
@@ -259,6 +379,8 @@ export interface HistoryEvent {
   cause?: number;
   /** Why it happened, in a few plain words, such as "a lost war". Missing when unknown. */
   why?: string;
+  /** 0 to 100. Speed rules, alerts and the chronicle all read this one score. */
+  importance: number;
 }
 
 export interface CivDetail {
@@ -345,7 +467,9 @@ export interface Relation {
   note: string;
 }
 
-export type Speed = 0 | 1 | 5 | 25;
+/** Years per second. 0.1 is the watch speed: one year every ten seconds. */
+export type Speed = 0 | 0.1 | 0.5 | 1 | 5 | 10 | 25 | 100;
+export const SPEEDS: readonly Speed[] = [0, 0.1, 0.5, 1, 5, 10, 25, 100];
 
 // ---- The god game ----
 
@@ -604,6 +728,7 @@ export type ToWorker =
   /** The last frame is on screen, so the next year may come. */
   | { kind: "drawn" }
   | { kind: "getCiv"; requestId: number; id: number }
+  | { kind: "getTies"; requestId: number; id: number }
   | { kind: "getCity"; requestId: number; id: number };
 
 export type FromWorker =
@@ -626,5 +751,6 @@ export type FromWorker =
   | { kind: "skipped"; report: Report | null; reason: string }
   | { kind: "whatIf"; requestId: number; here: Flock | null; there: Flock | null }
   | { kind: "civ"; requestId: number; detail: CivDetail | null }
+  | { kind: "ties"; requestId: number; ties: PersonTies | null }
   | { kind: "city"; requestId: number; detail: CityDetail | null }
   | { kind: "error"; message: string };

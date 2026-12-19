@@ -39,14 +39,26 @@
         <button type="button" data-speed="0" aria-pressed="true" aria-label="Pause" disabled>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3h3v10H4zM9 3h3v10H9z" /></svg>
         </button>
-        <button type="button" data-speed="1" aria-pressed="false" aria-label="1 year per second" disabled>
+        <button type="button" data-speed="0.1" aria-pressed="false" aria-label="Watch: 1 year every 10 seconds" title="Watch: 1 year every 10 seconds" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8c2-3.5 4.5-5 7-5s5 1.5 7 5c-2 3.5-4.5 5-7 5s-5-1.5-7-5zM8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z" /></svg>
+        </button>
+        <button type="button" data-speed="0.5" aria-pressed="false" aria-label="1 year every 2 seconds" title="1 year every 2 seconds" disabled>
+          <span class="speed-label" aria-hidden="true">½</span>
+        </button>
+        <button type="button" data-speed="1" aria-pressed="false" aria-label="1 year per second" title="1 year per second" disabled>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l7 5-7 5z" /></svg>
         </button>
-        <button type="button" data-speed="5" aria-pressed="false" aria-label="5 years per second" disabled>
+        <button type="button" data-speed="5" aria-pressed="false" aria-label="5 years per second" title="5 years per second" disabled>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3l6 5-6 5zM8 3l6 5-6 5z" /></svg>
         </button>
-        <button type="button" data-speed="25" aria-pressed="false" aria-label="25 years per second" disabled>
+        <button type="button" data-speed="10" aria-pressed="false" aria-label="10 years per second" title="10 years per second" disabled>
+          <span class="speed-label" aria-hidden="true">10</span>
+        </button>
+        <button type="button" data-speed="25" aria-pressed="false" aria-label="25 years per second" title="25 years per second" disabled>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3l5 5-5 5zM6 3l5 5-5 5zM11 3l5 5-5 5z" /></svg>
+        </button>
+        <button type="button" data-speed="100" aria-pressed="false" aria-label="100 years per second" title="100 years per second" disabled>
+          <span class="speed-label" aria-hidden="true">100</span>
         </button>
         <div class="rate">
           <span id="rate">Paused</span>

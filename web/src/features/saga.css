@@ -1,0 +1,67 @@
+.saga { display: flex; flex-direction: column; gap: 10px; }
+.saga .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.saga .chip, .saga-offers .chip {
+  padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent;
+  color: var(--text-secondary); font: 500 12px/1 var(--sans); cursor: pointer;
+}
+.saga .chip[aria-selected="true"] { border-color: var(--brass); color: var(--brass); }
+.saga-content { display: flex; flex-direction: column; gap: 10px; }
+.saga .link, .saga-card .link { background: none; border: 0; padding: 0; color: var(--brass); font: 500 12px/1.4 var(--sans); cursor: pointer; text-align: left; }
+.saga .link:hover { text-decoration: underline; }
+.saga h4, .saga-card h4 { margin: 8px 0 2px; font: 600 11px/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.saga .caption { margin: 0; color: var(--text-muted); font: 500 12px/1.4 var(--sans); }
+.saga-chapter, .saga-arc, .saga-prologue {
+  padding: 10px 12px; border-left: 3px solid var(--brass); border-radius: 4px; background: rgba(255, 255, 255, 0.03);
+  font: 500 13px/1.45 var(--sans); color: var(--text-primary);
+}
+.saga-arc { border-left-color: var(--border); }
+.saga-arc.open { border-left-color: var(--brass); }
+.saga-chapter h3, .saga-arc h3 { margin: 2px 0; font: 500 19px/1.2 var(--serif); }
+.saga .kicker, .saga-card .kicker { margin: 0; font: 600 11px/1.2 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.saga .era, .saga-card .era { margin: 0 0 6px; font: italic 500 14px/1.3 var(--serif); color: var(--brass); }
+.saga-summary { margin: 4px 0; padding-left: 18px; }
+.saga-summary li { margin: 2px 0; }
+.saga-events { margin: 4px 0; padding: 0; list-style: none; font-size: 12px; }
+.saga-events .year-link { color: var(--text-muted); }
+.saga-cast, .saga-picks { display: flex; flex-direction: column; gap: 4px; }
+.saga-cast.row { flex-direction: row; flex-wrap: wrap; }
+.saga-person {
+  display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 0; border-left: 3px solid var(--color, var(--border));
+  border-radius: 4px; background: rgba(255, 255, 255, 0.03); color: var(--text-primary); text-align: left; cursor: pointer; font: 500 12px/1.3 var(--sans);
+}
+.saga-person:hover { background: rgba(255, 255, 255, 0.08); }
+.saga-person .who { display: flex; flex-direction: column; min-width: 0; }
+.saga-person b { font: 500 14px/1.2 var(--serif); }
+.saga-person small { color: var(--text-secondary); font-size: 11px; }
+.saga-person.dead { opacity: 0.6; }
+.saga-person .portrait { image-rendering: pixelated; border: 1px solid var(--color, var(--border)); border-radius: 4px; flex: none; }
+.saga-ties p, .saga-pin { margin: 2px 0; font: 500 12px/1.4 var(--sans); color: var(--text-secondary); }
+.saga-pin { display: flex; justify-content: space-between; gap: 8px; }
+.saga-note { margin: 0; padding: 4px 0; border-bottom: 1px solid var(--border); font: italic 500 13px/1.45 var(--serif); color: var(--text-primary); }
+.saga-note small { display: block; font: 600 10px/1.2 var(--sans); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.saga-setting { display: flex; align-items: flex-start; gap: 8px; font: 500 13px/1.3 var(--sans); color: var(--text-primary); }
+.saga-setting small { display: block; color: var(--text-muted); font-size: 11px; }
+.saga-card {
+  position: fixed; left: 50%; top: 14%; z-index: 40; transform: translateX(-50%);
+  width: min(460px, calc(100vw - 32px)); max-height: 72vh; overflow: auto; padding: 18px 20px; text-align: left;
+}
+.saga-card h2 { margin: 4px 0; font: 500 28px/1.1 var(--serif); color: var(--text-primary); }
+.saga-card .close { position: absolute; top: 8px; right: 10px; border: 0; background: none; color: var(--text-secondary); font-size: 20px; cursor: pointer; }
+.saga-card .saga-map { display: block; width: 100%; height: auto; margin: 6px 0; image-rendering: pixelated; border: 1px solid var(--border); border-radius: 4px; }
+.saga-card .previously { margin: 6px 0; font: 500 13px/1.4 var(--sans); color: var(--text-secondary); }
+.saga-card .saga-summary { font: 500 13px/1.45 var(--sans); color: var(--text-primary); }
+.saga-offers { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.saga-toasts { position: fixed; right: 16px; bottom: 180px; z-index: 35; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; max-width: 340px; }
+.saga-toast { padding: 8px 12px; font: 500 13px/1.4 var(--sans); color: var(--text-primary); border-left: 3px solid var(--brass); }
+.saga-toast.note { font: italic 500 14px/1.4 var(--serif); }
+.saga-caption {
+  position: fixed; left: 50%; bottom: 110px; z-index: 30; transform: translateX(-50%); max-width: min(640px, calc(100vw - 40px));
+  margin: 0; padding: 8px 14px; border-radius: 6px; background: var(--surface); color: var(--text-primary);
+  font: italic 500 16px/1.4 var(--serif); text-align: center;
+}
+.saga-caption small { font: 600 11px/1 var(--sans); font-style: normal; color: var(--brass); }
+.saga-skip { display: grid; place-items: center; width: 34px; height: 36px; border: 0; border-radius: 8px; background: none; color: var(--text-secondary); cursor: pointer; }
+.saga-skip:hover { background: var(--surface-raised); }
+.saga-skip svg { width: 16px; fill: currentColor; }
+.saga-reason { display: block; max-width: 180px; color: var(--brass); }
+@media (prefers-reduced-motion: reduce) { .saga-card, .saga-toast { transition: none; } }

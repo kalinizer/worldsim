@@ -1,6 +1,7 @@
 import type { SetUp } from "../feature";
 import { setUp as alerts } from "./alerts";
 import { setUp as city } from "./city";
+import { setUp as construction } from "./construction";
 import { setUp as faith } from "./faith";
 import { setUp as globe } from "./globe";
 import { setUp as god } from "./god";
@@ -12,6 +13,7 @@ import { setUp as nightLights } from "./night-lights";
 import { setUp as people } from "./people";
 import { setUp as recap } from "./recap";
 import { setUp as routes } from "./routes";
+import { setUp as saga } from "./saga";
 import { setUp as sites } from "./sites";
 import { setUp as space } from "./space";
 import { setUp as story } from "./story";
@@ -27,6 +29,7 @@ export const FEATURES: readonly SetUp[] = [
   nightLights,
   routes,
   sites,
+  construction,
   space,
   timeline,
   graphs,
@@ -38,4 +41,5 @@ export const FEATURES: readonly SetUp[] = [
   god,
   recap,
   story,
+  saga,
 ];

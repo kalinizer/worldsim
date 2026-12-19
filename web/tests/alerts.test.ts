@@ -8,7 +8,7 @@ import {
 } from "../src/features/alerts-logic";
 
 const event = (id: number, over: Partial<HistoryEvent> = {}): HistoryEvent => ({
-  id, year: 100 + id, type: 1, civs: [1], region: 1, major: false, epoch: false, text: `Thing ${id}.`, ...over,
+  id, year: 100 + id, type: 1, civs: [1], region: 1, major: false, epoch: false, importance: 20, text: `Thing ${id}.`, ...over,
 });
 const civ = (id: number, over: Partial<Civ> = {}): Civ => ({
   id, name: `Civ${id}`, stage: 2, age: 1, color: 1, emblem: 0, capital: id * 10, population: 1000 * id, foundedYear: 0, endedYear: null,

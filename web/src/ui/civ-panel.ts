@@ -1,3 +1,4 @@
+import { SPIRAL } from "../story-book";
 import type { Civ, CivDetail, HistoryEvent, Relation } from "../contract";
 import type { Store } from "../store";
 import { formatYear } from "../year";
@@ -49,7 +50,7 @@ export class CivPanel {
       civ.endedYear === null
         ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}${civ.golden ? " · Golden age" : ""}`
         : `Ended ${formatYear(civ.endedYear)}`;
-    refill(this.#body, this.#stats(civ, detail), ...this.#troubles(detail), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
+    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
   }
 
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
@@ -89,6 +90,14 @@ export class CivPanel {
   }
 
   /** Short warnings, one line each. Nothing at all when all is well. */
+  /** 0786: a plain warning when the story layer sees a realm close to breaking. */
+  #spiral(civ: number): HTMLElement[] {
+    const tension = this.#store.story.tensionOf(civ);
+    if (!tension || tension.level < SPIRAL) return [];
+    const reasons = tension.reasons.join(", ");
+    return [make("p", { class: "spiral", role: "note" }, make("strong", {}, "Collapse spiral. "), `Trouble is building: ${reasons}.`)];
+  }
+
   #troubles({ troubles }: CivDetail): HTMLElement[] {
     if (troubles.length === 0) return [];
     return [make("ul", { class: "troubles", "aria-label": "Troubles" }, ...troubles.map((text) => make("li", {}, make("span", { class: "mark", "aria-hidden": "true" }, "!"), text)))];

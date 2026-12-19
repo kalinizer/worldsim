@@ -2,7 +2,7 @@ import type { HistoryEvent } from "../contract";
 import { EVENT_COLORS } from "../map/palette";
 import type { Store } from "../store";
 import { centuryOf, formatCentury, formatYear } from "../year";
-import { matches, type Filter } from "./chronicle-filter";
+import { BIG_EVENTS, matches, type Filter } from "./chronicle-filter";
 import { dot, element, make, refill } from "./dom";
 import { eventIcon, pinIcon } from "./icons";
 import { EVENT_TYPES, civColor, eventText, plural } from "./text";
@@ -228,6 +228,11 @@ export class Chronicle {
       chip("Turning points", "type-turning", this.#filter.turning === true, () => {
         this.#filter.type = null;
         this.#filter.turning = true;
+        this.#drawTypes();
+        this.#rebuild();
+      }),
+      chip("Big events only", "type-big", this.#filter.least !== undefined, () => {
+        this.#filter.least = this.#filter.least === undefined ? BIG_EVENTS : undefined;
         this.#drawTypes();
         this.#rebuild();
       }),

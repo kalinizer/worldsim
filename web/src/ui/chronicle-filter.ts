@@ -10,12 +10,18 @@ export interface Filter {
   search: string;
   /** Only events that open a new epoch. */
   turning?: boolean;
+  /** Only events with at least this importance (0013). */
+  least?: number;
 }
+
+/** The "Big events" chip shows events from this importance up. */
+export const BIG_EVENTS = 60;
 
 /** Whether an event passes the filter. Search looks at the text, the civs and the place. */
 export function matches(event: HistoryEvent, filter: Filter, store: Store, places: readonly string[]): boolean {
   if (filter.type !== null && event.type !== filter.type) return false;
   if (filter.turning && !event.epoch) return false;
+  if (filter.least !== undefined && (event.importance ?? 0) < filter.least) return false;
   if (filter.civ !== null && !event.civs.includes(filter.civ)) return false;
   const words = filter.search.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;

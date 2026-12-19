@@ -9,7 +9,7 @@ const civ = (id: number, over: Partial<Civ> = {}): Civ => ({
 });
 
 const event = (id: number, over: Partial<HistoryEvent> = {}): HistoryEvent => ({
-  id, year: 100, type: 1, civs: [1], region: 1, major: false, epoch: false, text: `Event ${id}.`, ...over,
+  id, year: 100, type: 1, civs: [1], region: 1, major: false, epoch: false, importance: 20, text: `Event ${id}.`, ...over,
 });
 
 const source = (events: HistoryEvent[], over: Partial<BookSource> = {}): BookSource => ({

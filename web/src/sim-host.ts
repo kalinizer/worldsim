@@ -1,5 +1,5 @@
 import {
-  CONTRACT_VERSION, type Changes, type CityDetail, type CivDetail, type Flock, type FromWorker, type GodAct, type GodSetup, type GodView,
+  CONTRACT_VERSION, type Changes, type PersonTies, type CityDetail, type CivDetail, type Flock, type FromWorker, type GodAct, type GodSetup, type GodView,
   type HistoryEvent, type Outcome, type PastAct, type Quote, type Report, type SkipGoal, type ToWorker, type WorldInfo, type WorldSettings,
 } from "./contract";
 import { Sim } from "./core-pkg/world_sim_core";
@@ -107,6 +107,11 @@ export class SimHost {
         this.#post({ kind: "civ", requestId: message.requestId, detail }, []);
         break;
       }
+      case "getTies": {
+        const ties = JSON.parse(sim.person_ties_json(message.id)) as PersonTies | null;
+        this.#post({ kind: "ties", requestId: message.requestId, ties }, []);
+        break;
+      }
       case "getCity": {
         const detail = JSON.parse(sim.city_detail_json(message.id)) as CityDetail | null;
         this.#post({ kind: "city", requestId: message.requestId, detail }, []);
@@ -121,8 +126,9 @@ export class SimHost {
     const now = this.#clock();
     if (!sim || (this.#undrawn !== null && now - this.#undrawn < PATIENCE_MS)) return;
     if (this.#skip) return this.#skipOn(sim, this.#skip);
-    if (!this.#pacer.due(now)) return;
-    sim.tick();
+    const years = this.#pacer.due(now);
+    if (years === 0) return;
+    for (let i = 0; i < years; i++) sim.tick();
     this.#sendFrame(sim);
   }
 

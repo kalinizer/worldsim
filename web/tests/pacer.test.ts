@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Speed } from "../src/contract";
-import { Pacer } from "../src/pacer";
+import { Pacer, yearsPerFrame } from "../src/pacer";
 
 /** Runs the pacer on a fake clock, with one beat every 33 ms. */
 function simulate(speed: Speed, seconds: number, msPerYear = 0): number {
@@ -11,8 +11,9 @@ function simulate(speed: Speed, seconds: number, msPerYear = 0): number {
   const end = now + seconds * 1_000;
   while (now < end) {
     now = Math.max(now, Math.min(now + 33, end));
-    if (pacer.due(now)) {
-      years += 1;
+    const due = pacer.due(now);
+    if (due > 0) {
+      years += due;
       now += msPerYear;
     }
   }
@@ -24,7 +25,11 @@ test.each([
   [1, 10],
   [5, 50],
   [25, 250],
-] as [Speed, number][])("%i years per second gives %i years in 10 seconds", (speed, expected) => {
+  [0.1, 1],
+  [0.5, 5],
+  [10, 100],
+  [100, 1000],
+] as [Speed, number][])("%d years per second gives %i years in 10 seconds", (speed, expected) => {
   const years = simulate(speed, 10);
   expect(years).toBeGreaterThanOrEqual(expected - 1);
   expect(years).toBeLessThanOrEqual(expected);
@@ -39,7 +44,13 @@ test("slow ticks lower the speed instead of building up a backlog", () => {
 test("time spent paused is not caught up later", () => {
   const pacer = new Pacer();
   pacer.setSpeed(0, 0);
-  expect(pacer.due(60_000)).toBe(false);
+  expect(pacer.due(60_000)).toBe(0);
   pacer.setSpeed(25, 60_000);
-  expect(pacer.due(60_010)).toBe(false);
+  expect(pacer.due(60_010)).toBe(0);
+});
+
+test("one year per frame up to 25 a second, a few at 100", () => {
+  expect(yearsPerFrame(25)).toBe(1);
+  expect(yearsPerFrame(0.1)).toBe(1);
+  expect(yearsPerFrame(100)).toBe(4);
 });

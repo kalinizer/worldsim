@@ -1,4 +1,10 @@
-import type { Bloc, Changes, Civ, Climate, Faith, Folk, HistoryEvent, Person, Route, Settlement, Site, Stat } from "./contract";
+import type { Bloc, BuildProject, Changes, Civ, Climate, Faith, Folk, HistoryEvent, Person, Route, Settlement, Site, Stat, StoryChanges } from "./contract";
+import { StoryBook } from "./story-book";
+
+/** A story part that says nothing, for frames made by hand in tests. */
+export function emptyStory(): StoryChanges {
+  return { prologue: null, notes: [], arcs: [], tensions: [], chapters: [], cast: null, moments: [] };
+}
 
 /** What the map needs to know about one moment, now or in the past. */
 export interface Moment {
@@ -32,6 +38,10 @@ export class Store implements Moment {
   readonly #realms = new Map<number, Civ>();
   /** The furthest age any realm has reached. */
   furthestAge = 0;
+  /** Works being built right now (0006). */
+  projects: BuildProject[] = [];
+  /** What the story layer has told so far. */
+  readonly story = new StoryBook();
 
   apply(changes: Changes): void {
     this.year = changes.year;
@@ -58,6 +68,8 @@ export class Store implements Moment {
     keep(this.blocs, changes.blocs);
     this.stats.push(...changes.stats);
     this.climate = changes.climate;
+    this.story.apply(changes.story ?? emptyStory());
+    if (changes.projects) this.projects = changes.projects;
   }
 
   event(id: number): HistoryEvent | undefined {

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Changes, Civ, HistoryEvent, Settlement } from "../src/contract";
 import { fitBoxes, overlap, turnedBox } from "../src/map/labels";
 import { MARKERS, SETTLEMENTS, withFlag } from "../src/sprites/grids";
-import { Store } from "../src/store";
+import { emptyStory, Store } from "../src/store";
 import { matches, type Filter } from "../src/ui/chronicle-filter";
 import { blocsOf, ordinal, subjectsOf, wealthOf } from "../src/ui/facts";
 import { AGES, EVENT_TYPES, GOVERNMENTS, SIZES, formatPeople, plural } from "../src/ui/text";
@@ -16,11 +16,11 @@ const town = (id: number, more: Partial<Settlement> = {}): Settlement => ({
   id, name: `Town${id}`, civ: 1, region: 1, x: 0, y: 0, size: 1, population: 1, foundedYear: 0, endedYear: null, formerNames: [], ...more,
 });
 const event = (id: number, more: Partial<HistoryEvent> = {}): HistoryEvent => ({
-  id, year: 0, type: 0, civs: [1], region: 1, major: false, epoch: false, text: "*Civ1* did it.", ...more,
+  id, year: 0, type: 0, civs: [1], region: 1, major: false, epoch: false, importance: 20, text: "*Civ1* did it.", ...more,
 });
 const changes = (more: Partial<Changes>): Changes => ({
   year: 0, civs: [], settlements: [], events: [], faiths: [], folks: [], persons: [], routes: [], sites: [], blocs: [], stats: [], battles: [],
-  climate: { temperature: 0, era: 0, warming: 0 }, ...more,
+  climate: { temperature: 0, era: 0, warming: 0 }, story: emptyStory(), ...more,
 });
 
 test("the store keeps the dead but lists only the living", () => {
@@ -109,6 +109,28 @@ test("turning points keep only epoch events", () => {
   expect(matches(event(1, { epoch: true }), base, store, [""])).toBe(true);
   expect(matches(event(2), base, store, [""])).toBe(false);
   expect(matches(event(2), { ...base, turning: false }, store, [""])).toBe(true);
+});
+
+test("big events only keeps events that matter (0013)", () => {
+  const store = new Store();
+  store.apply(changes({ civs: [civ(1)] }));
+  const base = { type: null, civ: null, search: "", least: 60 };
+  expect(matches(event(1, { importance: 75 }), base, store, [""])).toBe(true);
+  expect(matches(event(2, { importance: 30 }), base, store, [""])).toBe(false);
+  expect(matches(event(2, { importance: 30 }), { ...base, least: undefined }, store, [""])).toBe(true);
+});
+
+test("the story book keeps what the core's story layer said", () => {
+  const store = new Store();
+  store.apply(changes({ civs: [civ(1)], story: { ...emptyStory(), prologue: "In the beginning.", moments: [3],
+    tensions: [{ civ: 1, other: 0, level: 0.8, region: 1, reasons: ["grain is short"] }],
+    arcs: [{ id: 1, kind: 0, title: "The War", civs: [1, 2], persons: [], region: 1, startYear: 0, endYear: null, recap: "", events: [] }] } }));
+  store.apply(changes({ civs: [civ(1)], story: { ...emptyStory(), arcs: [{ id: 1, kind: 0, title: "The War", civs: [1, 2], persons: [], region: 1, startYear: 0, endYear: 9, recap: "Done.", events: [] }] } }));
+  expect(store.story.prologue).toBe("In the beginning.");
+  expect(store.story.openArcs()).toEqual([]);
+  expect(store.story.arcsOf(2)[0]?.recap).toBe("Done.");
+  expect(store.story.tensions).toEqual([]);
+  expect(store.story.moments.has(3)).toBe(true);
 });
 
 test("every code of version 2 has a name", () => {

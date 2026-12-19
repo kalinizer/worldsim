@@ -6,7 +6,7 @@ import {
 } from "../src/features/story-logic";
 
 const event = (id: number, over: Partial<HistoryEvent> = {}): HistoryEvent => ({
-  id, year: 150, type: 0, civs: [1], region: 1, major: false, epoch: false, text: `*Civ1* did thing ${id}.`, ...over,
+  id, year: 150, type: 0, civs: [1], region: 1, major: false, epoch: false, importance: 20, text: `*Civ1* did thing ${id}.`, ...over,
 });
 const name = (id: number): string => `Civ${id}`;
 const memory = (): { getItem(k: string): string | null; setItem(k: string, v: string): void } => {

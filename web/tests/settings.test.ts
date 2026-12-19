@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { fromCode, toCode } from "../src/god-saves";
 import { cleanSettings, readSettings, settingsFromToken, settingsSearch, settingsToken } from "../src/settings";
 
@@ -30,4 +30,16 @@ describe("world settings", () => {
     expect(fromCode(plain.replace(/^G\d+/, "G3"))).toBeNull();
     expect(fromCode(`${code}`.replace("w.", "w.x"))).toBeNull();
   });
+});
+
+test("a history seed apart from the map seed travels in the address and the code (1114)", () => {
+  expect(readSettings("?seed=4&history=77")).toEqual({ history: 77 });
+  expect(readSettings("?history=-3")).toEqual({});
+  expect(readSettings("?history=1.5")).toEqual({});
+  expect(settingsSearch({ land: 0.4, history: 9 })).toBe("&land=0.4&history=9");
+  const token = settingsToken({ history: 4_000_000_000 })!;
+  expect(token).toBe(`w......${(4_000_000_000).toString(36)}`);
+  expect(settingsFromToken(token)).toEqual({ history: 4_000_000_000 });
+  expect(settingsFromToken("w.400.2.50..70")).toEqual(settingsFromToken("w.400.2.50..70"));
+  expect(settingsFromToken("w.400.2.50..70.zz-")).toBeNull();
 });

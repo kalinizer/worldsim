@@ -8,7 +8,6 @@ import {
   addMark,
   ageCard,
   Chapters,
-  chapterCard,
   FLY_GAP_MS,
   flightTarget,
   loadMarks,
@@ -46,14 +45,12 @@ export function setUp(world: World): Feature {
   let marks = loadMarks(seed);
   let seen: Seen | null = loadSeen(seed);
   let age = store.furthestAge;
-  let century = centuryOf(store.year);
   let open = false;
   let live = true;
   let flightId = 0;
   let lastFlight = -1e9;
   let touched = -1e9;
   let cardTimer = 0;
-  let cardKind: "age" | "chapter" | "" = "";
   let listed = -1;
   let listedAt = -1e9;
 
@@ -70,15 +67,13 @@ export function setUp(world: World): Feature {
   const slot = make("div", { class: "story-slot", role: "status", "aria-live": "polite" }, card);
   document.body.append(slot);
 
-  function showCard(content: Card, kind: "age" | "chapter"): void {
+  function showCard(content: Card): void {
     cardTitle.textContent = content.title;
     cardLine.textContent = content.line;
     card.hidden = false;
-    cardKind = kind;
     clearTimeout(cardTimer);
     cardTimer = window.setTimeout(() => {
       card.hidden = true;
-      cardKind = "";
     }, CARD_MS);
   }
 
@@ -324,7 +319,7 @@ export function setUp(world: World): Feature {
   body.append(
     group(
       "While you watch",
-      option("Title cards", "cards", "A card as each age begins, and one naming the century that has just closed. Slow speeds only for centuries."),
+      option("Title cards", "cards", "A card as each age begins. Chapter covers are in The story so far (K)."),
       option("Fly to big moments", "fly", "The camera goes to world firsts and big events by itself. Off until you turn it on. It leaves you alone after you move the map."),
     ),
     group("Look without the clutter", make("div", { class: "story-row" }, photoButton, saverButton), make("p", { class: "caption" }, "Photo mode hides every panel. The screensaver does too, keeps the world running and flies to big moments. Any key or mouse move ends it.")),
@@ -356,16 +351,9 @@ export function setUp(world: World): Feature {
       if (store.furthestAge > age) {
         const first = changes.civs.find((civ) => civ.age === store.furthestAge && civ.stage > 0);
         age = store.furthestAge;
-        if (settings.cards && !quiet && live) showCard(ageCard(age, first?.name ?? null, store.year), "age");
+        if (settings.cards && !quiet && live) showCard(ageCard(age, first?.name ?? null, store.year));
       }
-      const now = centuryOf(store.year);
-      if (now !== century) {
-        const closed = century;
-        century = now;
-        if (settings.cards && !quiet && live && world.speed() <= 5 && cardKind !== "age" && chapters.centuries().includes(closed)) {
-          showCard(chapterCard(chapters.get(closed, civName)), "chapter");
-        }
-      }
+      // Chapter covers come from the core's story layer now (saga.ts).
       if (photo) setCaption();
       if (open && performance.now() - listedAt > REFRESH_MS && listed !== chapterKey()) renderChapters();
       const idle = performance.now() - touched > HANDS_OFF_MS;

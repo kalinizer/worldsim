@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **5** (changed 2026-12-18: events carry a cause and a why; world settings; armies and battles; everyday life)
+Contract version: **6** (changed 2026-12-19: events carry an importance score; the story layer; ties of a person; the speed ladder; works under construction; a history seed; the tick scheduler)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 
@@ -64,12 +64,14 @@ impl Sim {
     pub fn contract_version() -> u32;
     pub fn year(&self) -> i32;
     pub fn tick(&mut self);                // advances exactly one year
+    pub fn tick_twelfths(&self) -> u32;    // length of the next tick in twelfths of a year: 12 today
     pub fn state_hash(&self) -> String;    // 16 hex digits
 
     pub fn world_json(&self) -> String;              // WorldInfo
     pub fn take_changes_json(&mut self) -> String;   // Changes
     pub fn civ_detail_json(&self, id: u16) -> String; // CivDetail, or "null"
     pub fn city_detail_json(&self, id: u16) -> String; // CityDetail, or "null"
+    pub fn person_ties_json(&self, id: u32) -> String; // PersonTies, or "null"
 
     // Array views: pointer into WebAssembly memory. Lengths are below.
     pub fn biome_ptr(&self) -> *const u8;
@@ -100,6 +102,9 @@ interface WorldSettings {
   rain?: number;
   /** How worn the land is, 0 (young, sharp mountains) to 1 (old, low hills). Default 0.5. */
   age?: number;
+  /** The seed of history, apart from the seed of the map. Default: the map's seed. The same map
+   * then plays out another way. Only random draws during history use it; names and terrain do not. */
+  history?: number;
 }
 ```
 
@@ -197,6 +202,23 @@ interface Changes {
   armies?: Army[];
   /** Battles fought since the last call. */
   battles: Battle[];
+  /** The story layer. See "The story layer" below. */
+  story: StoryChanges;
+  /** Every work under construction, in full, in each year the list changes. Missing when unchanged. */
+  projects?: BuildProject[];
+}
+
+/** A wonder, temple, wall, canal, dam or aqueduct being built. The page draws it growing
+ * between its start and finish years. It may be dropped before it is done. */
+interface BuildProject {
+  kind: number;        // the site kind it becomes
+  civ: number;
+  region: number;
+  name: string;
+  startYear: number;
+  finishYear: number;
+  x: number;           // where the scaffolding stands, in cells
+  y: number;
 }
 
 /** An army in the field. Ids are never reused. */
@@ -383,6 +405,10 @@ interface HistoryEvent {
   /** Why it happened, in a few plain words ("a lost war", "three dry years"): at most
    * 60 characters, lower case start, no period. Missing when unknown. */
   why?: string;
+  /** 0 to 100: how much it matters to the story. Speed rules, alerts and the chronicle all
+   * read this one score. Set at the end of the year it happened, from its type, the major and
+   * epoch flags and the rank of the realms it names. Watch moments are 70 or more. */
+  importance: number;
 }
 
 interface CivDetail {
@@ -461,11 +487,12 @@ type ToWorker =
   | { kind: "init"; seed: number;           // with `past`, runs to that year again first
       settings?: WorldSettings;             // missing: Sim::new(seed); else Sim::with_settings
       past?: { year: number; acts: PastAct[] } }
-  | { kind: "setSpeed"; yearsPerSecond: 0 | 1 | 5 | 25 }
+  | { kind: "setSpeed"; yearsPerSecond: 0 | 0.1 | 0.5 | 1 | 5 | 10 | 25 | 100 }
   | { kind: "step" }                        // one year, while paused
   | { kind: "drawn" }                       // the last frame is on screen
   | { kind: "getCiv"; requestId: number; id: number }
   | { kind: "getCity"; requestId: number; id: number }
+  | { kind: "getTies"; requestId: number; id: number }       // PersonTies of a person
   | { kind: "act"; requestId: number; act: GodAct }
   | { kind: "quote"; requestId: number; act: GodAct }      // price and odds, changes nothing
   | { kind: "skip"; years: number; goal: "years" | "big" | "life" }
@@ -488,6 +515,7 @@ type FromWorker =
       skipping: boolean }
   | { kind: "civ"; requestId: number; detail: CivDetail | null }
   | { kind: "city"; requestId: number; detail: CityDetail | null }
+  | { kind: "ties"; requestId: number; ties: PersonTies | null }
   | { kind: "acted"; requestId: number; outcome: Outcome; acts: PastAct[] }
   | { kind: "quote"; requestId: number; quote: Quote }
   | { kind: "skipped"; report: Report | null; reason: string }
@@ -496,12 +524,108 @@ type FromWorker =
 ```
 
 - After `ready`, the worker sends one `frame` for the starting state and stays paused.
-- While the clock runs, every frame holds exactly one year, at most 30 per second.
+- While the clock runs at 25 years per second or less, every frame holds exactly one year, at most 30 per second. At 100 years per second a frame holds up to four years, so the page still draws at most 30 frames a second. Tick length never changes with speed: one tick is one year.
 - The worker waits for `drawn` before it runs the next year, so the map and the year always match. A slow page gets a slower clock. After 1.5 seconds without an answer the worker goes on by itself.
 - A hidden page answers at once, so history goes on in the background.
 - The main thread keeps the full event list and the latest record of every civ and settlement, including dead ones.
 
 During a skip a frame may hold several years. The worker still waits for `drawn` after each one.
+
+## The tick scheduler
+
+`core/src/scheduler.rs` holds the era tick table: from which year a tick is how many twelfths of a year. Tick length depends only on the in-game date, never on the camera, the speed or the frame rate. Every row is 12 (one year) until shorter ticks are chosen on purpose; changing a row also means scaling every system's yearly odds, raising the contract version and rewriting the golden files.
+
+## The story layer
+
+Added in version 6. `core/src/story.rs` reads history at the end of every year and tells it. It is reporting only: the simulation never reads it, it draws no random numbers (variety comes from hashing the seed and the year), and it is not part of `state_hash`. The golden run's history and hash are the same with or without it. How often `take_changes_json` is called changes nothing in what it says.
+
+```ts
+interface StoryChanges {
+  /** A few sentences about the new world. Only in the first call, null after that. */
+  prologue: string | null;
+  notes: StoryNote[];
+  /** Arcs that began, changed or ended since the last call, in full. */
+  arcs: Arc[];
+  /** Tension now: realms on edge (`other` 0) and pairs of rivals, at most 8 pairs. The whole list each time. */
+  tensions: Tension[];
+  /** Chapters that closed since the last call: one every 100 years. */
+  chapters: Chapter[];
+  /** The people who matter most right now, at most 12. Null when unchanged. Ranked once a decade. */
+  cast: CastEntry[] | null;
+  /** Events that always slow playback: coronations, foundings of realms, declarations of war. */
+  moments: number[];
+}
+
+/** A line the narrator adds beside the chronicle. Never an event: history does not know it. */
+interface StoryNote {
+  id: number;          // its own numbering, never reused
+  year: number;
+  kind: number;        // note kind, below
+  civs: number[];
+  region: number;
+  persons: number[];
+  event: number;       // the event it is about, or 0
+  arc: number;         // the arc it belongs to, or 0
+  importance: number;  // 0 to 100, the same scale as events
+  text: string;        // names in asterisks, at most 280 characters
+}
+
+/** A story that runs over years. */
+interface Arc {
+  id: number;
+  kind: number;        // arc kind, below
+  title: string;       // names in asterisks, such as "The Fall of *Vaelor*"
+  civs: number[];
+  persons: number[];
+  region: number;
+  startYear: number;
+  endYear: number | null;
+  recap: string;
+  events: number[];    // at most 8, oldest first
+}
+
+interface Tension {
+  civ: number;
+  other: number;       // the rival, or 0 for trouble inside the realm
+  level: number;       // 0 to 1; from 0.6 the map shows a storm cloud and the chronicle an omen
+  region: number;      // the capital, or the place both care about
+  reasons: string[];   // plain words, worst first, at most 3
+}
+
+interface Chapter {
+  index: number;       // 1 for the first hundred years
+  startYear: number;
+  endYear: number;
+  title: string;       // from the biggest event, or the arc it belongs to
+  era: string;         // from the state of the world, such as "The Age of the Three Crowns"
+  summary: string[];   // three to six lines
+  cast: CastEntry[];   // the five who mattered most in it
+  picks: number[];     // three living people worth following next, from three realms
+  biggest: number;     // event id, or 0
+  arcs: number[];
+}
+
+interface CastEntry { person: number; civ: number; score: number; role: string }
+
+interface PersonTies { person: number; family: Tie[]; allies: Tie[]; rivals: Tie[] }
+interface Tie {
+  person: number;
+  civ: number;
+  label: string;       // "parent", "allied ruler", "rival for life" and the like
+  history: string;     // how the tie changed, such as "allied 1,203 CE, at war 1,240 CE"
+}
+```
+
+| Code | Note kind | Arc kind |
+|---|---|---|
+| 0 | Omen | War |
+| 1 | Obituary | Rise of a nobody |
+| 2 | Prophecy | Fall |
+| 3 | Prophecy fulfilled | Rebellion to empire |
+| 4 | Legend | Feud |
+| 5 | Feud | Reign |
+| 6 | Turning point | Last stand |
+| 7 | Arc | |
 
 ## The god game
 

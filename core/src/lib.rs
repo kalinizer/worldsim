@@ -32,7 +32,9 @@ mod realms;
 mod records;
 mod rng;
 mod routes;
+mod scheduler;
 mod space;
+mod story;
 mod unrest;
 mod voyages;
 mod war;
@@ -51,6 +53,8 @@ use worldgen::World;
 #[wasm_bindgen]
 pub struct Sim {
     seed: u32,
+    /// The seed of history when it differs from the map's (1114), else None.
+    history_seed: Option<u32>,
     name: String,
     history: History,
     retries: u32,
@@ -108,16 +112,21 @@ impl Sim {
 
     /// `settings` is a `WorldSettings` as JSON. Anything unreadable means the defaults.
     pub fn with_settings(seed: u32, settings: &str) -> Sim {
+        let settings = WorldSettings::parse(settings);
+        let history_seed = settings.history.filter(|&h| h != seed);
         let Built {
             world,
             namer,
             name,
             retries,
-        } = build(seed, &WorldSettings::parse(settings));
+        } = build(seed, &settings);
+        let mut history = History::new(history_seed.unwrap_or(seed), world, namer);
+        history.write_prologue(&name);
         Sim {
             seed,
+            history_seed,
             name,
-            history: History::new(seed, world, namer),
+            history,
             retries,
         }
     }
@@ -130,6 +139,11 @@ impl Sim {
         self.history.year
     }
 
+    /// How long the next tick is, in twelfths of a year (0007). Always 12 today: see scheduler.rs.
+    pub fn tick_twelfths(&self) -> u32 {
+        scheduler::tick_twelfths(self.history.year + 1)
+    }
+
     /// Advances exactly one year.
     pub fn tick(&mut self) {
         self.history.tick();
@@ -139,6 +153,9 @@ impl Sim {
     pub fn state_hash(&self) -> String {
         let mut hasher = StateHasher::new();
         hasher.u32(self.seed);
+        if let Some(history) = self.history_seed {
+            hasher.u32(history);
+        }
         hasher.str(&self.name);
         self.history.hash(&mut hasher);
         hasher.finish_hex()
@@ -180,6 +197,11 @@ impl Sim {
     /// Details for one civ, or "null" if the id was never used.
     pub fn civ_detail_json(&self, id: u16) -> String {
         to_json(&self.history.detail(id))
+    }
+
+    /// Family, allies and rivals of one person (`PersonTies`), or "null".
+    pub fn person_ties_json(&self, id: u32) -> String {
+        to_json(&self.history.person_ties(id))
     }
 
     /// Details for one settlement, or "null" if the id was never used.

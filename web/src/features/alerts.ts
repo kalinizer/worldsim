@@ -1,4 +1,4 @@
-import type { Changes, HistoryEvent, Lands } from "../contract";
+import type { Changes, HistoryEvent, Lands, Speed } from "../contract";
 import type { Feature, View, World } from "../feature";
 import { across } from "../map/round";
 import { make } from "../ui/dom";
@@ -27,7 +27,7 @@ export function setUp(world: World): Feature {
   const moments = new Moments();
   let lands: Lands | null = null;
   let live = true;
-  let resumeTo: 1 | 5 | 25 | null = null;
+  let resumeTo: Exclude<Speed, 0> | null = null;
   let hideTimer = 0;
 
   let follow: Follow | null = null;

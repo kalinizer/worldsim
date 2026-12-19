@@ -79,6 +79,14 @@ struct Fallen {
     kin: Vec<u32>,
 }
 
+/// What the story layer may read about a court. A copy, so reading it changes nothing.
+pub struct CourtView {
+    pub ruler: u32,
+    pub regent: u32,
+    pub disputed: bool,
+    pub kin: Vec<u32>,
+}
+
 #[derive(Default)]
 pub struct DynastyState {
     courts: BTreeMap<u16, Court>,
@@ -325,6 +333,17 @@ impl History {
 
     /// Whether the crown of a realm is in dispute right now.
     /// The name of the ruling house of a realm, if it has one.
+    /// The court of a realm, for the story layer.
+    pub fn court_view(&self, civ: u16) -> Option<CourtView> {
+        let court = self.dynasty.courts.get(&civ)?;
+        Some(CourtView {
+            ruler: court.ruler,
+            regent: court.regent,
+            disputed: self.year < court.dispute_until && court.dispute > 0.0,
+            kin: court.kin.clone(),
+        })
+    }
+
     pub fn house_of(&self, civ: u16) -> Option<&str> {
         let court = self.dynasty.courts.get(&civ)?;
         Some(court.house.as_str()).filter(|house| !house.is_empty())

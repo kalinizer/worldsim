@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { emptyStory } from "../src/store";
 import type { Changes, Civ, Faith, Folk, HistoryEvent, Lands, Person, Settlement, Site, Stat } from "../src/contract";
 import { compare, END_YEAR, loadWorlds, mentions, peaceRating, recap, reignLoss, saveWorld, Tracker, tongues, type Records, type Snapshot } from "../src/features/recap-logic";
 
@@ -13,7 +14,7 @@ const person = (id: number, over: Partial<Person> = {}): Person => ({
   id, name: `P${id}`, house: "", kind: 0, civ: 1, region: 1, parent: 0, spouse: 0, note: "", bornYear: 0, diedYear: null, ...over,
 });
 const event = (id: number, over: Partial<HistoryEvent> = {}): HistoryEvent => ({
-  id, year: 100 + id, type: 1, civs: [1], region: 1, major: false, epoch: false, text: `*Civ1* did thing ${id}.`, ...over,
+  id, year: 100 + id, type: 1, civs: [1], region: 1, major: false, epoch: false, importance: 20, text: `*Civ1* did thing ${id}.`, ...over,
 });
 const stat = (year: number, wars: number, civs = 10): Stat => ({ year, population: 1, civs, settlements: 1, wars, richest: 0, poorest: 0, temperature: 0, furthestAge: 1 });
 const lands = (owner: number[], faith: number[] = [], population: number[] = []): Lands => ({
@@ -26,7 +27,7 @@ const lands = (owner: number[], faith: number[] = [], population: number[] = [])
 });
 const changes = (year: number, civs: Civ[] = [], settlements: Settlement[] = []): Changes => ({
   year, civs, settlements, events: [], faiths: [], folks: [], persons: [], routes: [], sites: [], blocs: [], stats: [], battles: [],
-  climate: { temperature: 0, era: 0, warming: 0 },
+  climate: { temperature: 0, era: 0, warming: 0 }, story: emptyStory(),
 });
 
 const records = (over: Partial<Records> = {}): Records => ({

@@ -40,7 +40,7 @@ const ages = new AgeTrack();
 const tooltip = new Tooltip();
 const speed = new SpeedControl((yearsPerSecond) => {
   send({ kind: "setSpeed", yearsPerSecond });
-  ticker.update(store, yearsPerSecond === 25);
+  ticker.update(store, yearsPerSecond >= 25);
 });
 let map: MapView | undefined;
 let chronicle: Chronicle | undefined;
@@ -120,6 +120,7 @@ const civRequests = new Map<number, (detail: Extract<FromWorker, { kind: "civ" }
 /** Requests of features count from here, so they never look like the civ panel's own. */
 let featureRequestId = 1_000_000_000;
 const cityRequests = new Map<number, (detail: Extract<FromWorker, { kind: "city" }>["detail"]) => void>();
+const tiesRequests = new Map<number, (ties: Extract<FromWorker, { kind: "ties" }>["ties"]) => void>();
 
 function addTool(label: string, key: string, path: string, press: () => void): HTMLButtonElement {
   const button = make("button", { type: "button", title: key ? `${label} (${key})` : label, "aria-label": label, "aria-pressed": "false" });
@@ -184,6 +185,11 @@ function startFeatures(message: Ready, view: MapView): void {
       new Promise((resolve) => {
         civRequests.set(++featureRequestId, resolve);
         send({ kind: "getCiv", requestId: featureRequestId, id });
+      }),
+    askTies: (id) =>
+      new Promise((resolve) => {
+        tiesRequests.set(++featureRequestId, resolve);
+        send({ kind: "getTies", requestId: featureRequestId, id });
       }),
     god: god!,
     loaded,
@@ -369,7 +375,7 @@ function showStatus(): void {
   element("civ-count").textContent = realms ? plural(realms, "civilization") : "Only tribes";
   ages.update(store);
   showClimate(store);
-  ticker.update(store, speed.speed === 25);
+  ticker.update(store, speed.speed >= 25);
   chronicle?.update();
 }
 
@@ -407,6 +413,10 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
     case "city":
       cityRequests.get(message.requestId)?.(message.detail);
       cityRequests.delete(message.requestId);
+      break;
+    case "ties":
+      tiesRequests.get(message.requestId)?.(message.ties);
+      tiesRequests.delete(message.requestId);
       break;
     case "error":
       showError(message.message);

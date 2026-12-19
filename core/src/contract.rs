@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const CONTRACT_VERSION: u32 = 5;
+pub const CONTRACT_VERSION: u32 = 6;
 pub const WIDTH: u32 = 960;
 pub const HEIGHT: u32 = 540;
 pub const CELLS: usize = (WIDTH * HEIGHT) as usize;
@@ -61,6 +61,10 @@ pub struct WorldSettings {
     /// 0 for young land with sharp mountains, 1 for old land with low hills.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub age: Option<f64>,
+    /// 1114: the seed of history, apart from the seed of the map. Missing: the map's seed, so
+    /// the same map can play out another way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history: Option<u32>,
 }
 
 impl WorldSettings {
@@ -83,6 +87,7 @@ impl WorldSettings {
             temperature: fit(self.temperature, -1.0, 1.0),
             rain: fit(self.rain, -1.0, 1.0),
             age: fit(self.age, 0.0, 1.0),
+            history: self.history,
         }
     }
 }
@@ -134,6 +139,178 @@ pub struct Changes {
     pub armies: Option<Vec<Army>>,
     /// Battles fought since the last call.
     pub battles: Vec<Battle>,
+    /// The story layer: what history means, told as chapters, arcs and omens.
+    pub story: StoryChanges,
+    /// Every work under construction, in full, in each year the list changes; left out when
+    /// unchanged. The page draws it growing from `start_year` to `finish_year` (0006).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub projects: Option<Vec<BuildProject>>,
+}
+
+/// A wonder, temple, wall, canal, dam or aqueduct being built.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildProject {
+    /// The `site_kind` it becomes when done.
+    pub kind: u8,
+    pub civ: u16,
+    pub region: u16,
+    pub name: String,
+    pub start_year: i32,
+    /// The year it is due to be done. It may be dropped before then.
+    pub finish_year: i32,
+    /// Where the scaffolding stands, in cells.
+    pub x: u16,
+    pub y: u16,
+}
+
+/// Everything the story layer wrote since the last call. Reporting only: none of it is read
+/// by the simulation.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryChanges {
+    /// A few sentences about the new world. Only in the first call, null after that.
+    pub prologue: Option<String>,
+    pub notes: Vec<StoryNote>,
+    /// Arcs that began, changed or ended since the last call, in full.
+    pub arcs: Vec<Arc>,
+    /// Tension now: realms on edge (`other` 0) and pairs of rivals. The whole list each time.
+    pub tensions: Vec<Tension>,
+    /// Chapters that closed since the last call.
+    pub chapters: Vec<Chapter>,
+    /// The people who matter most right now, most important first. Null when unchanged.
+    pub cast: Option<Vec<CastEntry>>,
+    /// Events that always slow playback: coronations, foundings of realms, declarations of war.
+    pub moments: Vec<u32>,
+}
+
+/// A line the narrator adds beside the chronicle. Never an event: history does not know it.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryNote {
+    pub id: u32,
+    pub year: i32,
+    /// `note_kind`.
+    pub kind: u8,
+    pub civs: Vec<u16>,
+    pub region: u16,
+    pub persons: Vec<u32>,
+    /// The event it is about, or 0.
+    pub event: u32,
+    /// The arc it belongs to, or 0.
+    pub arc: u32,
+    pub importance: u8,
+    /// Names in asterisks, like event text. At most 280 characters.
+    pub text: String,
+}
+
+/// A story that runs over years: a war, a rise, a fall, a feud.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Arc {
+    pub id: u32,
+    /// `arc_kind`.
+    pub kind: u8,
+    pub title: String,
+    pub civs: Vec<u16>,
+    pub persons: Vec<u32>,
+    pub region: u16,
+    pub start_year: i32,
+    pub end_year: Option<i32>,
+    /// One or two sentences, names in asterisks. Grows as the arc goes on.
+    pub recap: String,
+    /// The events that make it up, at most 8, oldest first.
+    pub events: Vec<u32>,
+}
+
+/// Trouble building before anything breaks.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tension {
+    pub civ: u16,
+    /// The rival, or 0 for trouble inside the realm.
+    pub other: u16,
+    /// 0 to 1. Above 0.6 the map shows a storm cloud.
+    pub level: f32,
+    /// Where the cloud goes: the capital, or the place both care about.
+    pub region: u16,
+    /// Plain words, worst first, at most 3.
+    pub reasons: Vec<String>,
+}
+
+/// A hundred years told as a chapter.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chapter {
+    /// 1 for the first century.
+    pub index: u32,
+    pub start_year: i32,
+    pub end_year: i32,
+    /// From the biggest event, such as "The Fall of Vaelor".
+    pub title: String,
+    /// From the state of the world, such as "The Age of the Three Crowns".
+    pub era: String,
+    /// Three to six lines, names in asterisks.
+    pub summary: Vec<String>,
+    pub cast: Vec<CastEntry>,
+    /// Three people worth following in the next chapter.
+    pub picks: Vec<u32>,
+    /// The event with the highest importance, or 0.
+    pub biggest: u32,
+    pub arcs: Vec<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CastEntry {
+    pub person: u32,
+    pub civ: u16,
+    /// 0 to 100.
+    pub score: u8,
+    /// A few words, such as "ruler of *Vaelor*".
+    pub role: String,
+}
+
+/// One person's ties, for the relationship strip. Asked for with `person_ties_json`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonTies {
+    pub person: u32,
+    pub family: Vec<Tie>,
+    pub allies: Vec<Tie>,
+    pub rivals: Vec<Tie>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tie {
+    pub person: u32,
+    pub civ: u16,
+    /// "father", "allied ruler", "rival ruler" and the like.
+    pub label: String,
+    /// How the tie changed, oldest first, such as "allied 1203, at war 1240". Empty when unknown.
+    pub history: String,
+}
+
+pub mod note_kind {
+    pub const OMEN: u8 = 0;
+    pub const OBITUARY: u8 = 1;
+    pub const PROPHECY: u8 = 2;
+    pub const FULFILLED: u8 = 3;
+    pub const LEGEND: u8 = 4;
+    pub const FEUD: u8 = 5;
+    pub const TURNING_POINT: u8 = 6;
+    pub const ARC: u8 = 7;
+}
+
+pub mod arc_kind {
+    pub const WAR: u8 = 0;
+    pub const RISE: u8 = 1;
+    pub const FALL: u8 = 2;
+    pub const REBEL_TO_EMPIRE: u8 = 3;
+    pub const FEUD: u8 = 4;
+    pub const REIGN: u8 = 5;
+    pub const LAST_STAND: u8 = 6;
 }
 
 /// An army in the field. Ids are never reused.
@@ -349,6 +526,9 @@ pub struct HistoryEvent {
     /// At most 60 characters, no period. Left out of the JSON when empty.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub why: String,
+    /// 0 to 100: how much this event matters to the story. Speed rules, alerts and the
+    /// chronicle all read this one score. Set by story.rs at the end of the year.
+    pub importance: u8,
 }
 
 fn is_zero(n: &u32) -> bool {

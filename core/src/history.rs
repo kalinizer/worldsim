@@ -251,7 +251,9 @@ pub struct History {
     pub gods: Option<Box<crate::gods::Gods>>,
 
     // Reporting only. Never read by the simulation and not part of the hash.
-    events: Vec<HistoryEvent>,
+    /// The story layer, see story.rs.
+    pub story: crate::story::StoryState,
+    pub(crate) events: Vec<HistoryEvent>,
     sent_civs: Vec<Option<contract::Civ>>,
     sent_settlements: Vec<Option<contract::Settlement>>,
     sent_faiths: Sent<contract::Faith>,
@@ -260,6 +262,7 @@ pub struct History {
     sent_routes: Sent<contract::Route>,
     sent_sites: Sent<Site>,
     sent_blocs: Sent<contract::Bloc>,
+    sent_projects: Option<Vec<contract::BuildProject>>,
     stats: Vec<Stat>,
 }
 
@@ -362,6 +365,7 @@ impl History {
             customs: Default::default(),
             space: Default::default(),
             gods: None,
+            story: Default::default(),
             events: Vec::new(),
             sent_civs: Vec::new(),
             sent_settlements: Vec::new(),
@@ -371,6 +375,7 @@ impl History {
             sent_routes: Sent::default(),
             sent_sites: Sent::default(),
             sent_blocs: Sent::default(),
+            sent_projects: None,
             stats: Vec::new(),
         };
         history.first_people();
@@ -445,6 +450,8 @@ impl History {
         self.count_totals();
         self.keep_customs();
         self.weigh_effects();
+        // Reporting only: reads the year and tells it as a story.
+        self.tell_story();
     }
 
     fn count_totals(&mut self) {
@@ -760,6 +767,7 @@ impl History {
             text,
             cause: 0,
             why: String::new(),
+            importance: crate::story::first_importance(kind, major),
         });
         id
     }
@@ -924,6 +932,16 @@ impl History {
             climate: self.climate.clone(),
             armies: None,
             battles: Vec::new(),
+            story: self.story.take(),
+            projects: {
+                let now = self.projects_now();
+                if self.sent_projects.as_ref() == Some(&now) {
+                    None
+                } else {
+                    self.sent_projects = Some(now.clone());
+                    Some(now)
+                }
+            },
         }
     }
 

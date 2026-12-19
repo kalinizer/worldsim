@@ -21,9 +21,16 @@ function clamp(name: SettingName, value: unknown): number | undefined {
   return Number((Math.round(fitted / step) * step).toFixed(2));
 }
 
+/** A history seed: a whole number from 0 to 4,294,967,295, or undefined. */
+function historySeed(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff ? value : undefined;
+}
+
 /** Keeps the known settings that differ from the default, pulled into range. */
-export function cleanSettings(raw: Partial<Record<SettingName, unknown>>): WorldSettings {
+export function cleanSettings(raw: Partial<Record<SettingName | "history", unknown>>): WorldSettings {
   const clean: WorldSettings = {};
+  const history = historySeed(raw.history);
+  if (history !== undefined) clean.history = history;
   for (const name of NAMES) {
     const value = clamp(name, raw[name]);
     if (value === undefined || value === (DEFAULTS as Partial<Record<SettingName, number>>)[name]) continue;
@@ -35,8 +42,8 @@ export function cleanSettings(raw: Partial<Record<SettingName, unknown>>): World
 /** Reads `land`, `continents`, `temperature`, `rain` and `age` from the address. */
 export function readSettings(search: string): WorldSettings {
   const params = new URLSearchParams(search);
-  const raw: Partial<Record<SettingName, unknown>> = {};
-  for (const name of NAMES) {
+  const raw: Partial<Record<SettingName | "history", unknown>> = {};
+  for (const name of [...NAMES, "history"] as const) {
     const text = params.get(name);
     if (text !== null && text.trim() !== "") raw[name] = Number(text);
   }
@@ -45,13 +52,14 @@ export function readSettings(search: string): WorldSettings {
 
 /** The address part for these settings, such as `&land=0.4`. Empty for the defaults. */
 export function settingsSearch(settings: WorldSettings): string {
-  return NAMES.filter((name) => settings[name] !== undefined)
+  return [...NAMES, "history" as const]
+    .filter((name) => settings[name] !== undefined)
     .map((name) => `&${name}=${settings[name]}`)
     .join("");
 }
 
 export function isPlain(settings: WorldSettings): boolean {
-  return NAMES.every((name) => settings[name] === undefined);
+  return NAMES.every((name) => settings[name] === undefined) && settings.history === undefined;
 }
 
 /** The settings of the world on screen, so saves and share codes can carry them. */
@@ -68,13 +76,17 @@ export function settingsToken(settings: WorldSettings): string | null {
   if (isPlain(settings)) return null;
   const whole = (name: SettingName, scale: number, shift: number) =>
     settings[name] === undefined ? "" : String(Math.round(settings[name]! * scale) + shift);
-  return ["w", whole("land", 1000, 0), whole("continents", 1, 0), whole("temperature", 100, 100), whole("rain", 100, 100), whole("age", 100, 0)].join(".");
+  const parts = ["w", whole("land", 1000, 0), whole("continents", 1, 0), whole("temperature", 100, 100), whole("rain", 100, 100), whole("age", 100, 0)];
+  // A seventh piece, the history seed in base 36, only when there is one. Older codes have six.
+  if (settings.history !== undefined) parts.push(settings.history.toString(36));
+  return parts.join(".");
 }
 
 /** The settings in a code piece, or null if the piece is not one. */
 export function settingsFromToken(token: string): WorldSettings | null {
   const parts = token.split(".");
-  if (parts.length !== 6 || parts[0] !== "w" || !parts.slice(1).every((part) => /^\d{0,4}$/.test(part))) return null;
+  if ((parts.length !== 6 && parts.length !== 7) || parts[0] !== "w" || !parts.slice(1, 6).every((part) => /^\d{0,4}$/.test(part))) return null;
+  if (parts.length === 7 && !/^[0-9a-z]{1,7}$/.test(parts[6]!)) return null;
   const read = (index: number, scale: number, shift: number) => (parts[index] ? (Number(parts[index]) - shift) / scale : undefined);
   return cleanSettings({
     land: read(1, 1000, 0),
@@ -82,5 +94,6 @@ export function settingsFromToken(token: string): WorldSettings | null {
     temperature: read(3, 100, 100),
     rain: read(4, 100, 100),
     age: read(5, 100, 0),
+    history: parts[6] !== undefined ? Number.parseInt(parts[6], 36) : undefined,
   });
 }

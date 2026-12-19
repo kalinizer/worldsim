@@ -49,3 +49,52 @@ fn a_world_with_settings_runs_a_history() {
     }
     assert_eq!(a.state_hash(), b.state_hash());
 }
+
+/// 1114: a history seed apart from the map seed keeps the map and changes what happens on it.
+#[test]
+fn history_seed_keeps_the_map_and_changes_history() {
+    let plain = Sim::new(42);
+    let same = Sim::with_settings(42, r#"{"history":42}"#);
+    assert_eq!(plain.state_hash(), same.state_hash(), "the map's own seed is the default");
+
+    let mut a = Sim::new(42);
+    let mut b = Sim::with_settings(42, r#"{"history":7}"#);
+    let world_a: serde_json::Value = serde_json::from_str(&a.world_json()).unwrap();
+    let world_b: serde_json::Value = serde_json::from_str(&b.world_json()).unwrap();
+    assert_eq!(world_a["name"], world_b["name"]);
+    assert_eq!(world_a["regions"], world_b["regions"], "same map");
+    assert_eq!(world_b["settings"]["history"], 7);
+    let count = world_a["regionCount"].as_u64().unwrap() as usize;
+    for region in 1..=count {
+        assert_eq!(a.area(region), b.area(region));
+        assert!((a.fertility(region) - b.fertility(region)).abs() < f64::EPSILON);
+    }
+    for _ in 0..300 {
+        a.tick();
+        b.tick();
+    }
+    assert_ne!(a.state_hash(), b.state_hash(), "another history");
+    let names = |sim: &mut Sim| {
+        let changes: serde_json::Value = serde_json::from_str(&sim.take_changes_json()).unwrap();
+        changes["events"].as_array().unwrap().iter().map(|e| e["text"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_ne!(names(&mut a), names(&mut b));
+    // The same pair of seeds always gives the same history.
+    let mut c = Sim::with_settings(42, r#"{"history":7}"#);
+    for _ in 0..300 {
+        c.tick();
+    }
+    assert_eq!(b.state_hash(), c.state_hash());
+}
+
+/// 0007: the scheduler answers from the date alone, a year per tick for now.
+#[test]
+fn ticks_are_a_year_long_until_the_era_table_changes() {
+    let mut sim = Sim::new(3);
+    for _ in 0..50 {
+        assert_eq!(sim.tick_twelfths(), 12);
+        let before = sim.year();
+        sim.tick();
+        assert_eq!(sim.year(), before + 1);
+    }
+}
