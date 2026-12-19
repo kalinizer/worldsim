@@ -6,12 +6,12 @@ import type { Prop } from "../map/deep/land";
 import { SKY } from "../map/deep/towns";
 import { within, wrap } from "../map/round";
 import { pixelTexture } from "../map/view";
-import { SUMMER, seasonAt, seasonName, type Season } from "../map/season";
+import { SEASON_SECONDS, SUMMER, seasonAngleAt, seasonAt, seasonName, type Season } from "../map/season";
 import { SeasonPaint } from "./weather-paint";
 
 const ICON = "M9 2v14M3 5.5l12 7M15 5.5l-12 7M7 3.2l2 1.8l2-1.8M7 14.8l2-1.8l2 1.8";
 /** Seconds for all four seasons. */
-export const YEAR_LASTS = 96;
+export const YEAR_LASTS = SEASON_SECONDS;
 /** The flat map changes its picture this often in one round of the seasons. */
 const STEPS = 48;
 /** Room per cloud, in cells. */
@@ -48,7 +48,7 @@ export function setUp(world: World): Feature {
 
   const seconds = () => performance.now() / 1000;
   function season(): Season {
-    const angle = still.matches ? SUMMER : (seconds() / YEAR_LASTS) * 2 * Math.PI + 0.6;
+    const angle = still.matches ? SUMMER : seasonAngleAt(seconds());
     return { angle, climate, on };
   }
 

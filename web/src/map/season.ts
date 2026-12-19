@@ -7,6 +7,14 @@ export interface Season {
   on: boolean;
 }
 
+/** Real seconds for the seasons on the map to go round once. They are for looks only. */
+export const SEASON_SECONDS = 96;
+
+/** The season angle the map shows at a moment, in seconds since the page opened. */
+export function seasonAngleAt(seconds: number): number {
+  return (seconds / SEASON_SECONDS) * 2 * Math.PI + 0.6;
+}
+
 /** A quiet summer, for people who turned motion off. */
 export const SUMMER = Math.PI * 0.42;
 

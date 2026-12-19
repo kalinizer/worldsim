@@ -10,6 +10,7 @@ import { setUp as landState } from "./land-state";
 import { setUp as mapModes } from "./map-modes";
 import { setUp as music } from "./music";
 import { setUp as nightLights } from "./night-lights";
+import { setUp as pacing } from "./pacing";
 import { setUp as people } from "./people";
 import { setUp as recap } from "./recap";
 import { setUp as routes } from "./routes";
@@ -44,4 +45,5 @@ export const FEATURES: readonly SetUp[] = [
   story,
   saga,
   workshop,
+  pacing,
 ];

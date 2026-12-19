@@ -1,0 +1,13 @@
+.pacing-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pacing-chip {
+  padding: 2px 7px; border: 1px solid var(--border); border-radius: 999px; background: transparent;
+  color: var(--text-secondary); font: 500 11px/1.3 var(--sans); cursor: pointer;
+}
+.pacing-chip:hover { border-color: var(--brass); color: var(--brass); }
+.pacing-budget { display: block; }
+.pacing-seasons { display: inline-flex; gap: 2px; margin-left: 8px; vertical-align: middle; }
+.pacing-seasons i { width: 14px; font: 600 10px/14px var(--sans); font-style: normal; text-align: center; color: var(--text-muted); border-radius: 3px; }
+.pacing-seasons i.now { background: var(--brass); color: var(--canvas); }
+.pacing-roman { margin-left: 6px; font: italic 500 13px/1 var(--serif); color: var(--brass); }
+.pacing-line { display: block; }
+.pacing-toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); z-index: 45; margin: 0; font: italic 500 15px/1.4 var(--serif); }
