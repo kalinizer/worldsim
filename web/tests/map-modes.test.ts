@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Civ, Faith, Lands, Plate } from "../src/contract";
 import { PULL, PUSH, SLIDE, meeting, paintPlates } from "../src/features/plates-paint";
-import { devStep, fillPaint, legendFor, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
+import { devStep, fillPaint, legendFor, populationStep, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
 import { makePaint, RegionPainter, type RegionPaint } from "../src/features/map-modes-paint";
 
 /** A strip 12 wide and 6 high: three land regions of 4 columns each. */
@@ -115,4 +115,19 @@ test("plates push, pull or slide, around the back of the world too", () => {
   const at = (x: number, y: number) => [...pixels.slice((y * 100 + x) * 4, (y * 100 + x) * 4 + 4)];
   expect(at(49, 3)).toEqual([0xd2, 0x57, 0x3f, 255]);
   expect(at(10, 3)[3]).toBe(77);
+});
+
+test("government, age and population modes (0552, 0376, 0181)", () => {
+  const s = sources([0, 0, 0, 0], [0, 1000, 400, 5]);
+  s.civs = new Map([[1, { id: 1, wealth: 10, stage: 2, government: 4, age: 5 } as Civ]]);
+  const p = makePaint(3);
+  fillPaint("government", s, p);
+  expect([...p.group].slice(1)).toEqual([5, 5, 5]);
+  expect(legendFor("government", s).rows).toEqual([expect.objectContaining({ label: "Democracy", share: 100 })]);
+  fillPaint("age", s, p);
+  expect(p.group[1]).toBe(6);
+  fillPaint("population", s, p);
+  expect([...p.group].slice(1)).toEqual([6, 5, 0]);
+  expect(populationStep(0, 10)).toBe(0);
+  expect(legendFor("age", s).rows).toHaveLength(8);
 });

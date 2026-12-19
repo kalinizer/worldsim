@@ -3,11 +3,20 @@ import { CIV_COLORS } from "../map/palette";
 import { type RegionPaint } from "./map-modes-paint";
 import { EDGE_COLORS, PULL, PUSH, SLIDE } from "./plates-paint";
 
-export const MODES = ["religion", "peoples", "wealth", "development", "plates"] as const;
+export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "plates"] as const;
 export type ModeName = (typeof MODES)[number];
 export const MODE_LABEL: Record<ModeName, string> = {
-  religion: "Religion", peoples: "Peoples", wealth: "Wealth", development: "Development", plates: "Plates",
+  religion: "Religion", peoples: "Peoples", wealth: "Wealth", development: "Development", population: "Population",
+  government: "Government", age: "Age", plates: "Plates",
 };
+/** 0552: one civ color per government code, in `GOVERNMENTS` order. */
+export const GOVERNMENT_COLORS = [3, 1, 6, 11, 5, 2, 9].map((i) => parseInt(CIV_COLORS[i]![0].slice(1), 16));
+export const GOVERNMENT_NAMES = ["Chiefdom", "Monarchy", "Republic", "Empire", "Democracy", "Dictatorship", "Theocracy"];
+/** 0376: the age a realm has reached, from stone to sky. */
+export const AGE_NAMES = ["Tribal", "Ancient", "Medieval", "Sail", "Industrial", "Modern", "Information", "Space"];
+/** 0181: people per region, in steps against the most crowded region now. */
+export const POPULATION_STEPS = 6;
+export const POPULATION_WORDS = ["Empty", "Sparse", "Thin", "Settled", "Crowded", "Packed"];
 
 const pack = (hex: string) => parseInt(hex.slice(1), 16);
 export const hex = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
@@ -23,6 +32,16 @@ const STONE = pack(CIV_COLORS[0][0]);
 const BRASS = pack("#D4A85A");
 export const WEALTH_COLORS = Array.from({ length: WEALTH_STEPS }, (_, s) => mix(STONE, BRASS, s / (WEALTH_STEPS - 1)));
 const DEV_COLOR = pack(CIV_COLORS[5][0]);
+const SKY = pack(CIV_COLORS[7][0]);
+export const AGE_COLORS = AGE_NAMES.map((_, i) => mix(STONE, SKY, i / (AGE_NAMES.length - 1)));
+const CROWD_COLOR = pack(CIV_COLORS[1][0]);
+
+/** People in a region in 6 steps, each half of the next, from the most crowded region. */
+export function populationStep(people: number, most: number): number {
+  if (most <= 0 || people <= 0) return 0;
+  const ratio = people / most;
+  return ratio > 0.5 ? 5 : ratio > 0.25 ? 4 : ratio > 0.1 ? 3 : ratio > 0.03 ? 2 : ratio > 0.005 ? 1 : 0;
+}
 const WEALTH_ALPHA = 150;
 const DEV_ALPHA = [40, 75, 110, 145, 180, 215];
 export const WEALTH_WORDS = ["Poor", "Modest", "Comfortable", "Rich", "Richest"];
@@ -70,6 +89,8 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
   const { lands } = s;
   paint.borders = mode === "religion" || mode === "peoples";
   const richest = mode === "wealth" ? richestNow(s) : 0;
+  let most = 0;
+  if (mode === "population") for (let r = 1; r < lands.population.length; r++) most = Math.max(most, lands.population[r] ?? 0);
   const holy = new Set<number>();
   if (mode === "religion") {
     for (const f of s.faiths.values()) {
@@ -92,6 +113,15 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
     } else if (mode === "wealth") {
       const civ = civs(s, owner);
       if (civ) [group, alpha] = [wealthStep(civ.wealth, richest) + 1, WEALTH_ALPHA], (base = WEALTH_COLORS[group - 1]!);
+    } else if (mode === "government") {
+      const civ = civs(s, owner);
+      if (civ && civ.stage > 0) [group, base, alpha] = [civ.government + 1, GOVERNMENT_COLORS[civ.government] ?? STONE, WEALTH_ALPHA];
+    } else if (mode === "age") {
+      const civ = civs(s, owner);
+      if (civ) [group, base, alpha] = [civ.age + 1, AGE_COLORS[civ.age] ?? STONE, WEALTH_ALPHA];
+    } else if (mode === "population") {
+      const step = populationStep(lands.population[r] ?? 0, most);
+      if (step > 0) [group, base, alpha] = [step + 1, CROWD_COLOR, DEV_ALPHA[step]!];
     } else if (owner || lands.development[r]) {
       group = devStep(lands.development[r] ?? 0) + 1;
       [base, alpha] = [DEV_COLOR, DEV_ALPHA[group - 1]!];
@@ -171,6 +201,29 @@ export function legendFor(mode: ModeName, s: Sources): Legend {
       detail: ["under 6% of the richest", "6% to 12%", "12% to 25%", "25% to 50%", "over 50%"][i],
     }));
     return { mode, title: "Wealth, from the richest civ", rows, more: null, note: null };
+  }
+  if (mode === "government") {
+    const counts = new Map<number, number>();
+    for (let r = 1; r < s.lands.owner.length; r++) {
+      const civ = civs(s, s.lands.owner[r] ?? 0);
+      if (civ && civ.stage > 0) counts.set(civ.government, (counts.get(civ.government) ?? 0) + 1);
+    }
+    if (counts.size === 0) return { mode, title, rows: [], more: null, note: "No realm has a government yet." };
+    const kinds = [...counts.keys()].sort((a, b) => a - b);
+    const pct = shares(kinds.map((k) => counts.get(k)!));
+    const rows = kinds.map((k, i): LegendRow => ({ group: k + 1, label: GOVERNMENT_NAMES[k] ?? "Other", color: hex(GOVERNMENT_COLORS[k] ?? STONE), share: pct[i]! }));
+    return { mode, title: "Government, share of the land", rows, more: null, note: null };
+  }
+  if (mode === "age") {
+    const rows = AGE_NAMES.map((label, i): LegendRow => ({ group: i + 1, label, color: hex(AGE_COLORS[i]!), share: null }));
+    return { mode, title: "Age each realm has reached", rows, more: null, note: null };
+  }
+  if (mode === "population") {
+    const rows = POPULATION_WORDS.slice(1).map((label, i): LegendRow => ({
+      group: i + 2, label, color: hex(mix(0x11100e, CROWD_COLOR, DEV_ALPHA[i + 1]! / 255)), share: null,
+      detail: ["under 3% of the most crowded", "3% to 10%", "10% to 25%", "25% to 50%", "over 50%"][i],
+    }));
+    return { mode, title: "People, from the most crowded region", rows, more: null, note: null };
   }
   const rows = DEV_WORDS.map((label, i): LegendRow => {
     const [lo, hi] = [Math.ceil((i * 256) / DEV_STEPS), Math.ceil(((i + 1) * 256) / DEV_STEPS) - 1];
