@@ -15,7 +15,7 @@ import { ageOf } from "./people-logic";
 import {
   coverOf,
   isToastNote,
-  loadPins,
+  addGrave, graveText, loadGraves, loadPins, saveGraves, type Grave,
   MOST_PINS,
   nextToFollow,
   type Offer,
@@ -54,6 +54,23 @@ export function setUp(world: World): Feature {
   const settings: DirectorSettings = loadDirector();
   const director = new Director(settings);
   const pins = loadPins(info.seed);
+  let graves = loadGraves(info.seed);
+  /** 0882: pins whose realm fell or whose person died move to the graves, with their dates. */
+  const bury = (grave: Grave): void => {
+    graves = addGrave(graves, grave);
+    saveGraves(info.seed, graves);
+  };
+  const buryFallen = (): void => {
+    for (const pin of [...pins.list]) {
+      if (pin.kind !== "civ") continue;
+      const civ = store.civs.get(pin.id);
+      if (!civ || civ.endedYear === null) continue;
+      pins.remove("civ", civ.id);
+      savePins(info.seed, pins);
+      bury({ kind: "civ", id: civ.id, name: civ.name, from: civ.foundedYear, to: civ.endedYear });
+      toast(`${civ.name} has fallen. It is remembered under Pins.`, "pinned");
+    }
+  };
   const regions = new Map(info.regions.map((r) => [r.id, r]));
   let tab: Tab = "chapters";
   let open = false;
@@ -252,6 +269,13 @@ export function setUp(world: World): Feature {
         render(true);
       })));
     }
+    if (graves.length > 0) {
+      into.append(make("h4", {}, "Remembered"));
+      for (const grave of graves) {
+        const open = link(graveText(grave), () => (grave.kind === "civ" ? world.openCiv(grave.id) : world.openPerson(grave.id)));
+        into.append(make("p", { class: "saga-pin saga-grave" }, open));
+      }
+    }
     into.append(make("h4", {}, "Pin a realm"));
     for (const civ of store.realms().slice(0, 12)) {
       const pinned = pins.has("civ", civ.id);
@@ -345,6 +369,7 @@ export function setUp(world: World): Feature {
     following = 0;
     pins.remove("person", dead);
     savePins(info.seed, pins);
+    bury({ kind: "person", id: person.id, name: person.house ? `${person.name} ${person.house}` : person.name, from: person.bornYear, to: person.diedYear });
     offerNext(person, offers);
   }
 
@@ -644,6 +669,7 @@ export function setUp(world: World): Feature {
         for (const note of notes.filter(isToastNote).slice(-2)) toast(note.text, `note kind-${note.kind}`);
       }
       checkFollowed();
+      buryFallen();
       // Chapter covers (1312) and the cast at the start of each chapter (1302).
       if (book.chapters.length > seenChapters) {
         const chapter = book.chapters.at(-1)!;

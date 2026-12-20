@@ -152,6 +152,50 @@ export function isToastNote(note: StoryNote): boolean {
 
 const PINS_KEY = "worldsim.pins";
 
+/** 0882: a pin whose realm fell or whose person died, kept with its dates. */
+export interface Grave {
+  kind: Pin["kind"];
+  id: number;
+  name: string;
+  from: number;
+  to: number;
+}
+
+/** How many graves are kept, newest first. */
+export const MOST_GRAVES = 12;
+const GRAVES_KEY = "world-history.graves";
+
+/** Adds a grave in front, once, and keeps the newest `MOST_GRAVES`. */
+export function addGrave(graves: readonly Grave[], grave: Grave): Grave[] {
+  return [grave, ...graves.filter((g) => !(g.kind === grave.kind && g.id === grave.id))].slice(0, MOST_GRAVES);
+}
+
+/** "Ur, 1200 BCE to 340 BCE". */
+export const graveText = (grave: Grave): string => `${grave.name}, ${formatYear(grave.from)} to ${formatYear(grave.to)}`;
+
+export function loadGraves(seed: number, storage: Pick<Storage, "getItem"> | null = safeStorage()): Grave[] {
+  try {
+    const saved = JSON.parse(storage?.getItem(`${GRAVES_KEY}.${seed}`) ?? "[]") as unknown;
+    if (!Array.isArray(saved)) return [];
+    return saved
+      .filter(
+        (g): g is Grave =>
+          typeof g === "object" && g !== null && (g.kind === "civ" || g.kind === "person") && Number.isInteger(g.id) && typeof g.name === "string" && Number.isInteger(g.from) && Number.isInteger(g.to),
+      )
+      .slice(0, MOST_GRAVES);
+  } catch {
+    return [];
+  }
+}
+
+export function saveGraves(seed: number, graves: readonly Grave[], storage: Pick<Storage, "setItem"> | null = safeStorage()): void {
+  try {
+    storage?.setItem(`${GRAVES_KEY}.${seed}`, JSON.stringify(graves));
+  } catch {
+    // Without storage the graves last until the page closes.
+  }
+}
+
 export function loadPins(seed: number, storage: Pick<Storage, "getItem"> | null = safeStorage()): Pins {
   try {
     const saved = JSON.parse(storage?.getItem(`${PINS_KEY}.${seed}`) ?? "[]") as unknown;

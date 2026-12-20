@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Chapter, HistoryEvent, Person } from "../src/contract";
-import { coverOf, loadPins, MOST_PINS, nextToFollow, Pins, previously, savePins, storms, tieLine, touchesPins } from "../src/features/saga-logic";
+import { addGrave, coverOf, graveText, loadGraves, loadPins, MOST_GRAVES, saveGraves, MOST_PINS, nextToFollow, Pins, previously, savePins, storms, tieLine, touchesPins } from "../src/features/saga-logic";
 
 const person = (id: number, over: Partial<Person> = {}): Person => ({
   id, name: `P${id}`, house: "", kind: 0, civ: 1, region: 1, parent: 0, spouse: 0, note: "", bornYear: 0, diedYear: null, ...over,
@@ -74,4 +74,20 @@ test("storms keep the strongest tension per region", () => {
   ]);
   expect(list).toEqual([{ region: 4, level: 0.8, pair: true }]);
   expect(tieLine({ person: 2, civ: 1, label: "rival ruler", history: "at war 1 CE" }, (id) => `P${id}`)).toBe("P2, rival ruler (at war 1 CE)");
+});
+
+test("graves keep fallen pins with their dates, newest first and each once", () => {
+  const grave = (id: number) => ({ kind: "civ" as const, id, name: `R${id}`, from: -1199, to: -339 + id });
+  let graves = addGrave([], grave(1));
+  graves = addGrave(graves, grave(2));
+  graves = addGrave(graves, grave(1));
+  expect(graves.map((g) => g.id)).toEqual([1, 2]);
+  for (let id = 3; id < 3 + MOST_GRAVES; id++) graves = addGrave(graves, grave(id));
+  expect(graves).toHaveLength(MOST_GRAVES);
+  expect(graveText(grave(0))).toMatch(/^R0, 1,?200 BCE to 340 BCE$/);
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+  saveGraves(7, graves, storage);
+  expect(loadGraves(7, storage)).toEqual(graves);
+  expect(loadGraves(8, storage)).toEqual([]);
 });
