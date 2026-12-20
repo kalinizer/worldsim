@@ -1,4 +1,4 @@
-//! 0675: each realm keeps a record of its war weariness, decade by decade. Wars between
+//! 0675 and 0354: each realm keeps a record of its war weariness and treasury, decade by decade. Wars between
 //! realms start late in the tribal ages, so the run is long.
 
 use serde_json::Value;
@@ -29,6 +29,12 @@ fn realms_remember_how_tired_of_war_they_were() {
             "realm {id}: one weariness per decade"
         );
         assert!(weary.iter().all(|w| w.as_u64().unwrap() <= 100));
+        let purse = detail["treasuryHistory"].as_array().unwrap();
+        assert_eq!(
+            people.len(),
+            purse.len(),
+            "realm {id}: one treasury per decade"
+        );
         if weary.iter().any(|w| w.as_u64().unwrap() >= 30) {
             tired += 1;
         }

@@ -116,6 +116,8 @@ pub struct Civ {
     pub record: Vec<u32>,
     /// 0675: war weariness once per decade, 0 to 100, the same length as `record`.
     pub weary_record: Vec<u8>,
+    /// 0354: the treasury once per decade, in tenths of a year's income, the same length as `record`.
+    pub purse_record: Vec<i16>,
     /// Importance and id of notable events, oldest first.
     pub notable: Vec<(u8, u32)>,
 }
@@ -512,10 +514,13 @@ impl History {
                 if civ.record.len() == 61 {
                     civ.record.remove(0);
                     civ.weary_record.remove(0);
+                    civ.purse_record.remove(0);
                 }
                 civ.record.push(civ.population as u32);
                 let weary = (civ.weariness * 100.0).round().clamp(0.0, 100.0) as u8;
                 civ.weary_record.push(weary);
+                let purse = (civ.treasury * 10.0).round().clamp(-32_000.0, 32_000.0) as i16;
+                civ.purse_record.push(purse);
             }
             self.furthest = self.furthest.max(self.civs[id as usize].age);
         }
@@ -1048,6 +1053,11 @@ impl History {
             growth_per_decade: (growth * 1000.0).round() / 1000.0,
             population_history: record.clone(),
             weariness_history: civ.weary_record.clone(),
+            treasury_history: civ
+                .purse_record
+                .iter()
+                .map(|&p| f64::from(p) / 10.0)
+                .collect(),
             stability: (civ.stability.clamp(0.0, 1.0) * 100.0).round() / 100.0,
             settlement_count: settlements.len() as u32,
             walled_count: walled as u32,
@@ -1164,6 +1174,9 @@ impl History {
                 hasher.u32(count);
             }
             hasher.bytes(&civ.weary_record);
+            for &purse in &civ.purse_record {
+                hasher.bytes(&purse.to_le_bytes());
+            }
             for &(weight, event) in &civ.notable {
                 hasher.bytes(&[weight]);
                 hasher.u32(event);
@@ -1270,6 +1283,7 @@ impl Civ {
             golden_until: START_YEAR,
             record: Vec::new(),
             weary_record: Vec::new(),
+            purse_record: Vec::new(),
             notable: Vec::new(),
         }
     }

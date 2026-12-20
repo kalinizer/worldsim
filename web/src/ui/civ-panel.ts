@@ -54,7 +54,7 @@ export class CivPanel {
       civ.endedYear === null
         ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}${civ.golden ? " · Golden age" : ""}`
         : `Ended ${formatYear(civ.endedYear)}`;
-    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
+    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#treasury(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
   }
 
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
@@ -217,6 +217,27 @@ export class CivPanel {
     ];
   }
 
+  /** 0354: what the realm had saved, or owed, once per decade, in years of its income. */
+  #treasury(civ: Civ, { treasuryHistory }: CivDetail): HTMLElement[] {
+    const values = treasuryHistory ?? [];
+    if (civ.stage === 0 || values.length < 2 || values.every((v) => v === 0)) return [];
+    const years = (values.length - 1) * 10;
+    const low = Math.min(0, ...values);
+    const last = values.at(-1)!;
+    const label = `Treasury over the last ${years} years, now ${purseText(last)}`;
+    return [
+      heading(`Treasury, last ${years} years`, make("span", { class: `caption ${last < 0 ? "bad" : "brass"}` }, last < 0 ? "In debt" : "Saving")),
+      make(
+        "div",
+        { class: "chart" },
+        // The line sits on the deepest debt, so a realm that only ever saved starts from the floor.
+        sparkline(values.map((v) => v - low), label),
+        make("span", { class: "caption" }, low < 0 ? `Deepest debt ${purseText(low)}` : "Never in debt"),
+        make("span", { class: "caption" }, `${civ.endedYear !== null ? "At the end" : "Now"} ${purseText(last)}`),
+      ),
+    ];
+  }
+
   #events(civ: Civ, detail: CivDetail): HTMLElement[] {
     const events = detail.keyEvents.flatMap((id) => this.#store.event(id) ?? []);
     const all = make("button", { type: "button", class: "link", "data-key": "history" }, "Full history");
@@ -277,4 +298,11 @@ export function wearyWord(weariness: number): string {
 /** 0553: how firmly a realm holds together, in a word. */
 export function stabilityWord(stability: number): string {
   return stability < 0.2 ? "Breaking apart" : stability < 0.35 ? "Shaky" : stability < 0.55 ? "Uneasy" : stability < 0.75 ? "Steady" : "Firm";
+}
+
+/** 0354: a treasury in years of income: "2.5 years of income saved" or "1.2 years of income owed". */
+export function purseText(years: number): string {
+  const amount = Math.abs(years).toFixed(1).replace(/\.0$/, "");
+  if (years === 0) return "nothing saved";
+  return `${amount} ${amount === "1" ? "year" : "years"} of income ${years < 0 ? "owed" : "saved"}`;
 }

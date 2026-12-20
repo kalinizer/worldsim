@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **7** (changed 2026-12-20: regions carry their fertility; a realm's detail carries its war weariness by decade and its stability; each decade's statistics carry the age furthest behind and the plague dead. Version 6, 2026-12-19: events carry an importance score; the story layer; ties of a person; the speed ladder; works under construction; a history seed; the tick scheduler)
+Contract version: **7** (changed 2026-12-20: regions carry their fertility; a realm's detail carries its war weariness and treasury by decade and its stability; each decade's statistics carry the age furthest behind and the plague dead. Version 6, 2026-12-19: events carry an importance score; the story layer; ties of a person; the speed ladder; works under construction; a history seed; the tick scheduler)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 
@@ -429,6 +429,8 @@ interface CivDetail {
   populationHistory: number[];
   /** War weariness once per decade, 0 to 100, the same length as `populationHistory`. */
   wearinessHistory: number[];
+  /** The treasury once per decade, in years of the realm's income; below 0 is debt. */
+  treasuryHistory: number[];
   /** How firmly the realm holds together, 0 (falling apart) to 1 (steady). */
   stability: number;
   settlementCount: number;

@@ -396,6 +396,8 @@ export interface CivDetail {
   populationHistory: number[];
   /** War weariness once per decade, 0 to 100, the same length as `populationHistory`. */
   wearinessHistory: number[];
+  /** The treasury once per decade, in years of the realm's income; below 0 is debt. */
+  treasuryHistory: number[];
   /** How firmly the realm holds together, 0 (falling apart) to 1 (steady). */
   stability: number;
   settlementCount: number;
