@@ -143,7 +143,8 @@ export class CivPanel {
       row("State faith", dot(paletteColor(faith.color), "dot"), open);
     }
     const folk = civ.folk ? store.folks.get(civ.folk) : undefined;
-    if (folk) row("Leading people", dot(paletteColor(folk.color), "dot"), folk.name);
+    // 0452: how old the people is, from the year it split off or first appeared.
+    if (folk) row("Leading people", dot(paletteColor(folk.color), "dot"), folk.name, make("span", { class: "caption" }, ` · a people since ${formatYear(folk.foundedYear)}`));
     // 0204: when a realm holds more than one people or faith, the three biggest with their shares.
     if (civ.endedYear === null) {
       const lands = this.#actions.lands();
