@@ -858,15 +858,24 @@ impl History {
         best.map(|(_, region)| region)
     }
 
-    fn plague_name(&mut self, bucket: u8, kind: u8) -> String {
+    /// 0789: half the great sicknesses are named for the place they started, such as
+    /// "the Taliveth Fever", the rest for how they looked.
+    fn plague_name(&mut self, bucket: u8, kind: u8, origin: u16) -> String {
         let (adjectives, nouns): (&[&str], &[&str]) = match (kind, bucket) {
             (MODERN, _) => (&PANDEMIC_ADJECTIVES, &PANDEMIC_NOUNS),
             (_, 0) => (&OLD_ADJECTIVES, &OLD_NOUNS),
             (_, 1) => (&MEDIEVAL_ADJECTIVES, &MEDIEVAL_NOUNS),
             _ => (&LATE_ADJECTIVES, &LATE_NOUNS),
         };
-        self.namer
-            .special(|rng| format!("the {} {}", rng.pick(adjectives), rng.pick(nouns)))
+        let place = self.region_name(origin).to_owned();
+        let short = !place.is_empty() && !place.contains(' ') && place.chars().count() <= 12;
+        self.namer.special(|rng| {
+            if short && rng.chance(0.5) {
+                format!("the {place} {}", rng.pick(nouns))
+            } else {
+                format!("the {} {}", rng.pick(adjectives), rng.pick(nouns))
+            }
+        })
     }
 
     /// A small local outbreak that something other than travel caused, such as sickness from herds.
@@ -907,7 +916,7 @@ impl History {
                 2..=3 => 1,
                 _ => 2,
             };
-            self.plague_name(bucket, kind)
+            self.plague_name(bucket, kind, origin)
         };
         self.disasters.serial += 1;
         let serial = self.disasters.serial;
