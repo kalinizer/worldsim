@@ -664,6 +664,30 @@ Rules:
 - **Nobody plays, nothing changes.** Until the first act the god systems draw no random numbers, and the golden run stays the same.
 - Year 0 is a real year (1 BCE), so "no date" is `null`, never 0.
 
+## Overreach strain
+
+How big a realm can grow before it strains (0560). This is core logic, not part of the
+interface, written down so the numbers stay in one place. Code: `core/src/realms.rs`
+`governable()`, used by `claim_land` there and by stability and collapse in `core/src/unrest.rs`.
+
+```text
+base(k) = 9 + 30 * max(k - 0.3, 0)     when k < 1     (tribal and early ages)
+        = 30 + 130 * (k - 1)           when 1 <= k < 3
+        = 290 + 25 * (k - 3)           when k >= 3
+room    = base(knowledge) * vigor * governs
+strain  = max(regions / room - 1, 0)
+```
+
+- `knowledge` is the realm's knowledge; `vigor` is its lasting drive, around 1; `governs` is the
+  product of this year's effects on how much land can be governed (`core/src/effects.rs`), held
+  between 0.4 and 3. A skilled ruler and a steppe khanate raise it; some god acts move it.
+- A realm stops claiming new land once `regions` reaches `1.25 * room`, or while its stability
+  is under 0.35.
+- Each year stability moves 7% of the way toward its aim, and the aim falls by `0.42 * strain`
+  (beside war weariness, drought, foreign peoples and old age).
+- When a realm breaks apart and holds more than `1.3 * room` regions, the chronicle gives the
+  reason as "a realm too big for its rulers to govern".
+
 ## Determinism rules
 
 These apply to everything in `core/`:
