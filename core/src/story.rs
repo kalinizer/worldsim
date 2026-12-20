@@ -17,6 +17,9 @@ use crate::{
     history::History,
 };
 
+/// A town that once held this many people gets a death notice when it is abandoned.
+const GREAT_CITY: u32 = 20_000;
+
 /// Years in one chapter.
 pub const CHAPTER_YEARS: i32 = 100;
 /// Tension at which the map shows a storm cloud and the chronicle an omen.
@@ -96,6 +99,8 @@ pub struct StoryState {
     moments: Vec<u32>,
 
     civs: BTreeMap<u16, CivTrack>,
+    /// 0877: towns that grew large: their most people and the year of it, by settlement.
+    cities: BTreeMap<u16, (u32, i32)>,
     wars: BTreeMap<(u16, u16), WarTrack>,
     war_counts: BTreeMap<(u16, u16), u32>,
     feud_arcs: BTreeMap<(u16, u16), u32>,
@@ -330,6 +335,7 @@ impl History {
         self.story_prophecies();
         self.story_gather();
         self.story_learning(&ranks);
+        self.story_cities();
         if (self.year - START_YEAR) % 50 == 0 {
             self.story_census(&ranks);
         }
@@ -1552,6 +1558,51 @@ impl History {
         }
         let alive: BTreeSet<u16> = self.alive.iter().copied().collect();
         self.story.learning.retain(|civ, _| alive.contains(civ));
+    }
+
+    /// 0877: a great city gets a death notice when it is abandoned: when it was founded, when it
+    /// was greatest, and when it fell.
+    fn story_cities(&mut self) {
+        let year = self.year;
+        for id in 1..self.settlements.len() {
+            let town = &self.settlements[id];
+            let key = id as u16;
+            if town.ended.is_none() {
+                if town.size < crate::contract::size::TOWN {
+                    continue;
+                }
+                let people = self.people[town.region as usize] as u32;
+                let peak = self.story.cities.entry(key).or_insert((0, year));
+                if people > peak.0 {
+                    *peak = (people, year);
+                }
+                continue;
+            }
+            let Some((peak, peak_year)) = self.story.cities.remove(&key) else {
+                continue;
+            };
+            if peak < GREAT_CITY || town.ended != Some(year) {
+                continue;
+            }
+            let (name, founded, civ, region) =
+                (town.name.clone(), town.founded, town.civ, town.region);
+            let text = self.story_say(
+                "city end",
+                &format!(
+                    "[*{name}* is no more. Founded in {}, it was greatest in {}, with about {} people, and it came to its end in {}.|*{name}* came to its end in {}. It was founded in {} and held about {} people at its height in {}.]",
+                    year_text(founded),
+                    year_text(peak_year),
+                    about(f64::from(peak)),
+                    year_text(year),
+                    year_text(year),
+                    year_text(founded),
+                    about(f64::from(peak)),
+                    year_text(peak_year),
+                ),
+            );
+            let civs: Vec<u16> = [civ].into_iter().filter(|&c| c != 0).collect();
+            self.story_note(note_kind::OBITUARY, &civs, region, &[], 0, 0, 45, text);
+        }
     }
 
     /// 0183: every fifty years the scribes of the greatest literate realm count its people.

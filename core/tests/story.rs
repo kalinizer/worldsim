@@ -116,6 +116,14 @@ fn the_story_is_told_and_changes_no_history() {
             .any(|n| n["kind"] == 4 && !n["persons"].as_array().unwrap().is_empty()),
         "a general's victory is a legend"
     );
+    // 0877: great cities get a death notice: founded, greatest, ended.
+    assert!(
+        notes.iter().any(|n| {
+            let text = n["text"].as_str().unwrap();
+            n["kind"] == 1 && text.contains("came to its end") && text.contains("ounded")
+        }),
+        "a great city's end is told"
+    );
     for note in &notes {
         let text = note["text"].as_str().unwrap();
         assert!(text.chars().count() <= 280, "{text}");
