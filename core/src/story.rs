@@ -84,6 +84,19 @@ struct Prophecy {
     done: bool,
 }
 
+/// 0104: a long drought the story gives a name, and whom it struck.
+struct Drought {
+    civ: u16,
+    region: u16,
+    event: u32,
+    start: i32,
+    years: i32,
+    name: String,
+    people: f64,
+    /// 0 waiting for the end, 1 told at the end, 2 remembered a century on.
+    told: u8,
+}
+
 #[derive(Default)]
 pub struct StoryState {
     prologue: Option<String>,
@@ -105,6 +118,8 @@ pub struct StoryState {
     houses: BTreeSet<String>,
     /// 0877: towns that grew large: their most people and the year of it, by settlement.
     cities: BTreeMap<u16, (u32, i32)>,
+    /// 0104: long droughts with names, until the century after they end.
+    droughts: Vec<Drought>,
     wars: BTreeMap<(u16, u16), WarTrack>,
     war_counts: BTreeMap<(u16, u16), u32>,
     feud_arcs: BTreeMap<(u16, u16), u32>,
@@ -216,6 +231,14 @@ fn clamp_text(text: String) -> String {
 
 /// A whole number with thousands separators. From 10,000 up it is rounded to four figures:
 /// 3,990,757 is "3,990,000".
+/// The same text with its first letter in upper case.
+fn upper_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
 pub fn about(value: f64) -> String {
     let mut n = value.max(0.0) as u64;
     let mut scale = 1;
@@ -341,6 +364,7 @@ impl History {
         self.story_gather();
         self.story_learning(&ranks);
         self.story_cities();
+        self.story_droughts();
         self.story_mottos(&ranks);
         if (self.year - START_YEAR) % 50 == 0 {
             self.story_census(&ranks);
@@ -1649,6 +1673,89 @@ impl History {
                 ),
             );
             self.story_note(note_kind::ARC, &[civ], home, &[], 0, 0, 20, text);
+        }
+    }
+
+    /// 0104: a drought of seven years or more gets a name. When it ends the story says what it
+    /// cost the realm it struck, and a century later the realm, if it still stands, remembers it.
+    fn story_droughts(&mut self) {
+        const LONG: i32 = 7;
+        const MEMORY: i32 = 100;
+        let year = self.year;
+        let started: Vec<(u32, u16, u16, i32)> = self
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.year == year)
+            .filter_map(|e| {
+                let years = e
+                    .why
+                    .strip_prefix("rain failed for ")?
+                    .strip_suffix(" years")?;
+                let years: i32 = years.parse().ok()?;
+                let civ = *e.civs.first()?;
+                (years >= LONG).then_some((e.id, civ, e.region, years))
+            })
+            .collect();
+        for (event, civ, region, years) in started.into_iter().rev() {
+            let place = self.region_name(region).to_owned();
+            let name = self.story_say(
+                "drought name",
+                &format!("[the Long Drought|the Great Thirst|the Dry Years|the Years of Dust|the Burning Years] of {place}"),
+            );
+            let people = self.civ(civ).population;
+            self.story.droughts.push(Drought {
+                civ,
+                region,
+                event,
+                start: year,
+                years,
+                name,
+                people,
+                told: 0,
+            });
+        }
+        let mut index = 0;
+        while index < self.story.droughts.len() {
+            let d = &self.story.droughts[index];
+            let (civ, region, event, told) = (d.civ, d.region, d.event, d.told);
+            let (name, years, people) = (d.name.clone(), d.years, d.people);
+            let ends = d.start + years;
+            if told == 0 && year == ends {
+                self.story.droughts[index].told = 1;
+                if self.is_alive(civ) {
+                    let realm = self.civ(civ).name.clone();
+                    let now = self.civ(civ).population;
+                    let title = upper_first(&name);
+                    let text = if now < people * 0.9 {
+                        self.story_say(
+                            "drought end",
+                            &format!("[{title} ended after {years} years. *{realm}* had about {} fewer people than when the rains first failed.|The rains came back, and {name} was over. It had cost *{realm}* about {} people.]", about(people - now), about(people - now)),
+                        )
+                    } else {
+                        self.story_say(
+                            "drought end",
+                            &format!("[{title} ended after {years} years, and *{realm}* came through it with its people.|The rains came back after {years} years. *{realm}* had held on through {name}.]"),
+                        )
+                    };
+                    self.story_note(note_kind::LEGEND, &[civ], region, &[], event, 0, 35, text);
+                }
+            } else if told == 1 && year == ends + MEMORY {
+                self.story.droughts[index].told = 2;
+                if self.is_alive(civ) {
+                    let realm = self.civ(civ).name.clone();
+                    let text = self.story_say(
+                        "drought memory",
+                        &format!("[A century on, the people of *{realm}* still told their children of {name}.|In *{realm}*, old songs still spoke of {name}, a hundred years gone.]"),
+                    );
+                    self.story_note(note_kind::LEGEND, &[civ], region, &[], event, 0, 20, text);
+                }
+            }
+            if self.story.droughts[index].told == 2 || year > ends + MEMORY {
+                self.story.droughts.remove(index);
+            } else {
+                index += 1;
+            }
         }
     }
 
