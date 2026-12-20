@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PROVERB_CULTURES, cultureRow, proverbAt, proverbCount, proverbOf, proverbsOf } from "../src/features/proverbs";
+import { PROVERB_CULTURES, cultureRow, proverbAt, proverbCount, proverbOf, proverbsOf } from "../src/ui/proverbs";
 
-const SOURCE = readFileSync(new URL("../src/features/proverbs.ts", import.meta.url), "utf8");
+const SOURCE = readFileSync(new URL("../src/ui/proverbs.ts", import.meta.url), "utf8");
 
 describe("proverbs by culture", () => {
   it("gives every culture a full set of clean, different lines", () => {

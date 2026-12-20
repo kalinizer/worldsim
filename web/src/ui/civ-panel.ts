@@ -7,6 +7,7 @@ import { dot, element, make, refill } from "./dom";
 import { formatWealth, lifespan, ordinal, subjectsOf, blocsOf, wealthOf } from "./facts";
 import { banner, sparkline } from "./icons";
 import { whyLine } from "./why";
+import { proverbOf } from "./proverbs";
 import { AGES, BLOC_KINDS, GOVERNMENTS, PATHS, RELATIONS, STAGES, civColor, eventText, formatPeople, paletteColor, plural } from "./text";
 
 interface Actions {
@@ -141,6 +142,7 @@ export class CivPanel {
     const folk = civ.folk ? store.folks.get(civ.folk) : undefined;
     if (folk) row("Leading people", dot(paletteColor(folk.color), "dot"), folk.name);
     if (folk) row("Builds with", TRADITIONS[folk.culture]?.name ?? "");
+    if (folk) row("A saying", make("q", { class: "civ-saying" }, proverbOf(folk.culture, folk.id)));
     if (PATHS[civ.path]) row("Tech path", PATHS[civ.path]!);
     const lord = civ.overlord ? store.civs.get(civ.overlord) : undefined;
     if (lord) row("Status", "Colony of ", link(lord.name, `civ-${lord.id}`, () => this.#actions.select(lord.id), "Open this civilization"));

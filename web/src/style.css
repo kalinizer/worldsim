@@ -1364,3 +1364,8 @@ body.shot #error {
 .log-copy:focus-visible {
   opacity: 1;
 }
+
+.civ-saying {
+  font-family: var(--serif);
+  font-style: italic;
+}
