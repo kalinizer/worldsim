@@ -118,6 +118,8 @@ pub struct StoryState {
     houses: BTreeSet<String>,
     /// 0877: towns that grew large: their most people and the year of it, by settlement.
     cities: BTreeMap<u16, (u32, i32)>,
+    /// 0681: pairs of great realms that have met, so each first meeting is told once.
+    met: BTreeSet<(u16, u16)>,
     /// 0270: the last year a town of each realm was told as newly risen from a village.
     promoted: BTreeMap<u16, i32>,
     /// 0722: the last year each pair of allied rulers visited one another.
@@ -362,6 +364,7 @@ impl History {
         self.story_wars(&ranks);
         self.story_battles(&ranks);
         self.story_reigns(&ranks);
+        self.story_meetings(&ranks);
         self.story_relations();
         self.story_tension();
         self.story_prophecies();
@@ -1169,6 +1172,45 @@ impl History {
         }
         let alive: BTreeSet<u16> = self.alive.iter().copied().collect();
         self.story.reigns.retain(|civ, _| alive.contains(civ));
+    }
+
+    /// 0681: the first time two great realms know of each other, the story says so. A pair
+    /// that knew each other when the story began is only marked as met.
+    fn story_meetings(&mut self, ranks: &[u16]) {
+        let year = self.year;
+        let great: Vec<u16> = ranks.iter().take(12).copied().collect();
+        let fresh: Vec<(u16, u16)> = self
+            .pacts
+            .keys()
+            .copied()
+            .filter(|&(a, b)| great.contains(&a) && great.contains(&b))
+            .filter(|key| !self.story.met.contains(key))
+            .collect();
+        for (a, b) in fresh {
+            self.story.met.insert((a, b));
+            // A realm born this half century knew its neighbors from the start: its parent did.
+            let young = |h: &Self, c: u16| year - h.civ(c).founded < 50;
+            if year <= START_YEAR + 1
+                || self.story.last_status.contains_key(&(a, b))
+                || young(self, a)
+                || young(self, b)
+            {
+                continue;
+            }
+            let (x, y) = (self.civ(a).name.clone(), self.civ(b).name.clone());
+            let strange = self.civ(a).culture != self.civ(b).culture;
+            let after = if strange {
+                "[, and neither side knew a word of the other's tongue|, and both sides marveled at strange clothes and gods|, and the envoys spoke through a merchant who knew both tongues]"
+            } else {
+                "[, and the courts found they shared old songs|, and gifts passed between the two courts|, and both sides took the measure of the other]"
+            };
+            let text = self.story_say(
+                "first meeting",
+                &format!("[Envoys of *{x}* reached *{y}* for the first time|*{x}* and *{y}* met for the first time]{after}."),
+            );
+            let region = self.civ(b).home;
+            self.story_note(note_kind::ARC, &[a, b], region, &[], 0, 0, 25, text);
+        }
     }
 
     /// Status changes per pair, for the relationship strip (1311).
