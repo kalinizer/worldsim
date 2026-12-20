@@ -55,7 +55,11 @@ fn a_world_with_settings_runs_a_history() {
 fn history_seed_keeps_the_map_and_changes_history() {
     let plain = Sim::new(42);
     let same = Sim::with_settings(42, r#"{"history":42}"#);
-    assert_eq!(plain.state_hash(), same.state_hash(), "the map's own seed is the default");
+    assert_eq!(
+        plain.state_hash(),
+        same.state_hash(),
+        "the map's own seed is the default"
+    );
 
     let mut a = Sim::new(42);
     let mut b = Sim::with_settings(42, r#"{"history":7}"#);
@@ -76,7 +80,12 @@ fn history_seed_keeps_the_map_and_changes_history() {
     assert_ne!(a.state_hash(), b.state_hash(), "another history");
     let names = |sim: &mut Sim| {
         let changes: serde_json::Value = serde_json::from_str(&sim.take_changes_json()).unwrap();
-        changes["events"].as_array().unwrap().iter().map(|e| e["text"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        changes["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["text"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
     };
     assert_ne!(names(&mut a), names(&mut b));
     // The same pair of seeds always gives the same history.

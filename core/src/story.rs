@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     contract::{
         Arc, CastEntry, Chapter, PersonTies, START_YEAR, StoryChanges, StoryNote, Tension, Tie,
-        age, arc_kind, event, faith_kind, government, land_state, note_kind, person_kind, stage, status,
+        age, arc_kind, event, faith_kind, government, land_state, note_kind, person_kind, stage,
+        status,
     },
     diplomacy::year_text,
     history::History,
@@ -128,7 +129,9 @@ pub struct StoryState {
 /// from a hash, never from the dice.
 pub fn expand(template: &str, mut roll: u64) -> String {
     fn next(roll: &mut u64) -> u64 {
-        *roll = roll.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        *roll = roll
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         *roll >> 33
     }
     fn group(chars: &[char], at: &mut usize, roll: &mut u64) -> String {
@@ -189,10 +192,13 @@ fn clamp_text(text: String) -> String {
         return text;
     }
     let cut: String = text.chars().take(NOTE_TEXT - 1).collect();
-    let cut = cut.rsplit_once(' ').map_or(cut.clone(), |(head, _)| head.to_owned());
+    let cut = cut
+        .rsplit_once(' ')
+        .map_or(cut.clone(), |(head, _)| head.to_owned());
     // Never leave a name half wrapped.
     let cut = if cut.matches('*').count() % 2 == 1 {
-        cut.rsplit_once('*').map_or(cut.clone(), |(head, _)| head.trim_end().to_owned())
+        cut.rsplit_once('*')
+            .map_or(cut.clone(), |(head, _)| head.trim_end().to_owned())
     } else {
         cut
     };
@@ -211,7 +217,7 @@ pub fn about(value: f64) -> String {
     let digits = (n * scale).to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -281,7 +287,10 @@ impl History {
         }
         let big = masses.values().filter(|&&area| area > 2_000).count();
         let tribes = self.alive.len();
-        let feature = match (0..10).max_by_key(|&b| (biomes[b], std::cmp::Reverse(b))).unwrap_or(2) {
+        let feature = match (0..10)
+            .max_by_key(|&b| (biomes[b], std::cmp::Reverse(b)))
+            .unwrap_or(2)
+        {
             2 => "[green grassland|long grasslands]",
             3 => "[open steppe|wind-swept steppe]",
             4 => "[deep forest|old forests]",
@@ -367,10 +376,11 @@ impl History {
         for &civ in ranks {
             let ruler = self.civ(civ).ruler;
             let before = self.story.reigns.get(&civ).map_or(0, |r| r.person);
-            if ruler != 0 && ruler != before {
-                if let Some(person) = self.persons.get(ruler as usize) {
-                    crowned.push((civ, person.name.clone()));
-                }
+            if ruler != 0
+                && ruler != before
+                && let Some(person) = self.persons.get(ruler as usize)
+            {
+                crowned.push((civ, person.name.clone()));
             }
         }
         let mut new_realms: Vec<u16> = Vec::new();
@@ -385,7 +395,13 @@ impl History {
         let mut new_wars: Vec<(u16, u16)> = Vec::new();
         for (&key, pact) in &self.pacts {
             if pact.status == status::WAR
-                && self.story.last_status.get(&key).copied().unwrap_or(status::NEUTRAL) != status::WAR
+                && self
+                    .story
+                    .last_status
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(status::NEUTRAL)
+                    != status::WAR
             {
                 new_wars.push(key);
             }
@@ -486,10 +502,28 @@ impl History {
                     ),
                 );
                 let region = self.civ(leader).home;
-                self.story_note(note_kind::TURNING_POINT, &[leader, old], region, &[], event, 0, 65, text);
+                self.story_note(
+                    note_kind::TURNING_POINT,
+                    &[leader, old],
+                    region,
+                    &[],
+                    event,
+                    0,
+                    65,
+                    text,
+                );
             }
-            if let Some(arc) = self.story.civs.get(&old).map(|t| t.rise_arc).filter(|&a| a != 0) {
-                self.story_end_arc(arc, "It held the first place in the world until another rose.");
+            if let Some(arc) = self
+                .story
+                .civs
+                .get(&old)
+                .map(|t| t.rise_arc)
+                .filter(|&a| a != 0)
+            {
+                self.story_end_arc(
+                    arc,
+                    "It held the first place in the world until another rose.",
+                );
                 if let Some(track) = self.story.civs.get_mut(&old) {
                     track.rise_arc = 0;
                 }
@@ -503,7 +537,15 @@ impl History {
                     year_text(year)
                 );
                 let title = self.story_say("rise", &format!("[The Rise of *{name}*|From Camps to Crowns: *{name}*|The Rise of a Nobody: *{name}*]"));
-                let arc = self.story_open_arc(arc_kind::RISE, title, &[leader], &[], self.civ(leader).home, founded, recap);
+                let arc = self.story_open_arc(
+                    arc_kind::RISE,
+                    title,
+                    &[leader],
+                    &[],
+                    self.civ(leader).home,
+                    founded,
+                    recap,
+                );
                 if let Some(t) = self.story.civs.get_mut(&leader) {
                     t.rise_arc = arc;
                 }
@@ -524,7 +566,15 @@ impl History {
                 );
                 let title = self.story_say("rebel", &format!("[From Rebellion to Empire: *{name}*|The Rebels Who Took the World: *{name}*]"));
                 let start = self.civ(id).founded;
-                let arc = self.story_open_arc(arc_kind::REBEL_TO_EMPIRE, title, &[id, track.breakaway], &[], self.civ(id).home, start, recap);
+                let arc = self.story_open_arc(
+                    arc_kind::REBEL_TO_EMPIRE,
+                    title,
+                    &[id, track.breakaway],
+                    &[],
+                    self.civ(id).home,
+                    start,
+                    recap,
+                );
                 self.story_end_arc(arc, "");
                 if let Some(t) = self.story.civs.get_mut(&id) {
                     t.rebel_arc = arc;
@@ -536,9 +586,7 @@ impl History {
             let track = self.story.civs.get(&id).cloned().unwrap_or_default();
             let regions = self.civ(id).regions;
             let at_war = !self.wars_of(id).is_empty();
-            if at_war
-                && let Some(t) = self.story.civs.get_mut(&id)
-            {
+            if at_war && let Some(t) = self.story.civs.get_mut(&id) {
                 t.last_war = year;
             }
             if track.stand_arc == 0
@@ -552,11 +600,16 @@ impl History {
                 let place = self.region_name(seat).to_owned();
                 let recap = format!(
                     "Once master of {} lands, *{name}* was down to {} and fought on from {place}.",
-                    track.peak_regions,
-                    regions
+                    track.peak_regions, regions
                 );
-                let title = self.story_say("stand", &format!("[The Last Stand of *{name}*|*{name}* at Bay|The Last Days of *{name}*]"));
-                let arc = self.story_open_arc(arc_kind::LAST_STAND, title, &[id], &[], seat, year, recap);
+                let title = self.story_say(
+                    "stand",
+                    &format!(
+                        "[The Last Stand of *{name}*|*{name}* at Bay|The Last Days of *{name}*]"
+                    ),
+                );
+                let arc =
+                    self.story_open_arc(arc_kind::LAST_STAND, title, &[id], &[], seat, year, recap);
                 let text = self.story_say(
                     "stand-note",
                     &format!("[With its back to the wall, *{name}* gathered what was left at {place}.|*{name}* made ready for a last stand at {place}.]"),
@@ -567,7 +620,10 @@ impl History {
                 }
             } else if track.stand_arc != 0 && !at_war && year - track.last_war >= 10 {
                 let name = self.civ(id).name.clone();
-                self.story_end_arc(track.stand_arc, &format!("Against the odds, *{name}* held on."));
+                self.story_end_arc(
+                    track.stand_arc,
+                    &format!("Against the odds, *{name}* held on."),
+                );
                 if let Some(t) = self.story.civs.get_mut(&id) {
                     t.stand_arc = 0;
                 }
@@ -617,7 +673,10 @@ impl History {
             .find(|e| e.civs.contains(&id) && e.kind == event::COLLAPSE);
         let (why, fall_event) = fall.map_or((String::new(), 0), |e| (e.why.clone(), e.id));
         let born = if track.breakaway != 0 {
-            format!("Born when it broke away from *{}*", self.civ(track.breakaway).name)
+            format!(
+                "Born when it broke away from *{}*",
+                self.civ(track.breakaway).name
+            )
         } else if track.began_as_tribe {
             "Born as a wandering people".to_owned()
         } else {
@@ -640,7 +699,11 @@ impl History {
         };
         // 0615: the last ruler is remembered by the title the realm gave them.
         let last_ruler = self.story.reigns.get(&id).map_or(0, |r| r.person);
-        let last_text = match self.persons.get(last_ruler as usize).filter(|_| last_ruler != 0) {
+        let last_text = match self
+            .persons
+            .get(last_ruler as usize)
+            .filter(|_| last_ruler != 0)
+        {
             Some(person) => {
                 let title = match self.civ(id).government {
                     government::EMPIRE => "Emperor",
@@ -658,7 +721,11 @@ impl History {
             0 => String::new(),
             1 => format!(" Its lands passed to *{}*.", self.civ(heirs[0]).name),
             _ => {
-                let names: Vec<String> = heirs.iter().take(4).map(|&h| format!("*{}*", self.civ(h).name)).collect();
+                let names: Vec<String> = heirs
+                    .iter()
+                    .take(4)
+                    .map(|&h| format!("*{}*", self.civ(h).name))
+                    .collect();
                 let (last, rest) = names.split_last().expect("two or more");
                 format!(" Its lands passed to {} and {last}.", rest.join(", "))
             }
@@ -672,8 +739,21 @@ impl History {
         let mut civs = vec![id];
         civs.extend(heirs.iter().take(3));
         let importance = if track.peak_regions >= 5 { 60 } else { 35 };
-        let persons: Vec<u32> = if last_ruler != 0 { vec![last_ruler] } else { Vec::new() };
-        self.story_note(note_kind::OBITUARY, &civs, seat, &persons, fall_event, 0, importance, text.clone());
+        let persons: Vec<u32> = if last_ruler != 0 {
+            vec![last_ruler]
+        } else {
+            Vec::new()
+        };
+        self.story_note(
+            note_kind::OBITUARY,
+            &civs,
+            seat,
+            &persons,
+            fall_event,
+            0,
+            importance,
+            text.clone(),
+        );
         // Arcs end with the realm; a big realm gets a fall arc of its own.
         let open: Vec<u32> = self
             .story
@@ -686,8 +766,19 @@ impl History {
             self.story_end_arc(arc, &format!("*{name}* fell in {}.", year_text(year)));
         }
         if track.peak_regions >= 5 {
-            let title = self.story_say("fall", &format!("[The Fall of *{name}*|The End of *{name}*|The Twilight of *{name}*]"));
-            let arc = self.story_open_arc(arc_kind::FALL, title, &civs, &[], seat, track.peak_year, text);
+            let title = self.story_say(
+                "fall",
+                &format!("[The Fall of *{name}*|The End of *{name}*|The Twilight of *{name}*]"),
+            );
+            let arc = self.story_open_arc(
+                arc_kind::FALL,
+                title,
+                &civs,
+                &[],
+                seat,
+                track.peak_year,
+                text,
+            );
             if fall_event != 0 {
                 self.story.arc_mut(arc).events.push(fall_event);
             }
@@ -718,7 +809,13 @@ impl History {
             let rulers = [self.civ(key.0).ruler, self.civ(key.1).ruler];
             self.story.wars.insert(
                 key,
-                WarTrack { arc: 0, started: year, people, taken: [0, 0], name },
+                WarTrack {
+                    arc: 0,
+                    started: year,
+                    people,
+                    taken: [0, 0],
+                    name,
+                },
             );
             let count = {
                 let count = self.story.war_counts.entry(key).or_insert(0);
@@ -737,14 +834,26 @@ impl History {
                     *met
                 };
                 if met == 2 {
-                    let (a, b) = (self.persons[rulers[0] as usize].name.clone(), self.persons[rulers[1] as usize].name.clone());
+                    let (a, b) = (
+                        self.persons[rulers[0] as usize].name.clone(),
+                        self.persons[rulers[1] as usize].name.clone(),
+                    );
                     let (ca, cb) = (self.civ(key.0).name.clone(), self.civ(key.1).name.clone());
                     let text = self.story_say(
                         "rivals",
                         &format!("[{a} of *{ca}* and {b} of *{cb}* met in war a second time, rivals for life.|Again {a} of *{ca}* and {b} of *{cb}* sent armies against each other.]"),
                     );
                     let region = self.pacts[&key].focus;
-                    self.story_note(note_kind::FEUD, &[key.0, key.1], region, &[rulers[0], rulers[1]], 0, 0, 45, text);
+                    self.story_note(
+                        note_kind::FEUD,
+                        &[key.0, key.1],
+                        region,
+                        &[rulers[0], rulers[1]],
+                        0,
+                        0,
+                        45,
+                        text,
+                    );
                 }
             }
         }
@@ -766,7 +875,15 @@ impl History {
                 };
                 let recap = format!("*{a}* and *{b}* went to war in {}.", year_text(started));
                 let region = self.pacts[&key].focus;
-                let arc = self.story_open_arc(arc_kind::WAR, title, &[key.0, key.1], &[], region, started, recap);
+                let arc = self.story_open_arc(
+                    arc_kind::WAR,
+                    title,
+                    &[key.0, key.1],
+                    &[],
+                    region,
+                    started,
+                    recap,
+                );
                 self.story.wars.get_mut(&key).expect("added above").arc = arc;
             }
         }
@@ -798,14 +915,21 @@ impl History {
                         plural(gained, "land", "lands")
                     )
                 } else {
-                    format!("After {}, neither side gained ground.", plural(years.max(1) as u32, "year", "years"))
+                    format!(
+                        "After {}, neither side gained ground.",
+                        plural(years.max(1) as u32, "year", "years")
+                    )
                 };
                 self.story_end_arc(track.arc, &line);
             }
             // 0574 and 0575: the general who won it, and the one who keeps winning.
             if winner != 0 {
                 let general = self.general_of(winner);
-                let alive = general != 0 && self.persons.get(general as usize).is_some_and(|p| p.died_year.is_none());
+                let alive = general != 0
+                    && self
+                        .persons
+                        .get(general as usize)
+                        .is_some_and(|p| p.died_year.is_none());
                 if alive {
                     let wins = {
                         let wins = self.story.victories.entry(general).or_insert(0);
@@ -814,8 +938,15 @@ impl History {
                     };
                     let who = self.persons[general as usize].name.clone();
                     let w = self.civ(winner).name.clone();
-                    let war = if track.name.is_empty() { "the war".to_owned() } else { track.name.clone() };
-                    let region = self.pacts.get(&key).map_or(self.civ(winner).home, |p| p.focus);
+                    let war = if track.name.is_empty() {
+                        "the war".to_owned()
+                    } else {
+                        track.name.clone()
+                    };
+                    let region = self
+                        .pacts
+                        .get(&key)
+                        .map_or(self.civ(winner).home, |p| p.focus);
                     if track.arc != 0 {
                         let arc = self.story.arc_mut(track.arc);
                         if !arc.persons.contains(&general) {
@@ -840,7 +971,16 @@ impl History {
                         )
                     };
                     let event = self.story_biggest(winner);
-                    self.story_note(note_kind::LEGEND, &[winner, loser], region, &[general], event, track.arc, importance, text);
+                    self.story_note(
+                        note_kind::LEGEND,
+                        &[winner, loser],
+                        region,
+                        &[general],
+                        event,
+                        track.arc,
+                        importance,
+                        text,
+                    );
                 }
             }
             // 0806: the small beat the big.
@@ -854,14 +994,27 @@ impl History {
                         "underdog",
                         &format!("[Against all odds, *{w}* beat *{l}*, a realm {size} its size.|Songs were sung of how little *{w}* humbled mighty *{l}*.|*{w}* won a war no one thought it could win: *{l}* was {size} its size.]"),
                     );
-                    let region = self.pacts.get(&key).map_or(self.civ(winner).home, |p| p.focus);
+                    let region = self
+                        .pacts
+                        .get(&key)
+                        .map_or(self.civ(winner).home, |p| p.focus);
                     let event = self.story_biggest(winner);
-                    self.story_note(note_kind::LEGEND, &[winner, loser], region, &[], event, track.arc, 55, text);
+                    self.story_note(
+                        note_kind::LEGEND,
+                        &[winner, loser],
+                        region,
+                        &[],
+                        event,
+                        track.arc,
+                        55,
+                        text,
+                    );
                 }
             }
         }
         // Feud arcs close when a side is gone.
-        let feuds: Vec<((u16, u16), u32)> = self.story.feud_arcs.iter().map(|(&k, &v)| (k, v)).collect();
+        let feuds: Vec<((u16, u16), u32)> =
+            self.story.feud_arcs.iter().map(|(&k, &v)| (k, v)).collect();
         for (key, arc) in feuds {
             if !self.is_alive(key.0) || !self.is_alive(key.1) {
                 self.story_end_arc(arc, "The feud ended only when one side was gone.");
@@ -878,7 +1031,15 @@ impl History {
             None => {
                 let title = self.story_say("feud", &format!("[The Long Feud of *{a}* and *{b}*|*{a}* and *{b}*: Old Enemies|The Endless Quarrel of *{a}* and *{b}*]"));
                 let start = self.civ(key.0).founded.max(self.civ(key.1).founded);
-                let arc = self.story_open_arc(arc_kind::FEUD, title, &[key.0, key.1], &[], region, start, String::new());
+                let arc = self.story_open_arc(
+                    arc_kind::FEUD,
+                    title,
+                    &[key.0, key.1],
+                    &[],
+                    region,
+                    start,
+                    String::new(),
+                );
                 self.story.feud_arcs.insert(key, arc);
                 arc
             }
@@ -895,7 +1056,16 @@ impl History {
             "feud-note",
             &format!("[The old feud flared again: *{a}* and *{b}* were at war for {nth} time.|For {nth} time *{a}* and *{b}* took up arms against each other.]"),
         );
-        self.story_note(note_kind::FEUD, &[key.0, key.1], region, &[], 0, arc, 45, text);
+        self.story_note(
+            note_kind::FEUD,
+            &[key.0, key.1],
+            region,
+            &[],
+            0,
+            arc,
+            45,
+            text,
+        );
     }
 
     /// Long reigns become arcs when they end.
@@ -905,24 +1075,53 @@ impl History {
         for civ in ids {
             let ruler = self.civ(civ).ruler;
             let regions = self.civ(civ).regions;
-            let old = self.story.reigns.get(&civ).map(|r| (r.person, r.since, r.regions));
+            let old = self
+                .story
+                .reigns
+                .get(&civ)
+                .map(|r| (r.person, r.since, r.regions));
             match old {
                 Some((person, since, start_regions)) if person != ruler => {
                     let length = year - since;
-                    if person != 0 && length >= 30 && (regions >= start_regions * 3 / 2 || ranks.first() == Some(&civ)) {
+                    if person != 0
+                        && length >= 30
+                        && (regions >= start_regions * 3 / 2 || ranks.first() == Some(&civ))
+                    {
                         let name = self.persons[person as usize].name.clone();
                         let realm = self.civ(civ).name.clone();
                         let title = format!("The Reign of {name}");
                         let recap = format!(
                             "{name} ruled *{realm}* for {length} years, and the realm grew from {start_regions} to {regions} lands."
                         );
-                        let arc = self.story_open_arc(arc_kind::REIGN, title, &[civ], &[person], self.civ(civ).home, since, recap);
+                        let arc = self.story_open_arc(
+                            arc_kind::REIGN,
+                            title,
+                            &[civ],
+                            &[person],
+                            self.civ(civ).home,
+                            since,
+                            recap,
+                        );
                         self.story_end_arc(arc, "");
                     }
-                    self.story.reigns.insert(civ, Reign { person: ruler, since: year, regions });
+                    self.story.reigns.insert(
+                        civ,
+                        Reign {
+                            person: ruler,
+                            since: year,
+                            regions,
+                        },
+                    );
                 }
                 None => {
-                    self.story.reigns.insert(civ, Reign { person: ruler, since: year, regions });
+                    self.story.reigns.insert(
+                        civ,
+                        Reign {
+                            person: ruler,
+                            since: year,
+                            regions,
+                        },
+                    );
                 }
                 _ => {}
             }
@@ -967,10 +1166,18 @@ impl History {
                     .into_iter()
                     .next()
                     .unwrap_or_else(|| "Unrest at home".to_owned());
-                parts.push((((pressure - 0.6) / 1.2).min(1.0) * 0.4, "pressure", trouble.to_lowercase()));
+                parts.push((
+                    ((pressure - 0.6) / 1.2).min(1.0) * 0.4,
+                    "pressure",
+                    trouble.to_lowercase(),
+                ));
             }
             if civ.stability < 0.5 {
-                parts.push(((0.5 - civ.stability) * 0.7, "unstable", "an unsteady realm".to_owned()));
+                parts.push((
+                    (0.5 - civ.stability) * 0.7,
+                    "unstable",
+                    "an unsteady realm".to_owned(),
+                ));
             }
             if let Some(court) = self.court_view(id) {
                 let ruler_age = self
@@ -987,14 +1194,26 @@ impl History {
                 }
             }
             if civ.treasury < 0.0 {
-                parts.push(((-civ.treasury).min(1.0) * 0.2 + 0.05, "treasury", "an empty treasury".to_owned()));
+                parts.push((
+                    (-civ.treasury).min(1.0) * 0.2 + 0.05,
+                    "treasury",
+                    "an empty treasury".to_owned(),
+                ));
             }
             if civ.weariness > 0.5 {
-                parts.push(((civ.weariness / 3.0).min(1.0) * 0.15, "weary", "weary of war".to_owned()));
+                parts.push((
+                    (civ.weariness / 3.0).min(1.0) * 0.15,
+                    "weary",
+                    "weary of war".to_owned(),
+                ));
             }
             let grudges = self.grudges_against(id);
             if grudges > 0 {
-                parts.push((0.05 * f64::from(grudges.min(3)), "grudges", "old grudges against it".to_owned()));
+                parts.push((
+                    0.05 * f64::from(grudges.min(3)),
+                    "grudges",
+                    "old grudges against it".to_owned(),
+                ));
             }
             parts.sort_by(|a, b| b.0.total_cmp(&a.0));
             let level = parts.iter().map(|p| p.0).sum::<f64>().min(1.0);
@@ -1010,24 +1229,50 @@ impl History {
             }
             // Omens.
             let track = self.story.civs.get(&id).cloned().unwrap_or_default();
-            if level >= STORM && !track.warned && year - track.omen_year >= OMEN_GAP && civ.stage != stage::TRIBE {
+            if level >= STORM
+                && !track.warned
+                && year - track.omen_year >= OMEN_GAP
+                && civ.stage != stage::TRIBE
+            {
                 let name = civ.name.clone();
                 let ruler = civ.ruler;
                 let key = parts.first().map_or("unstable", |p| p.1);
                 let trouble = parts.first().map_or_else(String::new, |p| p.2.clone());
-                let ruler_name = self.persons.get(ruler as usize).filter(|_| ruler != 0).map(|p| p.name.clone());
+                let ruler_name = self
+                    .persons
+                    .get(ruler as usize)
+                    .filter(|_| ruler != 0)
+                    .map(|p| p.name.clone());
                 let template = match key {
-                    "child" => format!("[Whispers grew in *{name}* that the child on the throne would not keep it.|In *{name}* the great families watched the young ruler and waited.]"),
-                    "dispute" => format!("[In *{name}* more than one claimant eyed the crown.|Rival claims to the throne of *{name}* divided the court.]"),
+                    "child" => format!(
+                        "[Whispers grew in *{name}* that the child on the throne would not keep it.|In *{name}* the great families watched the young ruler and waited.]"
+                    ),
+                    "dispute" => format!(
+                        "[In *{name}* more than one claimant eyed the crown.|Rival claims to the throne of *{name}* divided the court.]"
+                    ),
                     "old" => match ruler_name {
-                        Some(r) => format!("[{r} of *{name}* grew old, and no heir stood ready.|The court of *{name}* counted the years left to {r}, and found no heir.]"),
-                        None => format!("[The ruler of *{name}* grew old, and no heir stood ready.]"),
+                        Some(r) => format!(
+                            "[{r} of *{name}* grew old, and no heir stood ready.|The court of *{name}* counted the years left to {r}, and found no heir.]"
+                        ),
+                        None => {
+                            format!("[The ruler of *{name}* grew old, and no heir stood ready.]")
+                        }
                     },
-                    "treasury" => format!("[The coffers of *{name}* ran dry, and the soldiers' pay came late.|*{name}* borrowed to pay its bills, and the lenders grew uneasy.]"),
-                    "weary" => format!("[*{name}* grew weary of endless war.|In *{name}* mothers cursed the recruiters.]"),
-                    "grudges" => format!("[Old grudges against *{name}* festered among its neighbors.|The neighbors of *{name}* had long memories.]"),
-                    "pressure" => format!("[Murmurs spread through *{name}*: {trouble}.|In the markets of *{name}* people said it plainly: {trouble}.]"),
-                    _ => format!("[An uneasy quiet settled over *{name}*.|Something was wrong in *{name}*, and everyone felt it.]"),
+                    "treasury" => format!(
+                        "[The coffers of *{name}* ran dry, and the soldiers' pay came late.|*{name}* borrowed to pay its bills, and the lenders grew uneasy.]"
+                    ),
+                    "weary" => format!(
+                        "[*{name}* grew weary of endless war.|In *{name}* mothers cursed the recruiters.]"
+                    ),
+                    "grudges" => format!(
+                        "[Old grudges against *{name}* festered among its neighbors.|The neighbors of *{name}* had long memories.]"
+                    ),
+                    "pressure" => format!(
+                        "[Murmurs spread through *{name}*: {trouble}.|In the markets of *{name}* people said it plainly: {trouble}.]"
+                    ),
+                    _ => format!(
+                        "[An uneasy quiet settled over *{name}*.|Something was wrong in *{name}*, and everyone felt it.]"
+                    ),
                 };
                 let text = self.story_say("omen", &template);
                 let persons: Vec<u32> = if ruler != 0 { vec![ruler] } else { Vec::new() };
@@ -1065,7 +1310,10 @@ impl History {
             }
             let wars = self.story.war_counts.get(&key).copied().unwrap_or(0);
             if wars > 0 {
-                parts.push(((0.1 * f64::from(wars)).min(0.3), plural(wars, "past war", "past wars")));
+                parts.push((
+                    (0.1 * f64::from(wars)).min(0.3),
+                    plural(wars, "past war", "past wars"),
+                ));
             }
             if pact.status == status::RIVAL {
                 parts.push((0.2, "open rivals".to_owned()));
@@ -1085,7 +1333,12 @@ impl History {
                     reasons: parts.iter().take(3).map(|p| p.1.clone()).collect(),
                 });
             }
-            let (warned, last) = self.story.pair_omens.get(&key).copied().unwrap_or((false, i32::MIN / 2));
+            let (warned, last) = self
+                .story
+                .pair_omens
+                .get(&key)
+                .copied()
+                .unwrap_or((false, i32::MIN / 2));
             if level >= STORM && !warned && year - last >= OMEN_GAP {
                 let (a, b) = (self.civ(key.0).name.clone(), self.civ(key.1).name.clone());
                 let place = self.region_name(focus).to_owned();
@@ -1099,7 +1352,12 @@ impl History {
                 self.story.pair_omens.insert(key, (false, last));
             }
         }
-        pairs.sort_by(|a, b| b.level.total_cmp(&a.level).then(a.civ.cmp(&b.civ)).then(a.other.cmp(&b.other)));
+        pairs.sort_by(|a, b| {
+            b.level
+                .total_cmp(&a.level)
+                .then(a.civ.cmp(&b.civ))
+                .then(a.other.cmp(&b.other))
+        });
         pairs.truncate(8);
         list.sort_by(|a, b| b.level.total_cmp(&a.level).then(a.civ.cmp(&b.civ)));
         list.extend(pairs);
@@ -1120,16 +1378,38 @@ impl History {
             let holy = self.region_name(faith.holy_region).to_owned();
             let name = faith.name.clone();
             let text = match kind {
-                0 => format!("The founders of *{name}* foretold that holy {holy} would one day fall to strangers."),
+                0 => format!(
+                    "The founders of *{name}* foretold that holy {holy} would one day fall to strangers."
+                ),
                 1 => format!("It was foretold that *{name}* would be believed in thirty lands."),
-                2 => format!("A seer of *{name}* warned that the faithful would one day be divided."),
+                2 => {
+                    format!("A seer of *{name}* warned that the faithful would one day be divided.")
+                }
                 3 => format!("The first teachers of *{name}* spoke of a great sickness to come."),
                 _ => format!("It was foretold that a ruler of *{name}* would rule an empire."),
             };
-            let civ = self.owner.get(faith.holy_region as usize).copied().unwrap_or(0);
+            let civ = self
+                .owner
+                .get(faith.holy_region as usize)
+                .copied()
+                .unwrap_or(0);
             let civs: Vec<u16> = if civ != 0 { vec![civ] } else { Vec::new() };
-            self.story_note(note_kind::PROPHECY, &civs, faith.holy_region, &[], 0, 0, 30, text);
-            self.story.prophecies.push(Prophecy { faith: id, kind, founded: year, done: false });
+            self.story_note(
+                note_kind::PROPHECY,
+                &civs,
+                faith.holy_region,
+                &[],
+                0,
+                0,
+                30,
+                text,
+            );
+            self.story.prophecies.push(Prophecy {
+                faith: id,
+                kind,
+                founded: year,
+                done: false,
+            });
         }
         for index in 0..self.story.prophecies.len() {
             let p = &self.story.prophecies[index];
@@ -1148,16 +1428,34 @@ impl History {
             let (fulfilled, civ) = match kind {
                 0 => {
                     let owner = self.owner[holy as usize];
-                    (owner != 0 && self.civ(owner).faith != faith && self.story.last_owner.get(holy as usize) != Some(&owner), owner)
+                    (
+                        owner != 0
+                            && self.civ(owner).faith != faith
+                            && self.story.last_owner.get(holy as usize) != Some(&owner),
+                        owner,
+                    )
                 }
-                1 => (self.faith_of.iter().filter(|&&f| f == faith).count() >= 30, self.owner[holy as usize]),
-                2 => (self.faith.faiths.iter().any(|f| f.parent == faith && f.founded_year == year), self.owner[holy as usize]),
+                1 => (
+                    self.faith_of.iter().filter(|&&f| f == faith).count() >= 30,
+                    self.owner[holy as usize],
+                ),
+                2 => (
+                    self.faith
+                        .faiths
+                        .iter()
+                        .any(|f| f.parent == faith && f.founded_year == year),
+                    self.owner[holy as usize],
+                ),
                 3 => {
-                    let hit = (1..self.faith_of.len()).find(|&r| self.faith_of[r] == faith && self.has_state(r as u16, land_state::PLAGUE));
+                    let hit = (1..self.faith_of.len()).find(|&r| {
+                        self.faith_of[r] == faith && self.has_state(r as u16, land_state::PLAGUE)
+                    });
                     (hit.is_some(), hit.map_or(0, |r| self.owner[r]))
                 }
                 _ => {
-                    let empire = self.realms().into_iter().find(|&c| self.civ(c).faith == faith && self.civ(c).stage >= stage::EMPIRE);
+                    let empire = self.realms().into_iter().find(|&c| {
+                        self.civ(c).faith == faith && self.civ(c).stage >= stage::EMPIRE
+                    });
                     (empire.is_some(), empire.unwrap_or(0))
                 }
             };
@@ -1188,7 +1486,10 @@ impl History {
             .collect();
         for (importance, id, kind, civs, text) in todays.into_iter().rev() {
             match kind {
-                event::DISASTER if text.to_lowercase().contains("plague") || text.to_lowercase().contains("sickness") => {
+                event::DISASTER
+                    if text.to_lowercase().contains("plague")
+                        || text.to_lowercase().contains("sickness") =>
+                {
                     self.story.chapter_plagues += 1;
                 }
                 event::WAR => self.story.chapter_wars += 1,
@@ -1228,7 +1529,11 @@ impl History {
         let year = self.year;
         for &id in ranks {
             let (learned, top_age) = (self.civ(id).learned, self.civ(id).age >= age::SPACE);
-            let entry = self.story.learning.entry(id).or_insert((learned, year, false));
+            let entry = self
+                .story
+                .learning
+                .entry(id)
+                .or_insert((learned, year, false));
             if learned != entry.0 {
                 *entry = (learned, year, false);
                 continue;
@@ -1275,8 +1580,15 @@ impl History {
                 continue;
             }
             let rank = ranks.iter().position(|&c| c == person.civ);
-            let ruling = person.civ != 0 && self.civs.get(person.civ as usize).is_some_and(|c| c.ruler == id);
-            let realm = self.civs.get(person.civ as usize).map_or(String::new(), |c| c.name.clone());
+            let ruling = person.civ != 0
+                && self
+                    .civs
+                    .get(person.civ as usize)
+                    .is_some_and(|c| c.ruler == id);
+            let realm = self
+                .civs
+                .get(person.civ as usize)
+                .map_or(String::new(), |c| c.name.clone());
             let mut score: i32 = match person.kind {
                 person_kind::RULER => 10,
                 person_kind::CONQUEROR => 35,
@@ -1299,7 +1611,12 @@ impl History {
             }
             let wins = self.story.victories.get(&id).copied().unwrap_or(0);
             score += (12 * wins as i32).min(30);
-            if let Some(reign) = self.story.reigns.get(&person.civ).filter(|r| r.person == id) {
+            if let Some(reign) = self
+                .story
+                .reigns
+                .get(&person.civ)
+                .filter(|r| r.person == id)
+            {
                 score += ((year - reign.since) / 5).min(15);
             }
             let role = if ruling {
@@ -1323,12 +1640,21 @@ impl History {
                     format!("{what}, *{realm}*")
                 }
             };
-            cast.push(CastEntry { person: id, civ: person.civ, score: score.clamp(0, 100) as u8, role });
+            cast.push(CastEntry {
+                person: id,
+                civ: person.civ,
+                score: score.clamp(0, 100) as u8,
+                role,
+            });
         }
         cast.sort_by(|a, b| b.score.cmp(&a.score).then(a.person.cmp(&b.person)));
         cast.truncate(12);
         for entry in &cast {
-            let seen = self.story.chapter_people.entry(entry.person).or_insert((0, entry.civ, entry.role.clone()));
+            let seen = self.story.chapter_people.entry(entry.person).or_insert((
+                0,
+                entry.civ,
+                entry.role.clone(),
+            ));
             if entry.score >= seen.0 {
                 *seen = (entry.score, entry.civ, entry.role.clone());
             }
@@ -1347,15 +1673,29 @@ impl History {
         let mut events = std::mem::take(&mut self.story.chapter_events);
         events.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         let biggest = events.first().map_or(0, |e| e.1);
-        let arcs: Vec<u32> = std::mem::take(&mut self.story.chapter_arcs).into_iter().collect();
+        let arcs: Vec<u32> = std::mem::take(&mut self.story.chapter_arcs)
+            .into_iter()
+            .collect();
         // Title from the biggest event, or the arc it belongs to.
-        let title = if let Some(arc) = self.story.arcs.iter().find(|a| a.events.contains(&biggest) && arcs.contains(&a.id)) {
+        let title = if let Some(arc) = self
+            .story
+            .arcs
+            .iter()
+            .find(|a| a.events.contains(&biggest) && arcs.contains(&a.id))
+        {
             arc.title.clone()
         } else if let Some((_, _, kind, civs, _)) = events.first() {
-            let name = |i: usize| civs.get(i).map_or_else(|| "the World".to_owned(), |&c| format!("*{}*", self.civ(c).name));
+            let name = |i: usize| {
+                civs.get(i).map_or_else(
+                    || "the World".to_owned(),
+                    |&c| format!("*{}*", self.civ(c).name),
+                )
+            };
             let (a, b) = (name(0), name(1));
             let template = match *kind {
-                event::WAR => format!("[The Wars of {a}|Fire and Steel: {a} and {b}|The Sword of {a}]"),
+                event::WAR => {
+                    format!("[The Wars of {a}|Fire and Steel: {a} and {b}|The Sword of {a}]")
+                }
                 event::COLLAPSE => format!("[The Fall of {a}|The Breaking of {a}]"),
                 event::FOUNDING => format!("[The Founding of {a}|New Walls: {a}]"),
                 event::RELIGION => format!("[A New Faith in {a}|The Prophets of {a}]"),
@@ -1378,21 +1718,32 @@ impl History {
             .collect();
         for &arc in &arcs {
             let a = &self.story.arcs[arc as usize - 1];
-            if let Some(end) = a.end_year.filter(|&end| end > year - CHAPTER_YEARS) {
-                if summary.len() < 6 {
-                    summary.push(format!("{} ended in {}.", a.title, year_text(end)));
-                }
+            if let Some(end) = a.end_year.filter(|&end| end > year - CHAPTER_YEARS)
+                && summary.len() < 6
+            {
+                summary.push(format!("{} ended in {}.", a.title, year_text(end)));
             }
         }
         if let Some(&leader) = ranks.first() {
-            summary.push(format!("At the chapter's end *{}* was the greatest power in the world.", self.civ(leader).name));
+            summary.push(format!(
+                "At the chapter's end *{}* was the greatest power in the world.",
+                self.civ(leader).name
+            ));
         }
-        let mut people: Vec<(u32, (u8, u16, String))> = std::mem::take(&mut self.story.chapter_people).into_iter().collect();
+        let mut people: Vec<(u32, (u8, u16, String))> =
+            std::mem::take(&mut self.story.chapter_people)
+                .into_iter()
+                .collect();
         people.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(&b.0)));
         let cast: Vec<CastEntry> = people
             .iter()
             .take(5)
-            .map(|(person, (score, civ, role))| CastEntry { person: *person, civ: *civ, score: *score, role: role.clone() })
+            .map(|(person, (score, civ, role))| CastEntry {
+                person: *person,
+                civ: *civ,
+                score: *score,
+                role: role.clone(),
+            })
             .collect();
         // Picks: three living people from three realms.
         let mut picks: Vec<u32> = Vec::new();
@@ -1401,7 +1752,10 @@ impl History {
             if picks.len() == 3 {
                 break;
             }
-            let alive = self.persons.get(entry.person as usize).is_some_and(|p| p.died_year.is_none());
+            let alive = self
+                .persons
+                .get(entry.person as usize)
+                .is_some_and(|p| p.died_year.is_none());
             if alive && (entry.civ == 0 || realms.insert(entry.civ)) {
                 picks.push(entry.person);
             }
@@ -1422,17 +1776,33 @@ impl History {
         self.story.chapter_wars = 0;
         self.story.chapter_discoveries = 0;
         // Arcs still open carry into the next chapter.
-        let open: Vec<u32> = self.story.arcs.iter().filter(|a| a.end_year.is_none()).map(|a| a.id).collect();
+        let open: Vec<u32> = self
+            .story
+            .arcs
+            .iter()
+            .filter(|a| a.end_year.is_none())
+            .map(|a| a.id)
+            .collect();
         self.story.chapter_arcs.extend(open);
     }
 
     /// 0833: a name for the age from the state of the world.
     fn story_era(&mut self, ranks: &[u16]) -> String {
         let total: f64 = ranks.iter().map(|&c| self.civ(c).population).sum();
-        let share = |i: usize| ranks.get(i).map_or(0.0, |&c| self.civ(c).population / total.max(1.0));
-        let leader = ranks.first().map_or_else(String::new, |&c| self.civ(c).name.clone());
+        let share = |i: usize| {
+            ranks
+                .get(i)
+                .map_or(0.0, |&c| self.civ(c).population / total.max(1.0))
+        };
+        let leader = ranks
+            .first()
+            .map_or_else(String::new, |&c| self.civ(c).name.clone());
         let tribes = self.tribes().len();
-        let wars = self.pacts.values().filter(|p| p.status == status::WAR).count();
+        let wars = self
+            .pacts
+            .values()
+            .filter(|p| p.status == status::WAR)
+            .count();
         let great = (0..5).take_while(|&i| share(i) >= 0.12).count();
         let template = if ranks.is_empty() || tribes > ranks.len() * 2 {
             "[The Age of Wandering|The Age of Campfires|The Long Wandering]".to_owned()
@@ -1445,7 +1815,11 @@ impl History {
                 format!("[The Age of *{leader}*|The *{leader}* Hegemony]")
             }
         } else if (2..=4).contains(&great) && (0..great).map(share).sum::<f64>() >= 0.5 {
-            format!("[The Age of the {} Crowns|The Age of {} Powers]", number_word(great), number_word(great))
+            format!(
+                "[The Age of the {} Crowns|The Age of {} Powers]",
+                number_word(great),
+                number_word(great)
+            )
         } else if wars * 2 >= ranks.len().max(2) || self.story.chapter_wars >= 40 {
             "[The Warring Century|An Age of Iron|The Century of Swords]".to_owned()
         } else if self.story.chapter_discoveries >= 6 {
@@ -1472,12 +1846,18 @@ impl History {
         self.story.salt = self.story.salt.wrapping_add(1);
         let mut roll = mix(&[self.story.salt, key.len() as u64]);
         let mut text = expand(template, roll);
-        let fingerprint = mix(&[text.len() as u64, text.chars().next().map_or(0, |c| c as u64)]);
+        let fingerprint = mix(&[
+            text.len() as u64,
+            text.chars().next().map_or(0, |c| c as u64),
+        ]);
         if self.story.said.get(key) == Some(&fingerprint) {
             roll = roll.wrapping_add(0x9e37_79b9);
             text = expand(template, roll);
         }
-        let fingerprint = mix(&[text.len() as u64, text.chars().next().map_or(0, |c| c as u64)]);
+        let fingerprint = mix(&[
+            text.len() as u64,
+            text.chars().next().map_or(0, |c| c as u64),
+        ]);
         self.story.said.insert(key, fingerprint);
         text
     }
@@ -1510,7 +1890,17 @@ impl History {
         self.story.notes.push(note);
     }
 
-    fn story_open_arc(&mut self, kind: u8, title: String, civs: &[u16], persons: &[u32], region: u16, start: i32, recap: String) -> u32 {
+    #[allow(clippy::too_many_arguments)]
+    fn story_open_arc(
+        &mut self,
+        kind: u8,
+        title: String,
+        civs: &[u16],
+        persons: &[u32],
+        region: u16,
+        start: i32,
+        recap: String,
+    ) -> u32 {
         let id = self.story.arcs.len() as u32 + 1;
         self.story.arcs.push(Arc {
             id,
@@ -1614,10 +2004,22 @@ impl History {
                     history: history.join(", "),
                 };
                 match now {
-                    status::ALLIED => allies.push(Tie { label: "allied ruler".to_owned(), ..entry }),
-                    status::TRADE => allies.push(Tie { label: "trading partner".to_owned(), ..entry }),
-                    status::RIVAL => rivals.push(Tie { label: "rival ruler".to_owned(), ..entry }),
-                    status::WAR => rivals.push(Tie { label: "enemy ruler".to_owned(), ..entry }),
+                    status::ALLIED => allies.push(Tie {
+                        label: "allied ruler".to_owned(),
+                        ..entry
+                    }),
+                    status::TRADE => allies.push(Tie {
+                        label: "trading partner".to_owned(),
+                        ..entry
+                    }),
+                    status::RIVAL => rivals.push(Tie {
+                        label: "rival ruler".to_owned(),
+                        ..entry
+                    }),
+                    status::WAR => rivals.push(Tie {
+                        label: "enemy ruler".to_owned(),
+                        ..entry
+                    }),
                     _ => {}
                 }
             }
@@ -1641,7 +2043,12 @@ impl History {
         }
         allies.truncate(8);
         rivals.truncate(8);
-        Some(PersonTies { person: id, family, allies, rivals })
+        Some(PersonTies {
+            person: id,
+            family,
+            allies,
+            rivals,
+        })
     }
 }
 

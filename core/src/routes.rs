@@ -1138,6 +1138,7 @@ impl History {
         let pick = id as usize + (self.year - START_YEAR) as usize;
         let text = fit(&variants, pick);
         self.log(event::ECONOMY, &civs, region, false, text);
+        self.set_why(0, "steel boxes made sea freight cheap");
     }
 
     fn tell_opening(&mut self, id: u16) {
@@ -1241,6 +1242,16 @@ impl History {
         };
         let text = fit(&variants, pick);
         let event = self.log(event::ECONOMY, &civs, region, major, text);
+        self.set_why(
+            0,
+            match kind {
+                route_kind::AIR => "planes made far towns close",
+                route_kind::RAIL => "steam engines and iron rails",
+                route_kind::CARAVAN => "caravans could cross the land",
+                route_kind::SEA => "ships could cross the sea",
+                _ => "trade between the towns grew",
+            },
+        );
         if epoch {
             self.mark_epoch(event);
         }
@@ -1285,6 +1296,7 @@ impl History {
         ];
         let text = fit(&variants, id as usize);
         self.log(event::ECONOMY, &[ca, cb], region, false, text);
+        self.set_why(0, "war between the two realms");
     }
 }
 

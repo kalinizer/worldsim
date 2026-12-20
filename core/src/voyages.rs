@@ -296,6 +296,7 @@ impl History {
                     _ => format!("A fleet of *{name}* vanished beyond the horizon."),
                 };
                 self.log(event::EXPLORATION, &[id], home, false, text);
+                self.set_why(0, "the open sea was wider than they knew");
             }
             self.voyages.lost_ships += 1;
             return;
@@ -524,6 +525,14 @@ impl History {
             scramble || former != 0,
             text,
         );
+        self.set_why(
+            0,
+            if scramble {
+                "the last free land was going fast"
+            } else {
+                "new land across the sea"
+            },
+        );
         self.mark_key(id, event);
         let need = self.dice.voyages.between(6, 10) as u32;
         let year = self.year;
@@ -630,6 +639,7 @@ impl History {
                 _ => format!("The colony of *{name}* spread to *{place}*."),
             };
             self.log(event::FOUNDING, &[mother], region, false, text);
+            self.set_why(0, "the colony had grown");
         }
     }
 
@@ -706,6 +716,14 @@ impl History {
                 }
             };
             let event = self.log(event::POLITICS, &[mother], seat, false, text);
+            self.set_why(
+                0,
+                if war {
+                    "war closed the sea lanes"
+                } else {
+                    "a disaster closed the sea lanes"
+                },
+            );
             self.mark_key(mother, event);
             self.voyages.colonies.remove(index);
             let year = self.year;
@@ -759,6 +777,7 @@ impl History {
                 ),
             };
             let event = self.log(event::EXPLORATION, &[mother], seat, true, text);
+            self.set_why(0, "ships could cross again after the trouble");
             self.mark_key(mother, event);
             self.voyages.lost.remove(index);
             let year = self.year;
@@ -863,6 +882,7 @@ impl History {
             _ => format!("*{old}* gave its colonists at *{place}* a realm of their own: *{new}*."),
         };
         let event = self.log(event::FOUNDING, &[child, mother], seat, true, text);
+        self.set_why(0, "the colony had grown large enough to govern");
         self.mark_key(child, event);
         true
     }
@@ -942,6 +962,18 @@ impl History {
             vec![child]
         };
         let event = self.log(event::POLITICS, &involved, home, true, text);
+        self.set_why(
+            0,
+            if !self.is_alive(mother) {
+                "the mother realm was gone"
+            } else if orphaned {
+                "the mother realm was too weak to hold it"
+            } else if angry {
+                "taxes and rule from across the sea"
+            } else {
+                "a peaceful parting agreed by both"
+            },
+        );
         self.mark_key(child, event);
     }
 

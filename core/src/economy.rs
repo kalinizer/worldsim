@@ -592,6 +592,7 @@ impl History {
             _ => format!("*{name}* defaulted, and lenders in every town lost their savings."),
         };
         self.log(event::ECONOMY, &[id], home, false, text);
+        self.set_why(0, "debts larger than the treasury could carry");
     }
 
     fn invent_money(&mut self) {
@@ -691,6 +692,7 @@ impl History {
             };
             if self.dice.economy.chance(0.5) {
                 self.log(event::ECONOMY, &[id], home, false, text);
+                self.set_why(0, "easy money and rising prices");
             }
         }
         let bubble = self.economy.bubble;
@@ -776,13 +778,22 @@ impl History {
         named.extend(others);
         if world || named.len() > 1 || self.dice.economy.chance(0.5) {
             self.log(event::ECONOMY, &named, home, world, text);
+            self.set_why(
+                0,
+                if world {
+                    "a bubble burst where all trade met"
+                } else {
+                    "prices had climbed far past their worth"
+                },
+            );
         }
     }
 
     /// Logs a small event, but only now and then: most such deeds happen unremarked.
-    fn say(&mut self, id: u16, region: u16, text: String) {
+    fn say(&mut self, id: u16, region: u16, text: String, why: &str) {
         if self.dice.economy.chance(0.3) {
             self.log(event::ECONOMY, &[id], region, false, text);
+            self.set_why(0, why);
         }
     }
 
@@ -812,7 +823,7 @@ impl History {
                     1 => format!("Guilds of *{name}* took charge of trades in *{town}*."),
                     _ => format!("The weavers and smiths of *{town}* banded into guilds."),
                 };
-                self.say(id, region, text);
+                self.say(id, region, text, "masters wanted to guard their trades");
             } else if deeds & MARKET == 0 && k >= 2.0 && scale >= size::TOWN && chance(self, 0.006)
             {
                 done = MARKET;
@@ -821,7 +832,7 @@ impl History {
                     1 => format!("Traders from far lands came to the great market of *{town}*."),
                     _ => format!("Buyers filled the market of *{town}*, the best in *{name}*."),
                 };
-                self.say(id, region, text);
+                self.say(id, region, text, "a busy town on the roads of trade");
             } else if deeds & SHIPPING == 0
                 && k >= 3.2
                 && self.world.regions[region as usize].coast
@@ -837,7 +848,7 @@ impl History {
                         "The shipping company of *{town}* sent fleets across the seas for *{name}*."
                     ),
                 };
-                self.say(id, region, text);
+                self.say(id, region, text, "a coast and money to send ships far");
             } else if deeds & FACTORY == 0 && k >= 4.0 && chance(self, 0.05) {
                 done = FACTORY;
                 let first = self.economy.firsts & 16 == 0;
@@ -854,6 +865,7 @@ impl History {
                 };
                 if first || self.dice.economy.chance(0.3) {
                     let event = self.log(event::ECONOMY, &[id], region, first, text);
+                    self.set_why(0, "machines and coal made mills pay");
                     if first {
                         self.mark_epoch(event);
                     }
@@ -877,6 +889,7 @@ impl History {
                     _ => format!("Dockers and weavers of *{town}* struck for better pay."),
                 };
                 self.log(event::ECONOMY, &[id], region, false, text);
+                self.set_why(0, "low pay and unrest in the mills");
             }
         }
     }
@@ -998,6 +1011,7 @@ impl History {
                 }
             };
             self.log(event::ECONOMY, &[id], home, false, text);
+            self.set_why(0, "too many cargoes lost at sea");
         }
     }
 
@@ -1042,6 +1056,7 @@ impl History {
                 }
             };
             self.log(event::DISASTER, &[id], home, false, text);
+            self.set_why(0, "a storm at sea");
             break;
         }
     }
@@ -1070,6 +1085,7 @@ impl History {
             _ => format!("Covered cargo softened the loss when routes closed for *{name}*."),
         };
         self.log(event::ECONOMY, &[id], home, false, text);
+        self.set_why(0, "trade routes closed with goods on the way");
     }
 
     /// Development and smog for a tenth of the regions each year, plus finds of ore and gold.
@@ -1182,6 +1198,7 @@ impl History {
                 return;
             }
             let event = self.log(event::ECONOMY, &[owner], region, first, text);
+            self.set_why(0, "prospectors searching new ground");
             if first {
                 self.mark_epoch(event);
             }

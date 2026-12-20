@@ -790,6 +790,7 @@ impl History {
         if taboo != 0 {
             let text = taboo_text(&c, &f, taboo);
             self.log(event::RELIGION, &[civ], holy, false, text);
+            self.set_why(event, "a teaching of the new faith");
         }
     }
 
@@ -1243,6 +1244,7 @@ impl History {
         if taboo != 0 {
             let text = taboo_text(&c, &new, taboo);
             self.log(event::RELIGION, &[civ], seed, false, text);
+            self.set_why(event, "a teaching of the new faith");
         }
     }
 

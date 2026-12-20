@@ -387,12 +387,8 @@ impl History {
         true
     }
 
-    /// Picks a text that fits in an event and logs it.
-    fn camp_story(&mut self, kind: u8, civs: &[u16], region: u16, major: bool, texts: Vec<String>) {
-        self.camp_why(kind, civs, region, major, texts, 0, "");
-    }
-
-    /// Like `camp_story`, with the earlier event behind it and a few words on why.
+    /// Picks a text that fits in an event and logs it, with the earlier event behind it
+    /// and a few words on why.
     #[allow(clippy::too_many_arguments)]
     fn camp_why(
         &mut self,
@@ -430,7 +426,10 @@ impl History {
 
     /// The person who leads a realm's armies now, or 0. For the story layer.
     pub fn general_of(&self, civ: u16) -> u32 {
-        self.campaigns.generals.get(&civ).map_or(0, |general| general.person)
+        self.campaigns
+            .generals
+            .get(&civ)
+            .map_or(0, |general| general.person)
     }
 
     /// How much a side's general sways its luck, 0.8 to 1.3.
@@ -561,7 +560,7 @@ impl History {
                     ),
                     format!("*{w}* lost half its fleet to a storm before it reached {place}."),
                 ];
-                self.camp_story(event::WAR, &ids, region, false, texts);
+                self.camp_why(event::WAR, &ids, region, false, texts, 0, "a storm at sea");
             }
             Cause::Pass => {
                 if !self.said(told::PASS, loser, 30) {
@@ -572,7 +571,15 @@ impl History {
                     format!("*{w}* could not force the mountains at {place}, and *{l}* held."),
                     format!("The narrow road at {place} stopped the army of *{w}*."),
                 ];
-                self.camp_story(event::WAR, &ids, region, false, texts);
+                self.camp_why(
+                    event::WAR,
+                    &ids,
+                    region,
+                    false,
+                    texts,
+                    0,
+                    "a narrow pass is easy to hold",
+                );
             }
             Cause::Winter => {
                 self.civ_mut(winner).weariness += 0.03;
@@ -584,7 +591,15 @@ impl History {
                     format!("Snow closed the roads to {place}, and *{w}* gave up the campaign."),
                     format!("A hard winter froze the army of *{w}* outside {place}."),
                 ];
-                self.camp_story(event::WAR, &ids, region, false, texts);
+                self.camp_why(
+                    event::WAR,
+                    &ids,
+                    region,
+                    false,
+                    texts,
+                    0,
+                    "winter came before the war was won",
+                );
             }
             Cause::Starved => {
                 self.civ_mut(winner).weariness += 0.04;
@@ -600,7 +615,15 @@ impl History {
                         "*{w}* marched too far from home, and hunger undid the attack on {place}."
                     ),
                 ];
-                self.camp_story(event::WAR, &ids, region, false, texts);
+                self.camp_why(
+                    event::WAR,
+                    &ids,
+                    region,
+                    false,
+                    texts,
+                    0,
+                    "the army marched beyond its supplies",
+                );
             }
         }
     }
@@ -628,7 +651,15 @@ impl History {
                 format!("The ruler of *{l}* fell into the hands of *{w}* and was ransomed dear."),
                 format!("*{l}* emptied its treasury to ransom its captive ruler from *{w}*."),
             ];
-            self.camp_story(event::WAR, &ids, region, true, texts);
+            self.camp_why(
+                event::WAR,
+                &ids,
+                region,
+                true,
+                texts,
+                0,
+                "a ruler captured in battle",
+            );
         } else if self.campaigns.caught.get(&key) == Some(&loser) {
             self.campaigns.caught.remove(&key);
             if !self.said(told::FESTIVAL, winner, 30) {
@@ -641,7 +672,15 @@ impl History {
                 format!("The feast days at {place} ended with the army of *{w}* at the gates."),
                 format!("While *{l}* feasted, *{w}* took {place} by surprise."),
             ];
-            self.camp_story(event::WAR, &ids, region, false, texts);
+            self.camp_why(
+                event::WAR,
+                &ids,
+                region,
+                false,
+                texts,
+                0,
+                "an attack timed for a festival",
+            );
         } else if town != 0
             && self.settlements[town as usize].size >= size::TOWN
             && self.strength(loser) < 0.7 * self.strength(winner)
@@ -675,7 +714,15 @@ impl History {
                     format!("*{l}* made a last stand at {place}, and *{w}* took it over the dead."),
                 ],
             };
-            self.camp_story(event::WAR, &ids, region, false, texts);
+            self.camp_why(
+                event::WAR,
+                &ids,
+                region,
+                false,
+                texts,
+                0,
+                "defenders with nothing left to lose",
+            );
         } else if self.civ(loser).weariness > 0.3 && self.dice.campaigns.chance(0.12) {
             self.ruin[slot] = (self.ruin[slot] + 0.3).min(0.8);
             self.people[slot] *= 0.8;
@@ -689,7 +736,15 @@ impl History {
                 format!("Retreating, *{l}* poisoned the wells and torched the barns of {place}."),
                 format!("*{w}* won {place} from *{l}*, and found nothing left to eat."),
             ];
-            self.camp_story(event::WAR, &ids, region, false, texts);
+            self.camp_why(
+                event::WAR,
+                &ids,
+                region,
+                false,
+                texts,
+                0,
+                "a retreating army left nothing behind",
+            );
         } else if self.is_raider(winner)
             && self.dice.campaigns.chance(0.1)
             && self.said(told::NIGHT, winner, 40)
@@ -699,7 +754,15 @@ impl History {
                 format!("*{w}* sent its horsemen against {place} in the dark, and the town fell."),
                 format!("A night raid by the riders of *{w}* broke the defense of {place}."),
             ];
-            self.camp_story(event::WAR, &ids, region, false, texts);
+            self.camp_why(
+                event::WAR,
+                &ids,
+                region,
+                false,
+                texts,
+                0,
+                "a raid under cover of night",
+            );
         }
     }
 
@@ -744,7 +807,15 @@ impl History {
                     ),
                     format!("*{w}* settled its old soldiers on the land it took at {place}."),
                 ];
-                self.camp_story(event::WAR, &[winner], region, false, texts);
+                self.camp_why(
+                    event::WAR,
+                    &[winner],
+                    region,
+                    false,
+                    texts,
+                    0,
+                    "veterans wanted land for their service",
+                );
             }
         }
     }
@@ -895,7 +966,15 @@ impl History {
                 ),
                 format!("*{who}* rose from the ranks of *{name}* to lead its war."),
             ];
-            self.camp_story(event::WAR, &[civ], home, false, texts);
+            self.camp_why(
+                event::WAR,
+                &[civ],
+                home,
+                false,
+                texts,
+                0,
+                "a long war needed a leader",
+            );
         }
     }
 
@@ -925,7 +1004,15 @@ impl History {
             ];
             self.campaigns.generals.remove(&civ);
             if self.said(told::COUP, civ, 50) {
-                self.camp_story(event::POLITICS, &[civ], home, true, texts);
+                self.camp_why(
+                    event::POLITICS,
+                    &[civ],
+                    home,
+                    true,
+                    texts,
+                    0,
+                    "a general more loved than the ruler",
+                );
             }
         } else {
             self.civ_mut(civ).stability = (stability - 0.08).max(0.0);
@@ -940,7 +1027,15 @@ impl History {
                 ),
             ];
             if self.said(told::COUP, civ, 50) {
-                self.camp_story(event::POLITICS, &[civ], home, false, texts);
+                self.camp_why(
+                    event::POLITICS,
+                    &[civ],
+                    home,
+                    false,
+                    texts,
+                    0,
+                    "a plot found out in time",
+                );
             }
         }
     }
@@ -965,7 +1060,15 @@ impl History {
                     "*{name}* took the sons of its farmers for the army, and the harvest suffered."
                 ),
             ];
-            self.camp_story(event::WAR, &[civ], home, false, texts);
+            self.camp_why(
+                event::WAR,
+                &[civ],
+                home,
+                false,
+                texts,
+                0,
+                "the war needed more soldiers",
+            );
         }
     }
 
@@ -996,7 +1099,15 @@ impl History {
                 format!("The {name} sold their swords to *{w}* for the war with *{e}*."),
                 format!("*{w}* paid good silver for the {name}, a company for hire."),
             ];
-            self.camp_story(event::WAR, &[civ, enemy], home, false, texts);
+            self.camp_why(
+                event::WAR,
+                &[civ, enemy],
+                home,
+                false,
+                texts,
+                0,
+                "the war needed more soldiers",
+            );
         }
     }
 
@@ -1035,7 +1146,15 @@ impl History {
                 ),
             ];
             if self.said(told::LOOT, civ, 40) {
-                self.camp_story(event::WAR, &[civ], region, false, texts);
+                self.camp_why(
+                    event::WAR,
+                    &[civ],
+                    region,
+                    false,
+                    texts,
+                    0,
+                    "the treasury could not pay the soldiers",
+                );
             }
         }
     }
@@ -1061,7 +1180,15 @@ impl History {
                     format!("Unpaid and hungry, the army of *{name}* deserted."),
                     format!("*{name}* could not feed or pay its army, and the men walked away."),
                 ];
-                self.camp_story(event::WAR, &[civ], home, false, texts);
+                self.camp_why(
+                    event::WAR,
+                    &[civ],
+                    home,
+                    false,
+                    texts,
+                    0,
+                    "the treasury could not pay the soldiers",
+                );
             }
         }
         let coast = self.world.regions[home as usize].coast;
@@ -1086,7 +1213,15 @@ impl History {
                     "The fleet of *{name}* refused to sail, and *{name}* made peace with *{e}*."
                 ),
             ];
-            self.camp_story(event::WAR, &[civ, enemy], home, false, texts);
+            self.camp_why(
+                event::WAR,
+                &[civ, enemy],
+                home,
+                false,
+                texts,
+                0,
+                "the treasury could not pay the sailors",
+            );
         }
         self.make_peace(key);
     }
@@ -1149,7 +1284,15 @@ impl History {
                 format!("*{b}* blockaded the coast of *{c}*, and grain stopped coming in by sea."),
                 format!("Ships of *{b}* cut *{c}* off from the sea, and the price of bread rose."),
             ];
-            self.camp_story(event::WAR, &[by, civ], home, false, texts);
+            self.camp_why(
+                event::WAR,
+                &[by, civ],
+                home,
+                false,
+                texts,
+                0,
+                "a war fought at sea",
+            );
         }
     }
 
@@ -1183,7 +1326,15 @@ impl History {
                         "The hills of {place} would not stay conquered, and *{h}* gave them up to *{l}*."
                     ),
                 ];
-                self.camp_story(event::WAR, &[g.holder, g.loser], region, false, texts);
+                self.camp_why(
+                    event::WAR,
+                    &[g.holder, g.loser],
+                    region,
+                    false,
+                    texts,
+                    0,
+                    "the conquered people never accepted the new rule",
+                );
             }
         }
     }
@@ -1284,7 +1435,15 @@ impl History {
                 "*{h}* brought *{a}* and *{b}* to a table at *{seat}*, and several border lands changed hands."
             ),
         ];
-        self.camp_story(event::DIPLOMACY, &[host, w, l], focus, false, texts);
+        self.camp_why(
+            event::DIPLOMACY,
+            &[host, w, l],
+            focus,
+            false,
+            texts,
+            0,
+            "both sides were ready to end the war",
+        );
     }
 
     /// 49: a small realm between two giants lives on, because neither will let the other have it.
@@ -1326,12 +1485,14 @@ impl History {
                                 "Neither *{a}* nor *{b}* would let the other have *{s}*, and so it stayed free."
                             ),
                         ];
-                        self.camp_story(
+                        self.camp_why(
                             event::DIPLOMACY,
                             &[id, ends.0, ends.1],
                             home,
                             false,
                             texts,
+                            0,
+                            "two strong neighbors each feared the other",
                         );
                     }
                 }
@@ -1387,12 +1548,14 @@ impl History {
                     format!("*{a}* paid *{p}* to trouble *{t}*, and kept its own hands clean."),
                     format!("Gold from *{a}* put *{p}* up to a war against *{t}*."),
                 ];
-                self.camp_story(
+                self.camp_why(
                     event::DIPLOMACY,
                     &[patron, proxy, target],
                     home,
                     false,
                     texts,
+                    0,
+                    "a realm that wanted a war without fighting",
                 );
             }
         }
@@ -1515,7 +1678,15 @@ impl History {
                         "Privateers sailed out of {place} with a letter from *{a}* against *{b}*."
                     ),
                 ];
-                self.camp_story(event::ECONOMY, &[patron, enemy], region, false, texts);
+                self.camp_why(
+                    event::ECONOMY,
+                    &[patron, enemy],
+                    region,
+                    false,
+                    texts,
+                    0,
+                    "a war fought by hired raiders at sea",
+                );
             }
         }
     }
@@ -1588,14 +1759,30 @@ impl History {
                 format!("Pirates settled at {place} and fell on the merchant ships of *{v}*."),
             ];
             self.said(told::PIRATES, first, 0);
-            self.camp_story(event::ECONOMY, &[first], region, false, texts);
+            self.camp_why(
+                event::ECONOMY,
+                &[first],
+                region,
+                false,
+                texts,
+                0,
+                "rich ships on a sea lane close by",
+            );
         } else if self.said(told::PIRATES, first, 25) {
             let texts = vec![
                 format!("Corsairs out of {place} took a rich cargo bound for *{v}*."),
                 format!("The merchants of *{v}* lost ships to the pirates of {place}."),
                 format!("Pirates from {place} preyed on the shipping of *{v}* again."),
             ];
-            self.camp_story(event::ECONOMY, &[first], region, false, texts);
+            self.camp_why(
+                event::ECONOMY,
+                &[first],
+                region,
+                false,
+                texts,
+                0,
+                "rich ships on a sea lane close by",
+            );
         }
     }
 
@@ -1622,7 +1809,15 @@ impl History {
                         format!("*{a}* sent a fleet to burn the pirate nest at {place}."),
                         format!("The corsairs of {place} were hunted down by the ships of *{a}*."),
                     ];
-                    self.camp_story(event::ECONOMY, &[id], region, false, texts);
+                    self.camp_why(
+                        event::ECONOMY,
+                        &[id],
+                        region,
+                        false,
+                        texts,
+                        0,
+                        "the pirates were costing too much trade",
+                    );
                 }
                 _ => index += 1,
             }
@@ -1688,7 +1883,15 @@ impl History {
                             format!("The silver ships of *{name}* fell to the fleet of *{by}*."),
                         ]
                     };
-                    self.camp_story(event::ECONOMY, &civs, home, raider != 0, texts);
+                    self.camp_why(
+                        event::ECONOMY,
+                        &civs,
+                        home,
+                        raider != 0,
+                        texts,
+                        0,
+                        "a rich fleet at sea in wartime",
+                    );
                 }
             } else {
                 self.spend(mother, 0.5);
@@ -1701,7 +1904,15 @@ impl History {
                             "Ships from the colonies of *{name}* unloaded a year of silver and spice."
                         ),
                     ];
-                    self.camp_story(event::ECONOMY, &[mother], home, false, texts);
+                    self.camp_why(
+                        event::ECONOMY,
+                        &[mother],
+                        home,
+                        false,
+                        texts,
+                        0,
+                        "silver from the colonies",
+                    );
                 }
             }
         }
@@ -1740,7 +1951,15 @@ impl History {
                         "A race for ships began between *{a}* and *{b}*, and both treasuries felt it."
                     ),
                 ];
-                self.camp_story(event::DIPLOMACY, &[key.0, key.1], home, false, texts);
+                self.camp_why(
+                    event::DIPLOMACY,
+                    &[key.0, key.1],
+                    home,
+                    false,
+                    texts,
+                    0,
+                    "fear of the rival navy",
+                );
             }
         }
     }
@@ -1769,7 +1988,15 @@ impl History {
                         "*{b}* could not pay for more ships, and the race with *{a}* was lost."
                     ),
                 ];
-                self.camp_story(event::DIPLOMACY, &[win, lose], home, false, texts);
+                self.camp_why(
+                    event::DIPLOMACY,
+                    &[win, lose],
+                    home,
+                    false,
+                    texts,
+                    0,
+                    "the treasury could not keep up",
+                );
             }
         }
     }
@@ -1829,7 +2056,15 @@ impl History {
                         ),
                         format!("The strait at {place} became a quarrel between *{a}* and *{b}*."),
                     ];
-                    self.camp_story(event::DIPLOMACY, &[holder, payer], region, false, texts);
+                    self.camp_why(
+                        event::DIPLOMACY,
+                        &[holder, payer],
+                        region,
+                        false,
+                        texts,
+                        0,
+                        "a toll on a busy strait",
+                    );
                 }
                 return;
             }
@@ -2182,7 +2417,15 @@ impl History {
                         format!("*{v}* sent its levies to fight for *{l}* against *{e}*."),
                         format!("Bound by its oath, *{v}* followed *{l}* into war with *{e}*."),
                     ];
-                    self.camp_story(event::WAR, &[vassal, lord, enemy], home, false, texts);
+                    self.camp_why(
+                        event::WAR,
+                        &[vassal, lord, enemy],
+                        home,
+                        false,
+                        texts,
+                        0,
+                        "an oath to its overlord",
+                    );
                 }
             }
         }

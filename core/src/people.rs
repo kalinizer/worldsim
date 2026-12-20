@@ -200,6 +200,7 @@ impl History {
                 region
             };
             self.log(event::CULTURE, &[civ], here, false, text);
+            self.set_why(0, "words kept by those who were there");
         }
     }
 
@@ -288,6 +289,8 @@ impl History {
             _ => format!("The first fields were sown at *{place}* by the *{name}*."),
         };
         let event = self.log(event::FOUNDING, &[id], home, false, text);
+        let stayed = self.year - self.civ(id).arrived;
+        self.set_why(0, &format!("settled after {stayed} years on good land"));
         self.mark_key(id, event);
     }
 
@@ -324,6 +327,7 @@ impl History {
             _ => format!("*{name}* hunters left the *{parent}* to follow the herds to {place}."),
         };
         let event = self.log(event::FOUNDING, &[child, id], target, false, text);
+        self.set_why(0, "too many people for one camp");
         self.mark_key(child, event);
     }
 
@@ -341,7 +345,16 @@ impl History {
                 _ => format!("The *{name}* dwindled and were forgotten."),
             }
         };
+        let dry = self.drought[home as usize] > 0;
         self.log(event::COLLAPSE, &[id], home, false, text);
+        self.set_why(
+            0,
+            if dry {
+                "a long drought"
+            } else {
+                "too few people were left"
+            },
+        );
         self.end_settlement(camp);
         self.end_civ(id);
     }

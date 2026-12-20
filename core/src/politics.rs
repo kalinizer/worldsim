@@ -362,6 +362,7 @@ impl History {
                 }
                 let text = format!("*{name}* dissolved its secret police.");
                 self.log(event::POLITICS, &[id], capital, false, text);
+                self.set_why(0, "the new government had no use for it");
             } else if self.dice.politics.chance(0.005) {
                 let text = match self.dice.politics.below(3) {
                     0 => format!("The secret police of *{name}* arrested a circle of plotters."),
@@ -373,6 +374,7 @@ impl History {
                     ),
                 };
                 self.log(event::POLITICS, &[id], capital, false, text);
+                self.set_why(0, "a ruler who feared plots");
             }
             return;
         }
@@ -385,6 +387,7 @@ impl History {
             }
             let text = format!("*{name}* founded a secret police to watch its people.");
             self.log(event::POLITICS, &[id], capital, false, text);
+            self.set_why(0, "a ruler who feared the people");
         }
     }
 

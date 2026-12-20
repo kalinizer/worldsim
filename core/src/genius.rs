@@ -1190,6 +1190,7 @@ impl History {
         region: u16,
         weight: Weight,
         text: String,
+        why: &str,
     ) -> Option<u32> {
         if text.chars().count() > 120 || self.genius.said.contains(&text) {
             return None;
@@ -1203,7 +1204,9 @@ impl History {
         self.genius.said.insert(text.clone());
         self.genius.events += 1;
         self.genius.majors += u32::from(major);
-        Some(self.log(ev, civs, region, major, text))
+        let event = self.log(ev, civs, region, major, text);
+        self.set_why(0, why);
+        Some(event)
     }
 
     fn capital_region(&self, civ: u16) -> u16 {
@@ -1335,7 +1338,14 @@ impl History {
         for step in 0..templates.len() {
             let text = words.fill(templates[(first + step) % templates.len()], true);
             if self
-                .genius_say(event::CULTURE, &[civ], region, Weight::Minor, text)
+                .genius_say(
+                    event::CULTURE,
+                    &[civ],
+                    region,
+                    Weight::Minor,
+                    text,
+                    "a great deed worth singing of",
+                )
                 .is_some()
             {
                 self.genius.epics.insert(title);
@@ -1391,9 +1401,14 @@ impl History {
         let first = self.dice.genius.below(GOLDEN_START.len() as u32) as usize;
         for step in 0..GOLDEN_START.len() {
             let text = words.fill(GOLDEN_START[(first + step) % GOLDEN_START.len()], true);
-            if let Some(event) = self.genius_say(event::CULTURE, &[id], region, Weight::Major, text)
-            {
-                self.set_why(0, "peace at home, full granaries and a wise court");
+            if let Some(event) = self.genius_say(
+                event::CULTURE,
+                &[id],
+                region,
+                Weight::Major,
+                text,
+                "peace at home, full granaries and a wise court",
+            ) {
                 self.mark_key(id, event);
                 self.civ_mut(id).golden_until = year + length;
                 self.genius.golden.push(Golden {
@@ -1450,6 +1465,12 @@ impl History {
             (_, true) if plague => (&GOLDEN_PLAGUE, self.capital_region(id)),
             _ => (&GOLDEN_END, self.capital_region(id)),
         };
+        let golden_end_why = match (witness, alive) {
+            (_, false) => "the realm itself had fallen",
+            (Some(_), true) if enemy.is_some() => "war broke the long peace",
+            (Some(_), true) if plague => "a plague ended the good years",
+            _ => "the good years ran their course",
+        };
         let mut words = self.words_for_civ(id);
         words.person = witness.map_or(String::new(), |w| self.full_name(w));
         words.town = if alive {
@@ -1462,7 +1483,14 @@ impl History {
         for step in 0..set.len() {
             let text = words.fill(set[(first + step) % set.len()], true);
             if self
-                .genius_say(event::CULTURE, &[id], region, Weight::Minor, text)
+                .genius_say(
+                    event::CULTURE,
+                    &[id],
+                    region,
+                    Weight::Minor,
+                    text,
+                    golden_end_why,
+                )
                 .is_some()
             {
                 return;
@@ -1519,9 +1547,14 @@ impl History {
         let region = self.civ(lost).home;
         for option in options {
             let text = words.fill(option, true);
-            if let Some(event) =
-                self.genius_say(event::COLLAPSE, &[lost], region, Weight::Major, text)
-            {
+            if let Some(event) = self.genius_say(
+                event::COLLAPSE,
+                &[lost],
+                region,
+                Weight::Major,
+                text,
+                "the fall of the realm that led the world in learning",
+            ) {
                 self.mark_key(lost, event);
                 let when = year + self.dice.genius.between(200, 450);
                 self.genius.last_dark = year;
@@ -1590,6 +1623,7 @@ impl History {
                     region,
                     Weight::Minor,
                     text,
+                    "scholars found the writings of a fallen realm",
                 )
                 .is_some()
             {
@@ -1745,7 +1779,14 @@ impl History {
         } else {
             Weight::Minor
         };
-        let event = self.genius_say(event_of(person_kind), &[id], region, weight, text);
+        let event = self.genius_say(
+            event_of(person_kind),
+            &[id],
+            region,
+            weight,
+            text,
+            "a gift that found room to grow",
+        );
         if let Some(event) = event.filter(|_| weight == Weight::Notable && power > 0.9) {
             self.mark_key(id, event);
         }
@@ -1818,12 +1859,20 @@ impl History {
         };
         let mut words = self.words(civ, person, None);
         words.years = self.year - self.person(person).born_year;
+        let died_why = format!("a life of {} years came to its end", words.years);
         let first = self.dice.genius.below(3) as usize;
         let region = self.capital_region(civ);
         for step in 0..3 {
             let text = words.fill(set[(first + step) % 3], true);
             if self
-                .genius_say(event_of(person_kind), &[civ], region, Weight::Minor, text)
+                .genius_say(
+                    event_of(person_kind),
+                    &[civ],
+                    region,
+                    Weight::Minor,
+                    text,
+                    &died_why,
+                )
                 .is_some()
             {
                 return;
@@ -1854,10 +1903,17 @@ impl History {
         let first = self.dice.genius.below(set.len() as u32) as usize;
         let region = self.capital_region(civ);
         let weight = if wins { Weight::Notable } else { Weight::Minor };
+        let rising_why = if wins {
+            "a weak court could not stop the rising"
+        } else if exiled {
+            "the rising failed, but its leader escaped"
+        } else {
+            "the court was strong enough to crush the rising"
+        };
         for step in 0..set.len() {
             let text = words.fill(set[(first + step) % set.len()], true);
             if self
-                .genius_say(event::POLITICS, &[civ], region, weight, text)
+                .genius_say(event::POLITICS, &[civ], region, weight, text, rising_why)
                 .is_some()
             {
                 break;

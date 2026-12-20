@@ -433,6 +433,7 @@ impl History {
                 format!("Work on *{name}* stopped for good, and *{civ}* never took it up again."),
             ];
             self.narrate(event::CULTURE, &[project.civ], project.region, false, lines);
+            self.set_why(0, "the realm faltered before the work was done");
         }
     }
 
@@ -1186,6 +1187,7 @@ impl History {
             kind == site_kind::WONDER,
             lines,
         );
+        self.set_why(0, "neglect and war after its builders were gone");
     }
 }
 

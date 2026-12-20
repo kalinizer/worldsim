@@ -218,9 +218,15 @@ fn main() -> ExitCode {
     if let Ok(path) = env::var("DASHBOARD") {
         let shares: Vec<(String, f64)> = missed_by
             .iter()
-            .map(|(name, missed)| (name.to_string(), f64::from(count - missed) / f64::from(count)))
+            .map(|(name, missed)| {
+                (
+                    name.to_string(),
+                    f64::from(count - missed) / f64::from(count),
+                )
+            })
             .collect();
-        std::fs::write(&path, dashboard(&runs, &shares)).expect("the dashboard file can be written");
+        std::fs::write(&path, dashboard(&runs, &shares))
+            .expect("the dashboard file can be written");
         println!("\nDashboard written to {path}");
     }
     if passed {
@@ -245,11 +251,18 @@ fn dashboard(runs: &[(u32, Run)], shares: &[(String, f64)]) -> String {
     out.push_str(&format!(
         "<!doctype html><meta charset=utf-8><title>Tuning dashboard</title><body style=\"background:{SURFACE};color:{INK};font:14px system-ui;margin:24px\">"
     ));
-    out.push_str(&format!("<h1>Tuning dashboard: {} seeds, {} years each</h1>", runs.len(), YEARS));
+    out.push_str(&format!(
+        "<h1>Tuning dashboard: {} seeds, {} years each</h1>",
+        runs.len(),
+        YEARS
+    ));
     // Targets met.
     out.push_str("<h2>Seeds that meet each target</h2>");
     let width = 640.0;
-    let mut svg = format!("<svg width={width} height={} role=img aria-label=\"Targets met\">", shares.len() * 22 + 10);
+    let mut svg = format!(
+        "<svg width={width} height={} role=img aria-label=\"Targets met\">",
+        shares.len() * 22 + 10
+    );
     for (i, (name, share)) in shares.iter().enumerate() {
         let y = i as f64 * 22.0 + 4.0;
         let color = if *share >= 0.9 { ALLIED } else { WAR };
@@ -262,13 +275,19 @@ fn dashboard(runs: &[(u32, Run)], shares: &[(String, f64)]) -> String {
             share * 100.0
         ));
     }
-    svg.push_str(&format!("<line x1=500 x2=500 y1=0 y2={} stroke={MUTED} stroke-dasharray=3/></svg>", shares.len() * 22 + 10));
+    svg.push_str(&format!(
+        "<line x1=500 x2=500 y1=0 y2={} stroke={MUTED} stroke-dasharray=3/></svg>",
+        shares.len() * 22 + 10
+    ));
     out.push_str(&svg);
     // First year of each age against its window.
     out.push_str("<h2>First year each age was reached (bands: target windows)</h2>");
     let (from, to) = (-3_000.0, 2_500.0);
     let x = |year: f64| 140.0 + (year - from) / (to - from) * 480.0;
-    let mut svg = format!("<svg width={width} height={} role=img aria-label=\"Ages\">", AGES.len() * 26 + 10);
+    let mut svg = format!(
+        "<svg width={width} height={} role=img aria-label=\"Ages\">",
+        AGES.len() * 26 + 10
+    );
     for (i, (name, low, high)) in AGES.iter().enumerate() {
         let y = i as f64 * 26.0 + 6.0;
         svg.push_str(&format!(
@@ -279,7 +298,11 @@ fn dashboard(runs: &[(u32, Run)], shares: &[(String, f64)]) -> String {
         ));
         for (_, run) in runs {
             if let Some(year) = run.first[i] {
-                svg.push_str(&format!("<circle cx={:.1} cy={} r=3 fill={BRASS} opacity=.8/>", x(f64::from(year)), y + 8.0));
+                svg.push_str(&format!(
+                    "<circle cx={:.1} cy={} r=3 fill={BRASS} opacity=.8/>",
+                    x(f64::from(year)),
+                    y + 8.0
+                ));
             }
         }
     }
@@ -287,16 +310,33 @@ fn dashboard(runs: &[(u32, Run)], shares: &[(String, f64)]) -> String {
     out.push_str(&svg);
     // Live realms over time, one line per seed.
     out.push_str("<h2>Living realms over time, one line per seed</h2>");
-    let most = runs.iter().flat_map(|(_, r)| r.realms_by_decade.iter()).copied().max().unwrap_or(1).max(1) as f64;
-    let mut svg = format!("<svg width={width} height=220 role=img aria-label=\"Realms over time\"><line x1=40 x2=620 y1=200 y2=200 stroke={MUTED}/>");
+    let most = runs
+        .iter()
+        .flat_map(|(_, r)| r.realms_by_decade.iter())
+        .copied()
+        .max()
+        .unwrap_or(1)
+        .max(1) as f64;
+    let mut svg = format!(
+        "<svg width={width} height=220 role=img aria-label=\"Realms over time\"><line x1=40 x2=620 y1=200 y2=200 stroke={MUTED}/>"
+    );
     for (_, run) in runs {
         let points: Vec<String> = run
             .realms_by_decade
             .iter()
             .enumerate()
-            .map(|(i, &n)| format!("{:.1},{:.1}", 40.0 + i as f64 / run.realms_by_decade.len().max(1) as f64 * 580.0, 200.0 - n as f64 / most * 190.0))
+            .map(|(i, &n)| {
+                format!(
+                    "{:.1},{:.1}",
+                    40.0 + i as f64 / run.realms_by_decade.len().max(1) as f64 * 580.0,
+                    200.0 - n as f64 / most * 190.0
+                )
+            })
             .collect();
-        svg.push_str(&format!("<polyline points=\"{}\" fill=none stroke={BRASS} stroke-width=1 opacity=.5/>", points.join(" ")));
+        svg.push_str(&format!(
+            "<polyline points=\"{}\" fill=none stroke={BRASS} stroke-width=1 opacity=.5/>",
+            points.join(" ")
+        ));
     }
     svg.push_str(&format!("<text x=0 y=14 fill={MUTED} font-size=11>{most}</text><text x=0 y=200 fill={MUTED} font-size=11>0</text></svg>"));
     out.push_str(&svg);

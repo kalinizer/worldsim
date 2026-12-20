@@ -301,8 +301,10 @@ impl History {
         }
     }
 
-    fn bloc_say(&mut self, civs: &[u16], region: u16, major: bool, text: String) -> u32 {
-        self.log(event::DIPLOMACY, civs, region, major, text)
+    fn bloc_say(&mut self, civs: &[u16], region: u16, major: bool, text: String, why: &str) -> u32 {
+        let event = self.log(event::DIPLOMACY, civs, region, major, text);
+        self.set_why(0, why);
+        event
     }
 
     fn found(&mut self, kind: u8, name: String, members: Vec<u16>, plan: Plan) -> usize {
@@ -411,7 +413,7 @@ impl History {
                     format!("{name} came to an end.")
                 };
                 let region = self.civ(first).home;
-                self.bloc_say(&civs, region, false, text);
+                self.bloc_say(&civs, region, false, text, "its members drifted apart");
             }
         }
         let camps = self.blocs.camps;
@@ -506,7 +508,13 @@ impl History {
                         _ => format!("*{l}* let *{p}* govern itself again."),
                     };
                     let region = self.civ(puppet.civ).home;
-                    self.bloc_say(&[puppet.civ, puppet.lord], region, false, text);
+                    self.bloc_say(
+                        &[puppet.civ, puppet.lord],
+                        region,
+                        false,
+                        text,
+                        "the overlord's hold had lapsed",
+                    );
                 }
             }
         }
@@ -703,7 +711,13 @@ impl History {
         let mut civs = vec![giant];
         civs.extend(members.iter().take(3));
         let region = self.civ(giant).home;
-        self.bloc_say(&civs, region, true, text);
+        self.bloc_say(
+            &civs,
+            region,
+            true,
+            text,
+            "fear of one realm grown too large",
+        );
     }
 
     // ---- Leagues ----
@@ -783,7 +797,7 @@ impl History {
             };
             let civs: Vec<u16> = members.iter().copied().take(3).collect();
             let region = self.civ(founder).home;
-            self.bloc_say(&civs, region, false, text);
+            self.bloc_say(&civs, region, false, text, "merchants wanted open markets");
             return;
         }
     }
@@ -858,7 +872,13 @@ impl History {
                 Plan { until: 0, giant: 0 },
             );
             let region = self.civ(founder).home;
-            self.bloc_say(&members, region, true, text);
+            self.bloc_say(
+                &members,
+                region,
+                true,
+                text,
+                "friends who feared the same enemies",
+            );
             return;
         }
     }
@@ -978,7 +998,13 @@ impl History {
             ),
         };
         let region = self.civ(la).home;
-        let event = self.bloc_say(&[la, lb], region, true, text);
+        let event = self.bloc_say(
+            &[la, lb],
+            region,
+            true,
+            text,
+            "two great powers competing for the world",
+        );
         self.mark_key(la, event);
         self.mark_key(lb, event);
     }
@@ -1007,7 +1033,13 @@ impl History {
                 self.civ(leaders[k]).name
             );
             let region = self.civ(civ).home;
-            self.bloc_say(&[civ, leaders[k]], region, false, text);
+            self.bloc_say(
+                &[civ, leaders[k]],
+                region,
+                false,
+                text,
+                "it feared the other camp more",
+            );
             return;
         }
     }
@@ -1049,7 +1081,13 @@ impl History {
                     let name = plain(&self.blocs.blocs[union].name);
                     let text = format!("*{}* joined {name}.", self.civ(b).name);
                     let region = self.civ(b).home;
-                    self.bloc_say(&[b, a], region, false, text);
+                    self.bloc_say(
+                        &[b, a],
+                        region,
+                        false,
+                        text,
+                        "close ties of trade and peace",
+                    );
                     return;
                 }
             }
@@ -1094,7 +1132,13 @@ impl History {
                 Plan { until: 0, giant: 0 },
             );
             let region = self.civ(a).home;
-            self.bloc_say(&[a, b], region, true, text);
+            self.bloc_say(
+                &[a, b],
+                region,
+                true,
+                text,
+                "long friendship and shared trade",
+            );
             return;
         }
     }
@@ -1243,6 +1287,7 @@ impl History {
         };
         let region = self.civ(attacker).home;
         let epoch = self.log(event::WAR, &[attacker, defender], region, true, text);
+        self.set_why(0, "a war between two camps of allies");
         self.mark_epoch(epoch);
         self.mark_key(attacker, epoch);
         self.mark_key(defender, epoch);
@@ -1269,6 +1314,7 @@ impl History {
                         _ => format!("*{xn}* and *{yn}* took opposite sides in the {name}."),
                     };
                     self.log(event::WAR, &[x, y], self.civ(x).home, false, text);
+                    self.set_why(0, "its allies were already at war");
                 }
             }
         }
@@ -1347,6 +1393,14 @@ impl History {
         }
         let region = self.civ(civ).home;
         let event = self.log(event::WAR, &[civ, sides[k][0]], region, true, text);
+        self.set_why(
+            0,
+            if switch {
+                "the war turned against its side"
+            } else {
+                "it was tired of a war not its own"
+            },
+        );
         self.mark_key(civ, event);
     }
 
@@ -1393,6 +1447,7 @@ impl History {
             };
             let region = self.civ(lead).home;
             self.log(event::WAR, &[lead], region, true, text);
+            self.set_why(0, "no enemy was left standing");
             return;
         }
         let winner = if score[0] == score[1] {
@@ -1426,6 +1481,7 @@ impl History {
         }
         let region = self.civ(lead_w).home;
         self.log(event::WAR, &[lead_w, lead_l], region, true, text);
+        self.set_why(0, "years of war had worn both camps down");
         self.make_puppets(winners, losers);
         // The fighting leaves bitterness, but also tired people.
         for &a in &war.sides[0] {
@@ -1484,7 +1540,7 @@ impl History {
                 _ => format!("*{p}* kept its throne only by bowing to *{l}*."),
             };
             let region = self.civ(civ).home;
-            self.bloc_say(&[civ, lord], region, false, text);
+            self.bloc_say(&[civ, lord], region, false, text, "it lost the great war");
         }
     }
 
@@ -1523,6 +1579,14 @@ impl History {
             };
             let region = self.civ(civ).home;
             let event = self.log(event::WAR, &[civ], region, first, text);
+            self.set_why(
+                0,
+                if first {
+                    "new physics made the bomb possible"
+                } else {
+                    "a race to match its rivals' arms"
+                },
+            );
             if first {
                 self.mark_epoch(event);
             }
@@ -1620,6 +1684,7 @@ impl History {
         };
         let first = self.blocs.strikes == 0;
         let event = self.log(event::WAR, &[attacker, target], region, true, text);
+        self.set_why(0, "a war between powers armed with the bomb");
         if first {
             self.mark_epoch(event);
         }
@@ -1682,7 +1747,13 @@ impl History {
             text = "The nuclear powers signed an arms treaty.".to_owned();
         }
         let region = self.civ(first).home;
-        self.bloc_say(&signers, region, true, text);
+        self.bloc_say(
+            &signers,
+            region,
+            true,
+            text,
+            "fear of a war no one would survive",
+        );
     }
 
     fn refresh_fallout_food(&mut self) {

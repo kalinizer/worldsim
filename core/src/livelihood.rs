@@ -612,7 +612,15 @@ impl History {
                 format!("A {name} mine opened at {place}, and *{civ}* had ore to work."),
                 format!("Smiths in *{civ}* got their {name} from new pits at {place}."),
             ];
-            self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+            self.report_why(
+                event::ECONOMY,
+                &[owner],
+                r,
+                false,
+                &texts,
+                0,
+                "new ore found in the hills",
+            );
         }
     }
 
@@ -643,7 +651,15 @@ impl History {
                     "Diggers from all over *{civ}* swarmed to {place}, and tents became a town."
                 ),
             ];
-            self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+            self.report_why(
+                event::ECONOMY,
+                &[owner],
+                r,
+                false,
+                &texts,
+                0,
+                "gold found in the hills",
+            );
         }
     }
 
@@ -666,7 +682,15 @@ impl History {
                 ),
                 format!("Nothing was left to dig at {place}. *{town_name}* stood empty."),
             ];
-            self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+            self.report_why(
+                event::ECONOMY,
+                &[owner],
+                r,
+                false,
+                &texts,
+                0,
+                "the gold gave out",
+            );
             return;
         }
         if matches!(good, Good::Gold | Good::Coal | Good::Oil) && self.settled[slot] != 0 {
@@ -686,7 +710,15 @@ impl History {
             format!("Miners at {place} struck bare rock. The {name} was gone."),
             format!("The last {name} of {place} was dug, and its mines fell silent in *{civ}*."),
         ];
-        self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[owner],
+            r,
+            false,
+            &texts,
+            0,
+            "the seam was worked out",
+        );
     }
 
     fn maybe_spill(&mut self, r: u16, owner: u16) {
@@ -706,7 +738,15 @@ impl History {
             format!("Crude oil fouled the shore at {place}. *{civ}* closed its fishing grounds."),
             format!("A burst well off {place} killed the fish and birds, and *{civ}* paid for it."),
         ];
-        self.report_living(event::DISASTER, &[owner], r, false, &texts);
+        self.report_why(
+            event::DISASTER,
+            &[owner],
+            r,
+            false,
+            &texts,
+            0,
+            "a burst well on the coast",
+        );
     }
 
     /// The world's oil shocks: importers pay, exporters gain.
@@ -772,8 +812,15 @@ impl History {
         let mut named = vec![seller, a];
         named.extend(b);
         let home = self.civ(a).home;
-        if let Some(id) = self.report_living(event::ECONOMY, &named, home, first, &texts)
-            && first
+        if let Some(id) = self.report_why(
+            event::ECONOMY,
+            &named,
+            home,
+            first,
+            &texts,
+            0,
+            "an oil seller turned off the flow",
+        ) && first
         {
             self.mark_epoch(id);
         }
@@ -898,8 +945,19 @@ impl History {
         } else {
             vec![civ, giver]
         };
-        if let Some(id) = self.report_living(event::EXPLORATION, &named, home, first, &texts)
-            && first
+        if let Some(id) = self.report_why(
+            event::EXPLORATION,
+            &named,
+            home,
+            first,
+            &texts,
+            0,
+            if civ == giver {
+                "settlers overseas sent the crop home"
+            } else {
+                "a new crop passed between neighbors"
+            },
+        ) && first
         {
             self.mark_epoch(id);
         }
@@ -994,7 +1052,15 @@ impl History {
             format!("The great catch off {place} failed. Overfishing ruined the boats of *{civ}*."),
             format!("Nets came up empty off {place}, and fishing towns in *{civ}* went hungry."),
         ];
-        self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[owner],
+            r,
+            false,
+            &texts,
+            0,
+            "too many boats for too few fish",
+        );
     }
 
     /// Stored grain carries a town through drought and blight.
@@ -1032,7 +1098,15 @@ impl History {
             format!("Grain stored in *{town}* saved the city when the rains failed."),
             format!("The drought hurt *{civ}*, but the full granaries of *{town}* held."),
         ];
-        self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[owner],
+            r,
+            false,
+            &texts,
+            0,
+            "grain stored against a drought",
+        );
     }
 
     /// Walled towns shut their gates while plague rages next door.
@@ -1073,7 +1147,15 @@ impl History {
                 ),
                 format!("*{civ}* closed *{town}* to all outsiders until the sickness passed."),
             ];
-            self.report_living(event::DISASTER, &[owner], r as u16, false, &texts);
+            self.report_why(
+                event::DISASTER,
+                &[owner],
+                r as u16,
+                false,
+                &texts,
+                0,
+                "plague in the lands nearby",
+            );
         }
     }
 
@@ -1266,7 +1348,15 @@ impl History {
                 format!("Steep hills at {place} became stairs of fields in *{civ}*."),
             ],
         };
-        self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[owner],
+            r,
+            false,
+            &texts,
+            0,
+            "more land to feed more mouths",
+        );
     }
 
     fn tell_silting(&mut self, r: u16, owner: u16) {
@@ -1280,7 +1370,15 @@ impl History {
             format!("Nobody kept the ditches at {place}. Its fields in *{civ}* went dry."),
             format!("Unrest left the canals of {place} to choke with silt in *{civ}*."),
         ];
-        self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[owner],
+            r,
+            false,
+            &texts,
+            0,
+            "no money or peace to keep the canals",
+        );
     }
 
     fn tell_mill(&mut self, r: u16, owner: u16) {
@@ -1296,7 +1394,15 @@ impl History {
             format!("A mill wheel was set in the stream at {place} in *{civ}*."),
             format!("Millers of *{civ}* harnessed the river at {place}."),
         ];
-        self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[owner],
+            r,
+            false,
+            &texts,
+            0,
+            "a stream strong enough to turn a wheel",
+        );
     }
 
     fn tell_fleet(&mut self, r: u16, owner: u16) {
@@ -1310,7 +1416,15 @@ impl History {
             format!("Boats of {place} fished far from shore, and *{civ}* grew."),
             format!("Fishers of *{civ}* built a fleet at {place} and filled the markets."),
         ];
-        self.report_living(event::ECONOMY, &[owner], r, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[owner],
+            r,
+            false,
+            &texts,
+            0,
+            "rich waters close to a good harbor",
+        );
     }
 
     fn tell_dam(&mut self, r: u16, owner: u16) {
@@ -1325,7 +1439,15 @@ impl History {
             format!("*{civ}* dammed the river at {place} and built a power station."),
             format!("The river at {place} was dammed, and turbines hummed for *{civ}*."),
         ];
-        self.report_living(event::ECONOMY, &[owner], r, first, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[owner],
+            r,
+            first,
+            &texts,
+            0,
+            "a river strong enough for turbines",
+        );
     }
 
     // ---- What a region yields ----
@@ -1458,7 +1580,15 @@ impl History {
             format!("The first hospital of *{civ}* took in the poor and the dying at *{town}*."),
             format!("A house of healing opened in *{town}*, and *{civ}* paid its physicians."),
         ];
-        self.report_living(event::CULTURE, &[id], region, first, &texts);
+        self.report_why(
+            event::CULTURE,
+            &[id],
+            region,
+            first,
+            &texts,
+            0,
+            "the sick needed a place to be nursed",
+        );
     }
 
     fn tell_lore(&mut self, id: u16, bit: u16, first: bool) {
@@ -1517,8 +1647,15 @@ impl History {
             event::DISCOVERY
         };
         let epoch = first && matches!(bit, VACCINES | FERTILIZER | ANTIBIOTICS);
-        if let Some(event) = self.report_living(kind, &[id], home, first, &texts)
-            && epoch
+        if let Some(event) = self.report_why(
+            kind,
+            &[id],
+            home,
+            first,
+            &texts,
+            0,
+            "new knowledge from its scholars",
+        ) && epoch
         {
             self.mark_epoch(event);
         }
@@ -1544,7 +1681,15 @@ impl History {
                 format!("Engineers in *{civ}* piped clean water to every street."),
             ]
         };
-        self.report_living(event::CULTURE, &[id], home, false, &texts);
+        self.report_why(
+            event::CULTURE,
+            &[id],
+            home,
+            false,
+            &texts,
+            0,
+            "cholera in crowded cities",
+        );
     }
 
     /// Vaccines spread, antibiotics wear out, and old societies stop having children.
@@ -1598,7 +1743,15 @@ impl History {
             format!("Half the children of *{civ}* had been vaccinated, and the old fevers faded."),
             format!("Vaccine drives in *{civ}* reached half its people. Outbreaks grew rare."),
         ];
-        self.report_living(event::CULTURE, &[id], home, false, &texts);
+        self.report_why(
+            event::CULTURE,
+            &[id],
+            home,
+            false,
+            &texts,
+            0,
+            "years of vaccine drives",
+        );
     }
 
     fn tell_resistance(&mut self, id: u16) {
@@ -1609,7 +1762,15 @@ impl History {
             format!("Doctors in *{civ}* warned that common infections no longer yielded to drugs."),
             format!("Overused antibiotics stopped working on the sick of *{civ}*."),
         ];
-        self.report_living(event::DISCOVERY, &[id], home, false, &texts);
+        self.report_why(
+            event::DISCOVERY,
+            &[id],
+            home,
+            false,
+            &texts,
+            0,
+            "antibiotics given too freely",
+        );
     }
 
     fn tell_aging(&mut self, id: u16) {
@@ -1622,7 +1783,15 @@ impl History {
             format!("Schools closed across *{civ}* as its people lived long and had few children."),
             format!("The people of *{civ}* lived longer than ever, and the young were too few."),
         ];
-        self.report_living(event::CULTURE, &[id], home, false, &texts);
+        self.report_why(
+            event::CULTURE,
+            &[id],
+            home,
+            false,
+            &texts,
+            0,
+            "long lives and few children",
+        );
     }
 
     /// A realm that has seen plague learns to hold ships back at its ports.
@@ -1681,7 +1850,15 @@ impl History {
             ],
         };
         let home = island.unwrap_or(self.civ(id).home);
-        self.report_living(event::DISASTER, &[id], home, false, &texts);
+        self.report_why(
+            event::DISASTER,
+            &[id],
+            home,
+            false,
+            &texts,
+            0,
+            "sickness arriving on ships",
+        );
     }
 
     /// Sailors die of bad food until someone learns to feed them.
@@ -1700,7 +1877,15 @@ impl History {
                 format!("*{civ}* put lemons and limes in its ships' stores, and the scurvy ended."),
                 format!("Ship surgeons of *{civ}* cured scurvy with citrus juice."),
             ];
-            self.report_living(event::DISCOVERY, &[id], home, false, &texts);
+            self.report_why(
+                event::DISCOVERY,
+                &[id],
+                home,
+                false,
+                &texts,
+                0,
+                "scurvy on the long voyages",
+            );
         } else if self.dice.livelihood.chance(careful) {
             let year = self.year;
             let b = &mut self.livelihood.books[id as usize];
@@ -1715,7 +1900,15 @@ impl History {
                 ),
                 format!("Bad food and scurvy crippled the ships of *{civ}*."),
             ];
-            self.report_living(event::EXPLORATION, &[id], home, false, &texts);
+            self.report_why(
+                event::EXPLORATION,
+                &[id],
+                home,
+                false,
+                &texts,
+                0,
+                "months at sea without fresh food",
+            );
         }
     }
 
@@ -1766,7 +1959,15 @@ impl History {
                 capital(&dead)
             ),
         ];
-        self.report_living(event::DISASTER, &[id], region, false, &texts);
+        self.report_why(
+            event::DISASTER,
+            &[id],
+            region,
+            false,
+            &texts,
+            0,
+            "bad water in crowded towns",
+        );
     }
 
     /// Hungry realms grow restless. Counted from how many people the land cannot feed.
@@ -1857,7 +2058,15 @@ impl History {
             ),
             format!("*{civ}* lived off its mines, and rivals plotted for the spoils."),
         ];
-        self.report_living(event::ECONOMY, &[id], home, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[id],
+            home,
+            false,
+            &texts,
+            0,
+            "a realm living off its mines",
+        );
     }
 
     // ---- Every few years ----
@@ -1939,7 +2148,15 @@ impl History {
                 "Salted fish and meat kept through winter in *{civ}*, and salt was worth its weight."
             ),
         ];
-        self.report_living(event::ECONOMY, &[id], home, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[id],
+            home,
+            false,
+            &texts,
+            0,
+            "salt was scarce and everyone needed it",
+        );
     }
 
     fn check_timber(&mut self, id: u16) {
@@ -1968,7 +2185,15 @@ impl History {
                 "Charcoal burners stripped the hills of *{civ}*, and timber had to be shipped in."
             ),
         ];
-        self.report_living(event::ECONOMY, &[id], home, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[id],
+            home,
+            false,
+            &texts,
+            0,
+            "forests felled faster than they grew",
+        );
     }
 
     /// Whale oil lights the lamps until oil from the ground replaces it.
@@ -2026,7 +2251,19 @@ impl History {
                 format!("Whaling ended in *{civ}*: the seas were empty and oil was cheaper."),
             ]
         };
-        self.report_living(event::ECONOMY, &[id], home, false, &texts);
+        self.report_why(
+            event::ECONOMY,
+            &[id],
+            home,
+            false,
+            &texts,
+            0,
+            if start {
+                "lamps needed oil and whales were plenty"
+            } else {
+                "empty seas and cheaper oil"
+            },
+        );
     }
 
     // ---- Rivers, pastures and herds ----
@@ -2100,7 +2337,19 @@ impl History {
                 format!("Herders of *{a}* and *{b}* clashed at the river by {place} for water."),
             ]
         };
-        self.report_living(event::DIPLOMACY, &[key.0, key.1], region, false, &texts);
+        self.report_why(
+            event::DIPLOMACY,
+            &[key.0, key.1],
+            region,
+            false,
+            &texts,
+            0,
+            if dam {
+                "a dam upstream took the water"
+            } else {
+                "wells failing in a dry spell"
+            },
+        );
     }
 
     /// Herders let their flocks into a farmer's fields, and the border heats up.
@@ -2156,7 +2405,15 @@ impl History {
                     "*{farm_name}* fenced its fields at {place}, and the herders of *{herd_name}* tore it down."
                 ),
             ];
-            self.report_living(event::DIPLOMACY, &[herd, farm], focus, false, &texts);
+            self.report_why(
+                event::DIPLOMACY,
+                &[herd, farm],
+                focus,
+                false,
+                &texts,
+                0,
+                "herders and farmers sharing the same land",
+            );
         }
     }
 
@@ -2200,7 +2457,15 @@ impl History {
                         "Sickness came from the animals kept near {place}, and spread among *{civ}*."
                     ),
                 ];
-                self.report_living(event::DISASTER, &[owner], r, false, &texts);
+                self.report_why(
+                    event::DISASTER,
+                    &[owner],
+                    r,
+                    false,
+                    &texts,
+                    0,
+                    "fever passing from cattle to people",
+                );
             }
             return;
         }

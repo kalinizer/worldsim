@@ -258,7 +258,14 @@ impl History {
                     "Snow sealed the grass at {place}, and the *{name}* watched the herds die."
                 ),
             ];
-            self.nomad_story(event::DISASTER, &[id], winter, false, texts);
+            self.nomad_story(
+                event::DISASTER,
+                &[id],
+                winter,
+                false,
+                texts,
+                "an icy winter on the open steppe",
+            );
         }
     }
 
@@ -350,7 +357,14 @@ impl History {
                 ),
                 format!("*{lost}* lost the harvest of {place} to the *{name}* horsemen."),
             ];
-            self.nomad_story(event::WAR, &[id, victim], target, false, texts);
+            self.nomad_story(
+                event::WAR,
+                &[id, victim],
+                target,
+                false,
+                texts,
+                "the herds needed grain and the farms had it",
+            );
         }
     }
 
@@ -399,7 +413,14 @@ impl History {
                 format!("The *{name}* sold their last mares and took up farming at {place}."),
                 format!("Squeezed by the plowland, the *{name}* herders settled at {place}."),
             ];
-            self.nomad_story(event::CULTURE, &[id], home, false, texts);
+            self.nomad_story(
+                event::CULTURE,
+                &[id],
+                home,
+                false,
+                texts,
+                "plowland crowded out the pastures",
+            );
         }
     }
 
@@ -422,7 +443,14 @@ impl History {
             format!("The last free herders of the *{name}* gave up their horses to *{lord_name}*."),
         ];
         self.herd_said(told::SQUEEZED, lord, 0);
-        self.nomad_story(event::COLLAPSE, &[id, lord], home, false, texts);
+        self.nomad_story(
+            event::COLLAPSE,
+            &[id, lord],
+            home,
+            false,
+            texts,
+            "a stronger realm closed in on the herders",
+        );
     }
 
     // ---- Confederations ----
@@ -548,6 +576,7 @@ impl History {
         let mut named = vec![lead];
         named.extend(&kin);
         let event = self.log(event::POLITICS, &named, home, true, text);
+        self.set_why(0, "a strong khan brought the clans together");
         self.mark_key(lead, event);
     }
 
@@ -616,7 +645,14 @@ impl History {
                     "*{name}* sent its horsemen against the walls of *{lost}*, starting at {place}."
                 ),
             ];
-            self.nomad_story(event::WAR, &[id, victim], focus, major, texts);
+            self.nomad_story(
+                event::WAR,
+                &[id, victim],
+                focus,
+                major,
+                texts,
+                "a united host looking for plunder",
+            );
         }
     }
 
@@ -661,7 +697,14 @@ impl History {
                         "*{heir_name}* won the horsetail standard of the *{name}* from his rivals."
                     ),
                 ];
-                self.nomad_story(event::POLITICS, &[id], home, false, texts);
+                self.nomad_story(
+                    event::POLITICS,
+                    &[id],
+                    home,
+                    false,
+                    texts,
+                    "the old khan died",
+                );
             }
         } else {
             self.nomads.confederations.remove(&id);
@@ -674,7 +717,14 @@ impl History {
                 ),
             ];
             self.herd_said(told::FELL, id, 0);
-            self.nomad_story(event::COLLAPSE, &[id], home, major, texts);
+            self.nomad_story(
+                event::COLLAPSE,
+                &[id],
+                home,
+                major,
+                texts,
+                "no one could hold the clans together",
+            );
             self.collapse(id);
         }
     }
@@ -716,7 +766,14 @@ impl History {
             ]
         };
         self.herd_said(told::SETTLED, id, 0);
-        self.nomad_story(event::CULTURE, &[id], home, major, texts);
+        self.nomad_story(
+            event::CULTURE,
+            &[id],
+            home,
+            major,
+            texts,
+            "conquerors settling among the farmers",
+        );
     }
 
     // ---- Help ----
@@ -755,9 +812,11 @@ impl History {
         region: u16,
         major: bool,
         texts: Vec<String>,
+        why: &str,
     ) {
         if let Some(text) = self.pick_text(&texts) {
             self.log(kind, civs, region, major, text);
+            self.set_why(0, why);
         }
     }
 

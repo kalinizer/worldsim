@@ -20,10 +20,26 @@ pub struct EraTick {
 /// 0008: the era tick table, oldest era first. All rows are one year until the switch to
 /// shorter ticks is decided; the rows name the eras the plan in WORLD_SIM.md Part 3 uses.
 pub const ERA_TICKS: [EraTick; 4] = [
-    EraTick { from_year: START_YEAR, twelfths: 12, name: "Deep past" },
-    EraTick { from_year: -800, twelfths: 12, name: "Classical" },
-    EraTick { from_year: 1_500, twelfths: 12, name: "Early modern" },
-    EraTick { from_year: 1_900, twelfths: 12, name: "Modern" },
+    EraTick {
+        from_year: START_YEAR,
+        twelfths: 12,
+        name: "Deep past",
+    },
+    EraTick {
+        from_year: -800,
+        twelfths: 12,
+        name: "Classical",
+    },
+    EraTick {
+        from_year: 1_500,
+        twelfths: 12,
+        name: "Early modern",
+    },
+    EraTick {
+        from_year: 1_900,
+        twelfths: 12,
+        name: "Modern",
+    },
 ];
 
 /// 0007: the length of the tick that starts in `year`, in twelfths of a year.

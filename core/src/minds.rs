@@ -127,6 +127,7 @@ impl History {
                 _ => format!("A quarrel over {place} worsened the mood between *{a}* and *{b}*."),
             };
             self.log(event::DIPLOMACY, &[key.0, key.1], focus, false, text);
+            self.set_why(0, "friction along a shared border");
         }
     }
 
@@ -305,6 +306,14 @@ impl History {
             _ => return,
         };
         self.log(event::DIPLOMACY, &[id, about], focus, false, text);
+        self.set_why(
+            0,
+            if kind == plan::CONQUER {
+                "a court hungry for land"
+            } else {
+                "fear of a stronger neighbor"
+            },
+        );
     }
 
     // ---- What the other systems ask ----

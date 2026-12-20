@@ -540,7 +540,15 @@ impl History {
                 _ => format!("*{civ}* crowned *{name}*, a ruler of great promise."),
             };
             let big = scan.regions[id as usize] >= 10;
-            self.speak(&[id], region, false, if big { 0.5 } else { 0.0 }, text);
+            self.speak_why(
+                &[id],
+                region,
+                false,
+                if big { 0.5 } else { 0.0 },
+                text,
+                0,
+                "the heir was known for great skill",
+            );
         }
     }
 
@@ -717,7 +725,15 @@ impl History {
                 _ => format!("*{name}* has ruled *{civ}* for fifty years."),
             };
             let region = self.civ(id).home;
-            self.speak(&[id], region, false, 0.12, text);
+            self.speak_why(
+                &[id],
+                region,
+                false,
+                0.12,
+                text,
+                0,
+                "a long life and a steady throne",
+            );
         }
         if (self.year + i32::from(id)) % 5 != 0 {
             return;
@@ -1330,7 +1346,15 @@ impl History {
             };
             let region = self.pacts[&(a, b)].focus;
             self.envoys_wed(a, b);
-            self.speak(&[a, b], region, false, 0.12, text);
+            self.speak_why(
+                &[a, b],
+                region,
+                false,
+                0.12,
+                text,
+                0,
+                "a marriage to seal the peace",
+            );
         }
     }
 }

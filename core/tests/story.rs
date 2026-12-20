@@ -5,8 +5,18 @@ use world_sim_core::Sim;
 
 const YEARS: u32 = 4_000;
 
+/// Notes, chapters, events, arcs, the prologue and the state hash.
+type Told = (
+    Vec<Value>,
+    Vec<Value>,
+    Vec<Value>,
+    Vec<Value>,
+    Option<String>,
+    String,
+);
+
 /// Runs a world, taking changes every `every` years, and returns everything the story said.
-fn story_of(seed: u32, every: u32) -> (Vec<Value>, Vec<Value>, Vec<Value>, Vec<Value>, Option<String>, String) {
+fn story_of(seed: u32, every: u32) -> Told {
     let mut sim = Sim::new(seed);
     let mut notes = Vec::new();
     let mut chapters = Vec::new();
@@ -36,14 +46,24 @@ fn story_of(seed: u32, every: u32) -> (Vec<Value>, Vec<Value>, Vec<Value>, Vec<V
     }
     take(&mut sim);
     let hash = sim.state_hash();
-    (notes, chapters, events, arcs.into_values().collect(), prologue, hash)
+    (
+        notes,
+        chapters,
+        events,
+        arcs.into_values().collect(),
+        prologue,
+        hash,
+    )
 }
 
 #[test]
 fn the_story_is_told_and_changes_no_history() {
     let (notes, chapters, events, arcs, prologue, hash) = story_of(42, 1);
     let prologue = prologue.expect("a prologue at the start");
-    assert!(prologue.contains('*'), "the prologue names the world: {prologue}");
+    assert!(
+        prologue.contains('*'),
+        "the prologue names the world: {prologue}"
+    );
 
     // 0832: one chapter per hundred years, each with a title, an era and a summary.
     assert_eq!(chapters.len(), (YEARS / 100) as usize);
@@ -51,29 +71,49 @@ fn the_story_is_told_and_changes_no_history() {
         assert_eq!(chapter["index"].as_u64().unwrap(), i as u64 + 1);
         assert!(!chapter["title"].as_str().unwrap().is_empty());
         assert!(!chapter["era"].as_str().unwrap().is_empty());
-        assert!(chapter["summary"].as_array().unwrap().len() >= 2, "{chapter}");
+        assert!(
+            chapter["summary"].as_array().unwrap().len() >= 2,
+            "{chapter}"
+        );
         assert!(chapter["picks"].as_array().unwrap().len() <= 3);
     }
     let late = &chapters[chapters.len() - 1];
-    assert!(!late["cast"].as_array().unwrap().is_empty(), "late chapters have a cast");
-    assert_eq!(late["picks"].as_array().unwrap().len(), 3, "three people worth following");
+    assert!(
+        !late["cast"].as_array().unwrap().is_empty(),
+        "late chapters have a cast"
+    );
+    assert_eq!(
+        late["picks"].as_array().unwrap().len(),
+        3,
+        "three people worth following"
+    );
 
     // 0013: every event carries a score.
     for event in &events {
         let score = event["importance"].as_u64().unwrap();
         assert!((1..=100).contains(&score), "{event}");
     }
-    let big = events.iter().filter(|e| e["importance"].as_u64().unwrap() >= 70).count();
-    assert!(big * 5 < events.len(), "few events are big: {big} of {}", events.len());
+    let big = events
+        .iter()
+        .filter(|e| e["importance"].as_u64().unwrap() >= 70)
+        .count();
+    assert!(
+        big * 5 < events.len(),
+        "few events are big: {big} of {}",
+        events.len()
+    );
 
     // Notes of several kinds: omens, obituaries, prophecies.
-    let kinds: std::collections::BTreeSet<u64> = notes.iter().map(|n| n["kind"].as_u64().unwrap()).collect();
+    let kinds: std::collections::BTreeSet<u64> =
+        notes.iter().map(|n| n["kind"].as_u64().unwrap()).collect();
     for kind in [0, 1, 2] {
         assert!(kinds.contains(&kind), "note kind {kind} missing: {kinds:?}");
     }
     // 0574, 0575: generals who win wars are remembered by name.
     assert!(
-        notes.iter().any(|n| n["kind"] == 4 && !n["persons"].as_array().unwrap().is_empty()),
+        notes
+            .iter()
+            .any(|n| n["kind"] == 4 && !n["persons"].as_array().unwrap().is_empty()),
         "a general's victory is a legend"
     );
     for note in &notes {
@@ -85,7 +125,8 @@ fn the_story_is_told_and_changes_no_history() {
 
     // Arcs: titled, dated and ending after they start.
     assert!(arcs.len() >= 5, "only {} arcs", arcs.len());
-    let kinds: std::collections::BTreeSet<u64> = arcs.iter().map(|a| a["kind"].as_u64().unwrap()).collect();
+    let kinds: std::collections::BTreeSet<u64> =
+        arcs.iter().map(|a| a["kind"].as_u64().unwrap()).collect();
     assert!(kinds.contains(&0), "war arcs: {kinds:?}");
     for arc in &arcs {
         let start = arc["startYear"].as_i64().unwrap();

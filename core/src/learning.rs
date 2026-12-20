@@ -344,6 +344,7 @@ impl History {
         if self.dice.paths.chance(0.4) {
             let text = path_text(new, &name, self.dice.paths.below(3));
             self.log(event::CULTURE, &[id], home, false, text);
+            self.set_why(0, "what its lands and neighbors favored");
         }
     }
 

@@ -391,6 +391,14 @@ impl History {
                     },
                 };
                 self.log(event::WAR, &[winner, loser], region, false, text);
+                self.set_why(
+                    self.trace_of(trace::WAR, pair_key(winner, loser), 400),
+                    if walled {
+                        "a long siege in a war"
+                    } else {
+                        "the war swept over the town"
+                    },
+                );
             }
         }
         // With no town left, or only scraps of land, the realm is finished.

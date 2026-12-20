@@ -501,6 +501,9 @@ impl History {
             }
             text
         });
+        if event.is_some() {
+            self.set_why(0, "pressure under the mountain broke loose");
+        }
         if let (Some(event), Some(radius)) = (event, great)
             && radius >= self.disasters.greatest
         {
@@ -623,7 +626,7 @@ impl History {
         let late = self.civ(civs[0]).age >= age::SAIL;
         let lost = count(total);
         let variant = self.dice.disasters.below(3);
-        self.report(&civs, center, false, |names| match (quake, late, variant) {
+        let told = self.report(&civs, center, false, |names| match (quake, late, variant) {
             (true, false, 0) => format!("An earthquake shook {place}, and {lost} died in {names}."),
             (true, false, 1) => {
                 format!("The ground split near {place}, and {names} buried {lost}.")
@@ -657,6 +660,16 @@ impl History {
                 format!("Waves tore through the harbors of {place}, drowning {lost} of {names}.")
             }
         });
+        if told.is_some() {
+            self.set_why(
+                0,
+                if quake {
+                    "the plates of the earth slipped"
+                } else {
+                    "a quake beneath the sea"
+                },
+            );
+        }
     }
 
     // ---- Locusts ----
@@ -705,13 +718,16 @@ impl History {
         }
         let place = self.region_name(center).to_owned();
         let variant = self.dice.disasters.below(3);
-        self.report(&civs, center, false, |names| match variant {
+        let told = self.report(&civs, center, false, |names| match variant {
             0 => format!("Locusts came to {place}, and the fields of {names} were eaten bare."),
             1 => format!("A swarm of locusts settled on {place}, and {names} lost the harvest."),
             _ => {
                 format!("The crops around {place} were eaten by locusts, and {names} went hungry.")
             }
         });
+        if told.is_some() {
+            self.set_why(0, "warm wet years let the locusts breed");
+        }
     }
 
     // ---- Cattle plagues ----
@@ -764,11 +780,14 @@ impl History {
         }
         let place = self.region_name(center).to_owned();
         let variant = self.dice.disasters.below(3);
-        self.report(&civs, center, false, |names| match variant {
+        let told = self.report(&civs, center, false, |names| match variant {
             0 => format!("A cattle plague struck the herds of {names} near {place}."),
             1 => format!("Cattle plague spread through the herds of {names} around {place}."),
             _ => format!("The cattle plague reached {place}, and the herds of {names} sickened."),
         });
+        if told.is_some() {
+            self.set_why(0, "herds crowded together on shared pastures");
+        }
     }
 
     // ---- Plagues ----

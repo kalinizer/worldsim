@@ -349,6 +349,7 @@ impl History {
             ),
         };
         self.log(event::EXPLORATION, &[heir, old], home, false, text);
+        self.set_why(0, "its home world was lost");
     }
 
     // ---- Launch pads and satellites ----
@@ -381,6 +382,7 @@ impl History {
                 _ => format!("The first rockets of *{civ}* stood on *{name}*, near the equator."),
             };
             self.log(event::EXPLORATION, &[id], region, false, text);
+            self.set_why(0, "rockets needed a place to rise from");
         }
     }
 
@@ -465,6 +467,7 @@ impl History {
                 ),
             };
             let event = self.log(event::EXPLORATION, &[id], home, true, text);
+            self.set_why(0, "rockets strong enough to reach orbit");
             self.mark_epoch(event);
             self.mark_key(id, event);
         } else if number == 1 || total.is_multiple_of(10) {
@@ -476,6 +479,7 @@ impl History {
                 )
             };
             self.log(event::EXPLORATION, &[id], home, false, text);
+            self.set_why(0, "rockets strong enough to reach orbit");
         }
     }
 
@@ -615,6 +619,7 @@ impl History {
             format!("*{lead}* began work on {what}.")
         };
         self.log(event::EXPLORATION, &civs, home, false, text);
+        self.set_why(0, "a rival racing for the same goal");
     }
 
     fn setback(&mut self, p: &Project) {
@@ -641,6 +646,7 @@ impl History {
                 ),
             };
             self.log(event::EXPLORATION, &[p.lead], home, true, text);
+            self.set_why(0, "rockets are dangerous to fly");
             return;
         }
         let text = match self.dice.space.below(3) {
@@ -649,6 +655,7 @@ impl History {
             _ => format!("Bad welds grounded the fleet of *{lead}*, and {what} had to wait."),
         };
         self.log(event::EXPLORATION, &[p.lead], home, false, text);
+        self.set_why(0, "rockets are dangerous to build");
     }
 
     fn finish_project(&mut self, p: &Project) {
@@ -688,6 +695,7 @@ impl History {
                     )
                 };
                 let event = self.log(event::EXPLORATION, &civs, home, true, text);
+                self.set_why(0, "years of work in orbit paid off");
                 self.mark_key(winner, event);
             }
             MOON_BASE | MARS => {
@@ -734,6 +742,7 @@ impl History {
                     ),
                 };
                 let event = self.log(event::EXPLORATION, &civs, home, true, text);
+                self.set_why(0, "years of work toward the Moon paid off");
                 self.mark_key(winner, event);
                 if !moon {
                     self.mark_epoch(event);
@@ -784,6 +793,7 @@ impl History {
         };
         self.person_mut(hero).note = note.to_owned();
         let event = self.log(event::EXPLORATION, &[winner], home, true, text);
+        self.set_why(0, "years of work in the space race paid off");
         self.mark_key(winner, event);
         if step == MOON {
             self.mark_epoch(event);
@@ -801,6 +811,7 @@ impl History {
             grouped(people)
         );
         let event = self.log(event::EXPLORATION, &[winner], home, true, text);
+        self.set_why(0, "the world could now leave its home");
         self.mark_key(winner, event);
         if self.space.ships == 0 {
             self.mark_epoch(event);
@@ -862,6 +873,7 @@ impl History {
             }
         };
         let event = self.log(event::EXPLORATION, &[id], home, first, text);
+        self.set_why(0, "metals and water were scarce at home");
         if first {
             self.mark_epoch(event);
             self.mark_key(id, event);
@@ -920,6 +932,7 @@ impl History {
             }
         };
         let event = self.log(event::EXPLORATION, &[id], home, first, text);
+        self.set_why(0, "endless sunlight in orbit");
         if first {
             self.mark_epoch(event);
             self.mark_key(id, event);
@@ -969,6 +982,7 @@ impl History {
             ),
         };
         self.log(event::POLITICS, &[civ], home, false, text);
+        self.set_why(0, "a colony far away that paid taxes");
     }
 
     fn colony_answer(&mut self, index: usize) {
@@ -996,6 +1010,14 @@ impl History {
             }
         };
         self.log(event::POLITICS, &[civ], home, false, text);
+        self.set_why(
+            0,
+            if grant {
+                "a steady government willing to let go"
+            } else {
+                "fear of losing the colony"
+            },
+        );
     }
 
     fn colony_news(&mut self, index: usize) {
@@ -1025,6 +1047,7 @@ impl History {
                 ),
             };
             self.log(event::EXPLORATION, &[civ], home, true, text);
+            self.set_why(0, "life far from home is fragile");
         } else if year - news > 10 && self.dice.space.chance(0.015) {
             self.space.colonies[index].last_news = year;
             let count = grouped((people as u32 / 10 * 10).max(10));
@@ -1036,6 +1059,7 @@ impl History {
                 ),
             };
             self.log(event::EXPLORATION, &[civ], home, false, text);
+            self.set_why(0, "the colony kept growing");
         }
     }
 
@@ -1091,6 +1115,7 @@ impl History {
         };
         let major = self.space.movements == 0;
         self.log(event::CULTURE, &[origin], home, major, text);
+        self.set_why(0, "a world joined by screens");
         self.space.movements += 1;
         self.space.movement = Some(Movement {
             name,
@@ -1158,6 +1183,7 @@ impl History {
         if movement.logged < 2 {
             movement.logged += 1;
             self.log(event::POLITICS, &[id], home, mood.1 < -0.09, text);
+            self.set_why(0, "old grievances and a weak government");
         }
     }
 
@@ -1205,6 +1231,7 @@ impl History {
                     text = "The global web went live.".to_owned();
                 }
                 let event = self.log(event::CULTURE, &[top, second], home, true, text);
+                self.set_why(0, "cables and satellites joined the world");
                 self.mark_epoch(event);
             }
             return;
@@ -1227,6 +1254,7 @@ impl History {
                 ),
             };
             self.log(event::POLITICS, &[who], at, false, text);
+            self.set_why(0, "secrets spread fast on the web");
             set = Some(0);
         } else if !bit(1) && self.civ(top).knowledge >= 6.35 && draw < 0.05 {
             let text = match self.dice.space.below(3) {
@@ -1241,6 +1269,7 @@ impl History {
                 ),
             };
             let event = self.log(event::CULTURE, &[top], home, true, text);
+            self.set_why(0, "decades of work on computing machines");
             self.mark_epoch(event);
             set = Some(1);
         } else if !bit(2) && since >= 25 && draw < 0.04 {
@@ -1256,6 +1285,7 @@ impl History {
                 ),
             };
             self.log(event::CULTURE, &[top], home, false, text);
+            self.set_why(0, "fear of a famine or war to come");
             set = Some(2);
         } else if !bit(3)
             && space.satellites > 0
@@ -1274,6 +1304,7 @@ impl History {
                 ),
             };
             self.log(event::EXPLORATION, &[top, second], home, false, text);
+            self.set_why(0, "listeners pointing dishes at the sky");
             self.space.alarm = year;
             set = Some(3);
         } else if bit(3) && !bit(4) && year - space.alarm >= 120 && draw < 0.02 {
@@ -1281,6 +1312,7 @@ impl History {
                 "A burst of radio waves crossed the sky above *{name}*, and no one has ever explained it."
             );
             self.log(event::EXPLORATION, &[top], home, false, text);
+            self.set_why(0, "listeners pointing dishes at the sky");
             set = Some(4);
         }
         if let Some(bit) = set {

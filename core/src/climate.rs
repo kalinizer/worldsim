@@ -512,6 +512,22 @@ impl History {
         };
         let major = matches!(new, climate_era::ICE_AGE | climate_era::OVERHEATED);
         let id = self.log(event::DISASTER, &[civ], home, major, text);
+        self.set_why(
+            0,
+            match new {
+                climate_era::ICE_AGE => "the world's long cold cycle deepened",
+                climate_era::COLD => {
+                    if old == climate_era::ICE_AGE {
+                        "the long cold cycle began to lift"
+                    } else {
+                        "the world's slow climate cycle turned cold"
+                    }
+                }
+                climate_era::WARM => "the world's slow climate cycle turned warm",
+                climate_era::OVERHEATED => "smoke from industry kept heating the air",
+                _ => "the climate swung back to its middle",
+            },
+        );
         if new == climate_era::ICE_AGE {
             self.mark_epoch(id);
         }
@@ -560,6 +576,7 @@ impl History {
                 ),
             };
             self.log(event::DISASTER, &[first], home, true, text);
+            self.set_why(0, "the smoke of industry had begun to warm the air");
         } else if flags & told::HARVEST == 0 && warming > 1.0 {
             self.weather.told |= told::HARVEST;
             let text = match pick {
@@ -570,6 +587,7 @@ impl History {
                 ),
             };
             self.log(event::DISASTER, &[first], home, false, text);
+            self.set_why(0, "a world grown warmer by its factories");
         } else if flags & told::TREATY == 0 && warming > 1.3 {
             self.weather.told |= told::TREATY;
             let text = match civs.get(1) {
@@ -580,6 +598,7 @@ impl History {
                 None => format!("*{name}* passed a law to cut the smoke of its industry."),
             };
             self.log(event::DISASTER, &[first], home, true, text);
+            self.set_why(0, "harvests lost to a warming world");
         } else if flags & told::TREATY != 0
             && flags & told::TURN == 0
             && warming < before
@@ -594,6 +613,7 @@ impl History {
                 ),
             };
             let id = self.log(event::DISASTER, &[first], home, true, text);
+            self.set_why(0, "cleaner power after the smoke treaty");
             self.mark_epoch(id);
         }
     }
@@ -686,6 +706,7 @@ impl History {
             (false, _) => format!("Families fled the drowned shore of *{town}* in *{name}*."),
         };
         self.log(event::DISASTER, &[civ], region, false, text);
+        self.set_why(0, "seas rising as the world warmed");
     }
 
     /// Starts, carries and ends little ice ages that chill one band of latitude.

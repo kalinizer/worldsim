@@ -1040,6 +1040,7 @@ impl History {
             event::DISASTER
         };
         self.log(kind_event, &[civ], region, false, text);
+        self.set_why(0, &format!("the same struck this place in {when}"));
         self.note_echo();
     }
 
@@ -1060,6 +1061,7 @@ impl History {
         };
         let region = self.settlements[old_capital as usize].region;
         self.log(event::WAR, &[civ, winner], region, false, text);
+        self.set_why(0, &format!("the same capital fell to them in {when}"));
         self.note_echo();
     }
 
@@ -1192,6 +1194,7 @@ impl History {
         }
         let home = self.civ(teller).home;
         self.log(event::CULTURE, &civs, home, false, text);
+        self.set_why(0, "an old story told again, a little grander");
         self.memory.retold += 1;
     }
 
@@ -1366,6 +1369,7 @@ impl History {
                     civs.push(old_civ);
                 }
                 self.log(event::CULTURE, &civs, region, false, text);
+                self.set_why(0, "old stones were close at hand");
             }
         }
     }
@@ -1388,14 +1392,19 @@ impl History {
         self.memory
             .grudges
             .iter()
-            .filter(|&(&(a, b), &(holder, until))| (a == civ || b == civ) && holder != civ && until > year)
+            .filter(|&(&(a, b), &(holder, until))| {
+                (a == civ || b == civ) && holder != civ && until > year
+            })
             .count() as u32
     }
 
     /// Whether either of two realms holds a grudge against the other.
     pub fn grudge_between(&self, a: u16, b: u16) -> bool {
         let key = if a < b { (a, b) } else { (b, a) };
-        self.memory.grudges.get(&key).is_some_and(|&(_, until)| until > self.year)
+        self.memory
+            .grudges
+            .get(&key)
+            .is_some_and(|&(_, until)| until > self.year)
     }
 
     /// An apology ends the grudge between two realms.
@@ -1455,6 +1464,7 @@ impl History {
                 format!("A seal of *{y}* was dug from old ruins and became a banner of *{x}*."),
             ]);
             self.log(event::CULTURE, &[id, dead], region, false, text);
+            self.set_why(0, "a fallen realm's name still carried weight");
             return;
         }
     }
@@ -1556,5 +1566,6 @@ impl History {
             ]),
         };
         self.log(event::CULTURE, &[dig.civ, dead], region, false, text);
+        self.set_why(0, "diggers searching the old ruins");
     }
 }

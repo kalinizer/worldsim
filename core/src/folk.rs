@@ -663,6 +663,7 @@ impl History {
                     self.region_name(place)
                 );
                 self.log(event::CULTURE, &[civ], place, false, text);
+                self.set_why(0, "a tongue no longer taught to children");
             }
         }
     }
@@ -800,6 +801,7 @@ impl History {
             ),
         };
         self.log(event::CULTURE, &[civ], first, false, text);
+        self.set_why(0, "long separation from their kin");
     }
 
     // ---- Renaming ----
@@ -900,6 +902,14 @@ impl History {
             _ => format!("*{old}* was given the name *{name}*."),
         };
         self.log(event::CULTURE, &[civ], region, false, text);
+        self.set_why(
+            0,
+            if folk.is_some() {
+                "the speech of the town had changed"
+            } else {
+                "new masters chose a new name"
+            },
+        );
     }
 
     /// Some realms rename their capital when they rise in rank.
@@ -939,6 +949,7 @@ impl History {
                 _ => format!("The capital of *{realm}* was renamed *{name}*, once called *{old}*."),
             };
             self.log(event::CULTURE, &[id], region, false, text);
+            self.set_why(0, "to mark the realm's new rank");
         }
     }
 
@@ -1251,6 +1262,14 @@ impl History {
             };
             self.folk.cuisine_told += 1;
             self.log(event::CULTURE, &[civ], region, false, text);
+            self.set_why(
+                0,
+                if by_route {
+                    "traders on the road brought it"
+                } else {
+                    "neighbors living side by side"
+                },
+            );
         }
     }
 
@@ -1323,6 +1342,7 @@ impl History {
                 ),
             };
             self.log(event::POLITICS, &[id], seat, false, text);
+            self.set_why(0, "a people ruled by a realm not their own");
         }
     }
 }

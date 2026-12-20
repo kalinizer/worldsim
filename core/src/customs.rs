@@ -223,7 +223,7 @@ impl History {
         }
     }
 
-    fn report_custom(&mut self, id: u16, major: bool, texts: &[String]) {
+    fn report_custom(&mut self, id: u16, major: bool, texts: &[String], why: &str) {
         // Small realms change their ways too, but only the larger ones make the log.
         if !major && self.civ(id).regions < 5 {
             return;
@@ -241,6 +241,7 @@ impl History {
         };
         let region = self.civ(id).home;
         self.log(event::POLITICS, &[id], region, major, text);
+        self.set_why(0, why);
     }
 
     fn reform_women(&mut self, id: u16) {
@@ -274,7 +275,16 @@ impl History {
             ],
             _ => return,
         };
-        self.report_custom(id, level + 1 == 5, &texts);
+        self.report_custom(
+            id,
+            level + 1 == 5,
+            &texts,
+            if level + 1 == 5 {
+                "a long campaign for equal rights"
+            } else {
+                "years of petitions by women"
+            },
+        );
     }
 
     /// A hungry year leaves a proverb or a habit behind, now and then.
@@ -299,7 +309,16 @@ impl History {
             format!("The famine gave *{name}* a proverb: a full granary is a wall against hunger."),
             format!("In *{name}*, the lean years are remembered whenever bread is shared."),
         ];
-        self.report_custom(id, false, &texts);
+        self.report_custom(
+            id,
+            false,
+            &texts,
+            if famine {
+                "a famine within living memory"
+            } else {
+                "several hungry years"
+            },
+        );
     }
 
     fn reform_bondage(&mut self, id: u16) {
@@ -336,7 +355,7 @@ impl History {
                 format!("Petitions against bondage reached the council of *{name}*."),
                 format!("A movement in *{name}* demanded an end to owning people."),
             ];
-            self.report_custom(id, false, &texts);
+            self.report_custom(id, false, &texts, "new ideas about freedom and work");
             return;
         }
         let moving = flags & MOVEMENT != 0;
@@ -357,7 +376,16 @@ impl History {
                 format!("Bondage ended by law in *{name}*, after a long struggle."),
                 format!("The council of *{name}* freed all who were held in bondage."),
             ];
-            self.report_custom(id, true, &texts);
+            self.report_custom(
+                id,
+                true,
+                &texts,
+                if k >= 6.2 {
+                    "modern ideas left no room for bondage"
+                } else {
+                    "years of campaigning against bondage"
+                },
+            );
         }
     }
 
@@ -380,7 +408,7 @@ impl History {
                 "Inspectors in *{name}* were given the power to close mills that used children."
             ),
         ];
-        self.report_custom(id, false, &texts);
+        self.report_custom(id, false, &texts, "mills full of child workers");
     }
 
     fn reform_school(&mut self, id: u16) {
@@ -399,7 +427,7 @@ impl History {
                     "*{name}* opened free schools in every town and required children to attend."
                 ),
             ];
-            self.report_custom(id, false, &texts);
+            self.report_custom(id, false, &texts, "a need for workers who could read");
         }
         // Reach of schools: what the age allows, what the realm can pay, and the law.
         let reach = ((k - 1.3) / 3.9).clamp(0.0, 1.0);

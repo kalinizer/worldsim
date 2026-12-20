@@ -403,7 +403,8 @@ interface HistoryEvent {
   /** The id of the earlier event that led to this one. Missing when there is none. */
   cause?: number;
   /** Why it happened, in a few plain words ("a lost war", "three dry years"): at most
-   * 60 characters, lower case start, no period. Missing when unknown. */
+   * 60 characters, lower case start, no period. The core gives every event one (checked by
+   * core/tests/causes.rs); stays optional in the type so old saves still read. */
   why?: string;
   /** 0 to 100: how much it matters to the story. Speed rules, alerts and the chronicle all
    * read this one score. Set at the end of the year it happened, from its type, the major and
