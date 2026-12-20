@@ -1,7 +1,7 @@
 import { Container, Sprite, Texture } from "pixi.js";
 import { ROUTE, type Route } from "../contract";
 import type { Feature, View, World } from "../feature";
-import { CIV_COLORS } from "../map/palette";
+import { CANVAS, CIV_COLORS, rgb } from "../map/palette";
 import type { Prop } from "../map/deep/land";
 import { within, wrap } from "../map/round";
 import { pixelTexture } from "../map/view";
@@ -45,7 +45,14 @@ export function setUp(world: World): Feature {
   const lines = new Sprite({ texture: Texture.EMPTY });
   const ground = new Container();
   const air = new Container();
-  map.layer("ground").addChild(lines, ground);
+  // 0285: the road network as a map mode: the land goes dark so the routes stand out.
+  const dark = new Sprite(pixelTexture(Uint8Array.from([...rgb(CANVAS), 255]), 1, 1));
+  dark.width = info.width;
+  dark.height = info.height;
+  dark.alpha = 0.6;
+  dark.visible = false;
+  map.layer("ground").addChild(dark, lines, ground);
+  world.addMode("roads", "Roads");
   map.layer("air").addChild(air);
 
   if (new URLSearchParams(location.search).get("routes") === "demo") makeDemo(world);
@@ -249,7 +256,10 @@ export function setUp(world: World): Feature {
   canvas.addEventListener("pointerleave", hide);
   canvas.addEventListener("pointerdown", hide);
 
-  map.onMode(() => start());
+  map.onMode((mode) => {
+    dark.visible = mode === "roads";
+    start();
+  });
 
   return {
     frame(_changes, now) {
