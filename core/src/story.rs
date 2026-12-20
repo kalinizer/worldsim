@@ -10,10 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     contract::{
         Arc, CastEntry, Chapter, PersonTies, START_YEAR, StoryChanges, StoryNote, Tension, Tie,
-        age, arc_kind, event, faith_kind, government, land_state, note_kind, person_kind, stage,
-        status,
+        age, arc_kind, event, faith_kind, government, land_state, note_kind, person_kind,
+        route_kind, stage, status,
     },
-    diplomacy::year_text,
+    diplomacy::{pair, year_text},
     history::History,
 };
 
@@ -118,6 +118,10 @@ pub struct StoryState {
     houses: BTreeSet<String>,
     /// 0877: towns that grew large: their most people and the year of it, by settlement.
     cities: BTreeMap<u16, (u32, i32)>,
+    /// 0317: pairs of realms whose trade road has a name.
+    named_roads: BTreeSet<(u16, u16)>,
+    /// 0296: per realm, its ruler and how many roads opened in that reign.
+    road_reigns: BTreeMap<u16, (u32, u32)>,
     /// 0681: pairs of great realms that have met, so each first meeting is told once.
     met: BTreeSet<(u16, u16)>,
     /// 0270: the last year a town of each realm was told as newly risen from a village.
@@ -365,6 +369,7 @@ impl History {
         self.story_battles(&ranks);
         self.story_reigns(&ranks);
         self.story_meetings(&ranks);
+        self.story_roads(&ranks);
         self.story_relations();
         self.story_tension();
         self.story_prophecies();
@@ -1210,6 +1215,96 @@ impl History {
             );
             let region = self.civ(b).home;
             self.story_note(note_kind::ARC, &[a, b], region, &[], 0, 0, 25, text);
+        }
+    }
+
+    /// 0317: a busy trade road or sea lane between two realms gets a name from what it carries,
+    /// once a pair. 0296: a ruler under whom a great realm opened four roads is remembered for
+    /// them. Story layer only.
+    fn story_roads(&mut self, ranks: &[u16]) {
+        const ROAD_BUILDER: u32 = 4;
+        let year = self.year;
+        let great: Vec<u16> = ranks.iter().take(12).copied().collect();
+        let opened: Vec<(u8, u16, u16, u8)> = self
+            .routes
+            .routes
+            .iter()
+            .filter(|r| r.opened_year == year && r.closed_year.is_none())
+            .map(|r| (r.kind, r.from, r.to, r.traffic))
+            .collect();
+        let mut named = false;
+        for (kind, from, to, traffic) in opened {
+            let (a, b) = (
+                self.settlements[from as usize].civ,
+                self.settlements[to as usize].civ,
+            );
+            for civ in [a, b] {
+                if civ == 0 || !great.contains(&civ) {
+                    continue;
+                }
+                let ruler = self.civ(civ).ruler;
+                let entry = self.story.road_reigns.entry(civ).or_insert((ruler, 0));
+                if entry.0 != ruler {
+                    *entry = (ruler, 0);
+                }
+                entry.1 += 1;
+                let living = ruler != 0
+                    && self
+                        .persons
+                        .get(ruler as usize)
+                        .is_some_and(|p| p.died_year.is_none());
+                if entry.1 == ROAD_BUILDER && living {
+                    let (name, realm) = (
+                        self.persons[ruler as usize].name.clone(),
+                        self.civ(civ).name.clone(),
+                    );
+                    let region = self.civ(civ).home;
+                    let text = self.story_say(
+                        "road builder",
+                        &format!("[Four new roads opened in *{realm}* under {name}, and people spoke of the Long Roads of {name}.|{name} of *{realm}* was called a builder of roads: four were opened in that reign.]"),
+                    );
+                    self.story_note(note_kind::LEGEND, &[civ], region, &[ruler], 0, 0, 25, text);
+                }
+            }
+            if named
+                || traffic < 3
+                || a == 0
+                || b == 0
+                || a == b
+                || !(great.contains(&a) || great.contains(&b))
+                || !matches!(kind, route_kind::CARAVAN | route_kind::SEA)
+            {
+                continue;
+            }
+            let key = pair(a, b);
+            if !self.story.named_roads.insert(key) {
+                continue;
+            }
+            let Some(good) = self
+                .goods_of(self.settlements[from as usize].region)
+                .into_iter()
+                .next()
+            else {
+                continue;
+            };
+            named = true;
+            let way = if kind == route_kind::SEA {
+                "Sea Lane"
+            } else {
+                "Road"
+            };
+            // "Horses" names "the Horse Road", as a spice trade names "the Spice Road".
+            let title = match good.strip_suffix('s') {
+                Some(one) if !good.ends_with("ss") => one.to_owned(),
+                _ => good.clone(),
+            };
+            let (x, y) = (self.civ(a).name.clone(), self.civ(b).name.clone());
+            let region = self.settlements[from as usize].region;
+            let text = self.story_say(
+                "road name",
+                &format!("[Merchants between *{x}* and *{y}* came to call their way the {title} {way}.|The new way from *{x}* to *{y}* was known for its {}, and people called it the {title} {way}.]", good.to_lowercase()),
+            );
+            self.story_note(note_kind::LEGEND, &[a, b], region, &[], 0, 0, 20, text);
         }
     }
 
