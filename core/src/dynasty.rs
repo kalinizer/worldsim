@@ -61,6 +61,10 @@ struct Court {
     peak_centre: (f64, f64),
     /// What the ruler is remembered for, as written in the person's note.
     byname: String,
+    /// 0545: year a council stops ruling in place of a crowned ruler, or 0.
+    council_until: i32,
+    /// Whether the chronicle told of the council, so it also tells of its end.
+    council_told: bool,
     /// Living children and siblings of the ruler.
     kin: Vec<u32>,
     /// Ids among `kin` who were born out of wedlock.
@@ -121,6 +125,8 @@ impl DynastyState {
             hasher.f64(court.peak_centre.0);
             hasher.f64(court.peak_centre.1);
             hasher.str(&court.byname);
+            hasher.i32(court.council_until);
+            hasher.bytes(&[u8::from(court.council_told)]);
             for &kin in &court.kin {
                 hasher.u32(kin);
             }
@@ -257,6 +263,11 @@ impl History {
             let regency = court.regent != 0;
             stability -= if regency { 0.02 } else { 0.06 };
             arms *= if regency { 0.96 } else { 0.88 };
+        }
+        if self.year < court.council_until {
+            // 0545: the great families rule as a council while they argue over the crown.
+            stability -= 0.05;
+            arms *= 0.92;
         }
         if self.year < court.dispute_until {
             let length = f64::from((court.dispute_until - court.dispute_from).max(1));
@@ -710,6 +721,9 @@ impl History {
             court.since = self.year;
         }
         self.civ_mut(id).ruler = court.ruler;
+        if court.council_until != 0 && self.year >= court.council_until {
+            self.end_council(id, court);
+        }
 
         let age = self.year - self.person(court.ruler).born_year;
         if age < CHILD && court.regent == 0 {
@@ -744,6 +758,35 @@ impl History {
         }
         self.reign_checks(id, court, scan);
         true
+    }
+
+    /// 0545: the council crowns the ruler it chose.
+    fn end_council(&mut self, id: u16, court: &mut Court) {
+        let years = self.year - court.crowned;
+        court.council_until = 0;
+        court.crowned = self.year;
+        if !std::mem::take(&mut court.council_told) {
+            return;
+        }
+        let (name, civ) = (self.full_name(court.ruler), self.civ(id).name.clone());
+        let region = self.court_region(id);
+        let text = match self.dice.dynasty.below(3) {
+            0 => format!("After {years} years without a crowned ruler, *{civ}* crowned *{name}*."),
+            1 => format!("The council of *{civ}* chose *{name}*, and the empty throne was filled."),
+            _ => format!("*{name}* was crowned at last in *{civ}*."),
+        };
+        let cause = self.trace_of(trace::SUCCESSION, u32::from(id), 10);
+        // Told whenever its start was, past the cap on court news, so no council is left open.
+        self.dynasty.spoken += 1;
+        self.log_why(
+            event::POLITICS,
+            &[id],
+            region,
+            false,
+            text,
+            cause,
+            "the great families agreed at last",
+        );
     }
 
     fn grow_family(&mut self, id: u16, court: &mut Court, ease: f64, age: i32) {
@@ -1272,7 +1315,38 @@ impl History {
         court.kin.clear();
         court.illegitimate.clear();
         court.ties.clear();
-        self.crown_stranger(id, court, scan, true);
+        // 0545: a kingdom with no heir may go years without a crowned ruler while the great
+        // families argue. The one they settle on is chosen now and crowned when it ends.
+        let council = self.civ(id).stage >= stage::KINGDOM && self.dice.dynasty.chance(0.35);
+        if !council {
+            self.crown_stranger(id, court, scan, true);
+            return true;
+        }
+        let years = self.dice.dynasty.between(1, 5);
+        self.crown_stranger(id, court, scan, false);
+        court.council_until = year + years;
+        let text = match self.dice.dynasty.below(3) {
+            0 => format!(
+                "With no heir, a council of great families ruled *{civ}* while they argued."
+            ),
+            1 => format!("The throne of *{civ}* stood empty, and its lords ruled together."),
+            _ => format!(
+                "A council of lords ruled *{civ}*, for no one had a clear right to the crown."
+            ),
+        };
+        let council = self.speak_why(
+            &[id],
+            region,
+            false,
+            0.4,
+            text,
+            ended,
+            "the old house left no heir",
+        );
+        court.council_told = council != 0;
+        if council != 0 {
+            self.trace_set(trace::SUCCESSION, u32::from(id), council);
+        }
         true
     }
 
