@@ -32,7 +32,7 @@ test("the list of wonders and ruins opens, jumps, and the map shows them", async
   await page.mouse.click(1756, 49);
   await page.waitForTimeout(70_000);
   await page.keyboard.press("Space");
-  await page.keyboard.press("u");
+  await page.keyboard.press("d");
   const panel = page.locator("#sites-panel");
   await expect(panel).toBeVisible();
   await expect(panel.locator("h3").first()).toContainText("Wonders");

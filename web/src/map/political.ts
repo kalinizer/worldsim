@@ -4,6 +4,23 @@ import { CIV_COLORS, FIRST_LAND_BIOME, rgb } from "./palette";
 const TINT = 0.28;
 const SELECTED_TINT = 0.45;
 
+/** A region changing hands: the color it had, and when its new color started to show. */
+interface Fade {
+  from: readonly [number, number, number];
+  owned: boolean;
+  /** Set on the first frame that draws it, so a slow frame does not skip the start. */
+  start: number;
+  ms: number;
+}
+
+/** How long a border change takes to show, by years per second: about a third of a year, at most
+ * a second and a half. Fast enough speeds, and a still screen, change at once. */
+export function fadeFor(yearsPerSecond: number, still = false): number {
+  if (still || yearsPerSecond <= 0) return 0;
+  const ms = Math.min(1500, 350 / yearsPerSecond);
+  return ms < 60 ? 0 : Math.round(ms);
+}
+
 /** Paints who owns what as a see-through layer, and only repaints regions that changed. */
 export class PoliticalLayer {
   /** RGBA with the alpha already multiplied in, which is what the graphics card expects. */
@@ -18,6 +35,8 @@ export class PoliticalLayer {
   #owner: Uint16Array;
   #color: Uint8Array = new Uint8Array(1);
   #selected = 0;
+  readonly #fades = new Map<number, Fade>();
+  #now = 0;
 
   constructor(width: number, biome: Uint8Array, cellRegion: Uint16Array, regionCount: number) {
     this.#width = width;
@@ -59,8 +78,9 @@ export class PoliticalLayer {
     return this.#start[region + 1]! - this.#start[region]!;
   }
 
-  /** Takes in new owners. Returns the civs whose land changed. */
-  update(owner: Uint16Array, civs: ReadonlyMap<number, Civ>): Set<number> {
+  /** Takes in new owners. Returns the civs whose land changed. With `fadeMs`, regions that
+   * changed hands blend from their old color to the new one as `fade` is called. */
+  update(owner: Uint16Array, civs: ReadonlyMap<number, Civ>, fadeMs = 0): Set<number> {
     const touched = new Set<number>();
     const dirty = new Set<number>();
     for (let region = 1; region < owner.length; region++) {
@@ -70,6 +90,12 @@ export class PoliticalLayer {
       if (now) touched.add(now);
       dirty.add(region);
       for (const n of this.#neighbors[region]!) dirty.add(n);
+      if (fadeMs > 0) {
+        const from = rgb(CIV_COLORS[this.#color[before] ?? 0]![0]);
+        this.#fades.set(region, { from, owned: before !== 0, start: -1, ms: fadeMs });
+      } else {
+        this.#fades.delete(region);
+      }
     }
     if (dirty.size === 0) return touched;
     this.#owner = owner;
@@ -82,6 +108,24 @@ export class PoliticalLayer {
     for (const id of touched) this.#color[id] = civs.get(id)?.color ?? 0;
     for (const region of dirty) this.#paint(region);
     return touched;
+  }
+
+  /** Whether some region is still blending to its new color. */
+  get fading(): boolean {
+    return this.#fades.size > 0;
+  }
+
+  /** Repaints regions that are changing hands, as of `now` in milliseconds. Returns whether
+   * anything was repainted. */
+  fade(now: number): boolean {
+    if (this.#fades.size === 0) return false;
+    this.#now = now;
+    for (const [region, fade] of this.#fades) {
+      if (fade.start < 0) fade.start = now;
+      if (now - fade.start >= fade.ms) this.#fades.delete(region);
+      this.#paint(region);
+    }
+    return true;
   }
 
   /** Highlights one civ, or none with 0. Returns whether anything changed. */
@@ -99,13 +143,18 @@ export class PoliticalLayer {
     const owner = this.#owner[region]!;
     const selected = owner !== 0 && owner === this.#selected;
     const [r, g, b] = rgb(CIV_COLORS[this.#color[owner] ?? 0]![0]);
+    const fade = this.#fades.get(region);
+    // How much of the new color shows, and the old color under it as a plain tint.
+    const t = fade && fade.start >= 0 ? Math.min(1, (this.#now - fade.start) / fade.ms) : fade ? 0 : 1;
+    const old = fade?.owned ? TINT * (1 - t) : 0;
+    const [or, og, ob] = fade?.from ?? [0, 0, 0];
     for (let at = this.#start[region]!; at < this.#start[region + 1]!; at++) {
       const i = this.#cells[at]!;
-      const alpha = owner === 0 ? 0 : this.#isBorder(i, owner, selected) ? 1 : selected ? SELECTED_TINT : TINT;
-      this.pixels[i * 4] = Math.round(r * alpha);
-      this.pixels[i * 4 + 1] = Math.round(g * alpha);
-      this.pixels[i * 4 + 2] = Math.round(b * alpha);
-      this.pixels[i * 4 + 3] = Math.round(255 * alpha);
+      const alpha = (owner === 0 ? 0 : this.#isBorder(i, owner, selected) ? 1 : selected ? SELECTED_TINT : TINT) * t;
+      this.pixels[i * 4] = Math.round(r * alpha + or * old);
+      this.pixels[i * 4 + 1] = Math.round(g * alpha + og * old);
+      this.pixels[i * 4 + 2] = Math.round(b * alpha + ob * old);
+      this.pixels[i * 4 + 3] = Math.round(255 * (alpha + old));
     }
   }
 

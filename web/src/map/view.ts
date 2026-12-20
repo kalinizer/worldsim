@@ -13,7 +13,7 @@ import { fitBoxes, overlap, turnedBox, type Box } from "./labels";
 import { CIV_COLORS, COAST_FOAM, EVENT_COLORS, LABEL_INK, OCEAN_DEEP, PAPER } from "./palette";
 import { across } from "./round";
 import { SUMMER, type Season } from "./season";
-import { PoliticalLayer } from "./political";
+import { PoliticalLayer, fadeFor } from "./political";
 import { paintTerrain, type TerrainLayers } from "./terrain";
 
 /** "political", "terrain", or one that a feature added. */
@@ -102,6 +102,8 @@ export class MapView {
   readonly #haloed = new WeakSet<Text>();
   readonly #markers: { sprite: Sprite; shape: keyof typeof MARKERS; type: number; at: Point }[] = [];
   #mode: MapMode = "political";
+  /** Whether land changing hands is still fading in. */
+  #fading = false;
   #scale = 1;
   #redraw = 0;
   #labelsMoved = true;
@@ -182,12 +184,24 @@ export class MapView {
   // ---- What the simulation changed ----
 
   /** `store` may also be a moment in the past. */
-  update(store: Moment, lands: Lands): void {
+  /** With `yearsPerSecond`, land that changed hands fades to its new color instead of jumping. */
+  update(store: Moment, lands: Lands, yearsPerSecond = 0): void {
     this.#lands = lands;
-    const touched = this.#political.update(lands.owner, store.civs);
+    const fadeMs = fadeFor(yearsPerSecond, this.#still.matches);
+    const touched = this.#political.update(lands.owner, store.civs, fadeMs);
     if (touched.size > 0) {
       this.#tint.texture.source.update();
       for (const id of touched) this.#placeRealm(id, store.civs.get(id));
+    }
+    if (this.#political.fading && !this.#fading) {
+      this.#fading = true;
+      this.#political.fade(performance.now());
+      this.#animations.add((now) => {
+        this.#political.fade(now);
+        this.#tint.texture.source.update();
+        this.#fading = this.#political.fading;
+        return this.#fading;
+      });
     }
     for (const [id, town] of this.#towns) {
       if (!store.standing.has(id)) this.#removeTown(id, town);

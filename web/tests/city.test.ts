@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { kindGrid } from "../src/features/city-buildings";
 import { paintTown } from "../src/features/city-paint";
 import { BUILDINGS, H, planTown, W, wetIn, type PlanInput } from "../src/features/city-plan";
-import { abandonedText, foundedText, formerNamesText, holdings, yearsText } from "../src/features/city-text";
+import { abandonedText, builtThisCentury, builtYearText, foundedText, formerNamesText, holdings, yearsText } from "../src/features/city-text";
 import { CIV_COLORS } from "../src/map/palette";
 
 const base = (over: Partial<PlanInput> = {}): PlanInput => ({ id: 7, size: 3, age: 2, river: true, coast: true, biome: 4, ...over });
@@ -101,4 +101,22 @@ describe("town texts", () => {
     expect(abandonedText({ endedYear: null })).toBeNull();
     expect(foundedText({ foundedYear: 5, endedYear: null })).toBe("Founded in 5 CE");
   });
+});
+
+test("a town lists what went up in its region this century, and what is being built", () => {
+  const site = (kind: number, name: string, region: number, builtYear: number, endedYear: number | null = null) => ({ kind, name, region, builtYear, endedYear });
+  const sites = [
+    site(1, "Sun Gate", 4, 1250),
+    site(3, "Old Wall", 4, 1100),
+    site(2, "Moon House", 4, 1290),
+    site(5, "Far Dam", 7, 1280),
+    site(0, "Ruin of Ka", 4, 1260),
+    site(9, "Fallen Pillar", 4, 1270, 1295),
+  ];
+  const projects = [{ kind: 4, name: "Long Canal", region: 4, finishYear: 1310 }];
+  const built = builtThisCentury(sites, projects, 4, 1300);
+  expect(built.map((thing) => thing.name)).toEqual(["Long Canal", "Moon House", "Sun Gate"]);
+  expect(builtYearText(built[0]!)).toBe("due by 1,310 CE");
+  expect(builtYearText(built[1]!)).toBe("finished 1,290 CE");
+  expect(built[2]!.word).toBe("wonder");
 });

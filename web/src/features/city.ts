@@ -9,7 +9,7 @@ import "./city.css";
 import { paintTown, type TownColors } from "./city-paint";
 import { H, planTown, W, type Plan } from "./city-plan";
 import { lifeView } from "./city-life";
-import { abandonedText, drawnAge, formerNamesText, holdings, lookKey, yearsText } from "./city-text";
+import { abandonedText, builtThisCentury, builtYearText, drawnAge, formerNamesText, holdings, lookKey, yearsText } from "./city-text";
 
 /** One settlement up close, with its streets and its story. */
 export function setUp(world: World): Feature {
@@ -83,6 +83,7 @@ export function setUp(world: World): Feature {
     }
     if (detail) life.update(s, detail);
     const owners = detail ? holdings(detail, s).slice().reverse() : [];
+    const built = s.endedYear === null ? builtThisCentury(world.store.sites.values(), world.store.projects, s.region, world.store.year) : [];
     const events = detail ? [...detail.events].reverse().slice(0, 40).map((id) => world.store.event(id)).filter((e) => e !== undefined) : [];
     refill(
       text,
@@ -91,6 +92,14 @@ export function setUp(world: World): Feature {
       make("dl", { class: "city-facts" }, ...facts),
       detail && detail.populationHistory.length > 1 ? make("div", {}, make("h3", {}, "People over time"), sparkline(detail.populationHistory, `Population of ${s.name} over time`)) : null,
       detail ? life.element : null,
+      built.length > 0 ? make("h3", {}, "Built this century") : null,
+      built.length > 0
+        ? make(
+            "ul",
+            { class: "city-list city-built" },
+            ...built.map((thing) => make("li", {}, make("div", { class: "city-owner" }, `${thing.name}, a ${thing.word}`, make("time", {}, builtYearText(thing))))),
+          )
+        : null,
       owners.length > 0 ? make("h3", {}, owners.length === 1 ? "Held by" : "Held by, newest first") : null,
       owners.length > 0
         ? make(

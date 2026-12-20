@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Civ } from "../src/contract";
 import { CIV_COLORS, rgb } from "../src/map/palette";
-import { PoliticalLayer } from "../src/map/political";
+import { PoliticalLayer, fadeFor } from "../src/map/political";
 
 const civ = (id: number, color: number) => [id, { id, color } as Civ] as const;
 const civs = new Map([civ(1, 1), civ(2, 8)]);
@@ -38,4 +38,43 @@ test("a selected civ stands out and gets a coastline", () => {
   expect([3, 4].map((x) => alpha(layer, x))).toEqual([255, 255]);
   expect(layer.select(0)).toBe(true);
   expect(alpha(layer, 4)).toBe(71);
+});
+
+test("land that changes hands fades from the old color to the new one", () => {
+  const layer = strip();
+  layer.update(Uint16Array.from([0, 1, 1]), civs);
+  layer.update(Uint16Array.from([0, 1, 2]), civs, 1000);
+  expect(layer.fading).toBe(true);
+  // Before the first frame the old owner's tint still shows.
+  expect(alpha(layer, 4)).toBe(71);
+  const old = rgb(CIV_COLORS[1][0]);
+  expect(layer.pixels[(6 + 4) * 4]).toBe(Math.round(old[0] * 0.28));
+  layer.fade(5000);
+  layer.fade(5500);
+  const half = alpha(layer, 4);
+  expect(half).toBeGreaterThan(30);
+  expect(half).toBeLessThan(110);
+  expect(layer.fade(6000)).toBe(true);
+  expect(layer.fading).toBe(false);
+  expect(alpha(layer, 4)).toBe(71);
+  expect([...layer.pixels.slice((6 + 4) * 4, (6 + 4) * 4 + 3)]).toEqual(rgb(CIV_COLORS[8][0]).map((c) => Math.round(c * 0.28)));
+  expect(layer.fade(7000)).toBe(false);
+});
+
+test("without a fade time, land changes at once", () => {
+  const layer = strip();
+  layer.update(Uint16Array.from([0, 1, 1]), civs);
+  layer.update(Uint16Array.from([0, 1, 0]), civs);
+  expect(layer.fading).toBe(false);
+  expect(alpha(layer, 4)).toBe(0);
+});
+
+test("fade times follow the speed, and fast or still screens do not fade", () => {
+  expect(fadeFor(0.1)).toBe(1500);
+  expect(fadeFor(1)).toBe(350);
+  expect(fadeFor(5)).toBe(70);
+  expect(fadeFor(10)).toBe(0);
+  expect(fadeFor(100)).toBe(0);
+  expect(fadeFor(0)).toBe(0);
+  expect(fadeFor(1, true)).toBe(0);
 });

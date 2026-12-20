@@ -255,7 +255,7 @@ export function setUp(world: World): Feature {
 
   const { panel, body } = world.panels.make("sites-panel", "Wonders and ruins");
   const toggle = () => (open ? world.panels.close() : show());
-  const tool = world.addTool("Wonders and ruins", "u", ICON, toggle);
+  const tool = world.addTool("Wonders and ruins", "d", ICON, toggle);
   let open = false;
   let listKey = "-";
 
@@ -300,7 +300,7 @@ export function setUp(world: World): Feature {
       refresh(now);
     },
     key(pressed) {
-      if (pressed !== "u") return false;
+      if (pressed !== "d") return false;
       toggle();
       return true;
     },

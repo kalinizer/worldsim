@@ -1,0 +1,71 @@
+import { make } from "./dom";
+
+/** Keys the page itself knows, as shown in the shortcuts list. Tools add their own from their buttons. */
+export const PAGE_KEYS: readonly (readonly [string, string])[] = [
+  ["Space", "Pause or play"],
+  [", and .", "Slower and faster"],
+  ["1 to 5", "Half a year, 1, 5, 25 or 100 years a second"],
+  ["Hold Z", "Slow down to watch, while held"],
+  ["J", "Skip the quiet years"],
+  ["V, Shift+V", "Next and previous map mode"],
+  ["H", "Open or close the history log"],
+  ["/", "Search the history log"],
+  ["U", "Screenshot mode"],
+  ["F", "Photo mode"],
+  ["Esc", "Close what is open"],
+  ["?", "This list"],
+];
+
+/** The next map mode after `current`, going `step` places along, round the end. */
+export function nextMode(modes: readonly string[], current: string, step: 1 | -1): string | undefined {
+  if (modes.length === 0) return undefined;
+  const at = modes.indexOf(current);
+  const from = at < 0 ? (step > 0 ? -1 : 0) : at;
+  return modes[(from + step + modes.length) % modes.length];
+}
+
+/** "Graphs (g)" gives ["G", "Graphs"]. Titles without a key give nothing. */
+export function toolKey(title: string): readonly [string, string] | null {
+  const found = /^(.*) \((.)\)$/.exec(title);
+  return found ? [found[2]!.toUpperCase(), found[1]!] : null;
+}
+
+/** All keys, page keys first, then tools in the order of their buttons, each key once. */
+export function allKeys(toolTitles: readonly string[]): (readonly [string, string])[] {
+  const rows: (readonly [string, string])[] = [...PAGE_KEYS];
+  const taken = new Set(PAGE_KEYS.map(([key]) => key));
+  for (const title of toolTitles) {
+    const row = toolKey(title);
+    if (row && !taken.has(row[0])) {
+      taken.add(row[0]);
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
+/** A small panel listing every key, opened with "?". */
+export class ShortcutsPanel {
+  readonly element = make("section", { id: "shortcuts", class: "panel shortcuts", role: "dialog", "aria-label": "Keyboard shortcuts", hidden: true });
+
+  constructor() {
+    document.body.append(this.element);
+  }
+
+  get isOpen(): boolean {
+    return !this.element.hidden;
+  }
+
+  toggle(): void {
+    if (this.isOpen) return this.close();
+    const titles = [...document.querySelectorAll<HTMLButtonElement>("#tools button[title]")].map((button) => button.title);
+    const list = make("dl", { class: "shortcuts-list" });
+    for (const [key, what] of allKeys(titles)) list.append(make("dt", {}, make("kbd", {}, key)), make("dd", {}, what));
+    this.element.replaceChildren(make("h2", {}, "Keyboard shortcuts"), list);
+    this.element.hidden = false;
+  }
+
+  close(): void {
+    this.element.hidden = true;
+  }
+}

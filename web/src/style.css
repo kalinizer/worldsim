@@ -1305,3 +1305,62 @@ body.shot #tooltip,
 body.shot #error {
   display: none;
 }
+
+/* Keyboard shortcuts, opened with "?". */
+.shortcuts {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 40;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  transform: translate(-50%, -50%);
+}
+
+.shortcuts h2 {
+  margin: 0 0 10px;
+  font: 600 15px var(--sans);
+  color: var(--text-primary);
+}
+
+.shortcuts-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  font: 13px var(--sans);
+}
+
+.shortcuts-list dt {
+  text-align: right;
+}
+
+.shortcuts-list dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* Copy one chronicle line, shown on hover or focus. */
+.log-item {
+  position: relative;
+}
+
+.log-copy {
+  position: absolute;
+  top: 6px;
+  right: 30px;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: 11px var(--sans);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.log-item:hover > .log-copy,
+.log-copy:focus-visible {
+  opacity: 1;
+}

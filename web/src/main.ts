@@ -14,6 +14,7 @@ import { Chronicle } from "./ui/chronicle";
 import { CivPanel } from "./ui/civ-panel";
 import { element, make } from "./ui/dom";
 import { SpeedControl } from "./ui/speed";
+import { ShortcutsPanel, nextMode } from "./ui/shortcuts";
 import { plural } from "./ui/text";
 import { Ticker } from "./ui/ticker";
 import { Tooltip } from "./ui/tooltip";
@@ -147,10 +148,11 @@ function now(): View {
   return { year: store.year, moment: store, lands, live: true };
 }
 
-/** Draws the present, or the moment in the past that the timeline picked. */
-function drawMap(): void {
+/** Draws the present, or the moment in the past that the timeline picked. Land that changed hands
+ * fades in when the present moves on by itself, and jumps when the watcher moves through time. */
+function drawMap(moving = false): void {
   const view = past ?? now();
-  map?.update(view.moment, view.lands);
+  map?.update(view.moment, view.lands, moving && !past ? speed.speed : 0);
   for (const feature of features) feature.draw?.(view);
 }
 
@@ -359,7 +361,7 @@ function showFrame(frame: Frame): void {
   takeIn(frame);
   showStatus();
   for (const feature of features) feature.frame?.(changes, now());
-  if (!past) drawMap();
+  if (!past) drawMap(true);
   if (map && !past) for (const event of changes.events) if (event.major) map.mark(event);
   if (hovered) showTooltip();
   if (selected && performance.now() - askedAt > DETAIL_MS) askForDetail();
@@ -441,12 +443,15 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-m
   button.addEventListener("click", () => setMode(button.dataset.mode as MapMode));
 }
 
+const shortcuts = new ShortcutsPanel();
+
 window.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
   if (event.key === "Escape") {
     if (event.defaultPrevented) return;
-    if (picking) picking(null);
+    if (shortcuts.isOpen) shortcuts.close();
+    else if (picking) picking(null);
     else if (chronicle?.isOpen) openChronicle(false);
     else if (sidePanels.isOpen) sidePanels.close();
     else select(0);
@@ -460,6 +465,13 @@ window.addEventListener("keydown", (event) => {
     openChronicle(!chronicle?.isOpen);
   } else if (event.key === "u" || event.key === "U") {
     setShot(!document.body.classList.contains("shot"));
+  } else if (event.key === "?") {
+    shortcuts.toggle();
+  } else if (event.key === "v" || event.key === "V") {
+    const modes = [...document.querySelectorAll<HTMLButtonElement>("#modes button[data-mode]")].map((button) => button.dataset.mode!);
+    const current = document.querySelector<HTMLButtonElement>('#modes button[data-mode][aria-pressed="true"]')?.dataset.mode ?? "political";
+    const next = nextMode(modes, current, event.shiftKey ? -1 : 1);
+    if (next) setMode(next as MapMode);
   } else {
     features.some((feature) => feature.key?.(event.key.toLowerCase()));
   }

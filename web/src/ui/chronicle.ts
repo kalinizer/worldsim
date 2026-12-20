@@ -6,7 +6,7 @@ import { BIG_EVENTS, matches, type Filter } from "./chronicle-filter";
 import { dot, element, make, refill } from "./dom";
 import { eventIcon, pinIcon } from "./icons";
 import { EVENT_TYPES, civColor, eventText, plural } from "./text";
-import { chronicleText } from "./chronicle-export";
+import { chronicleText, lineText } from "./chronicle-export";
 import { whyLine } from "./why";
 
 /** Rows added at a time while scrolling. */
@@ -185,7 +185,14 @@ export class Chronicle {
       pinIcon() as unknown as HTMLElement,
     );
     row.addEventListener("click", () => this.#pick(event));
-    const item = make("li", {}, row, whyLine(event, this.#store, (earlier) => this.#pick(earlier, true)));
+    const copy = make("button", { type: "button", class: "log-copy", title: "Copy this line as text", "aria-label": "Copy this line as text" }, "Copy");
+    copy.addEventListener("click", () => {
+      void navigator.clipboard?.writeText(lineText(event)).then(() => {
+        copy.textContent = "Copied";
+        window.setTimeout(() => (copy.textContent = "Copy"), 1_500);
+      });
+    });
+    const item = make("li", { class: "log-item" }, row, copy, whyLine(event, this.#store, (earlier) => this.#pick(earlier, true)));
     if (side === "top") century.list.prepend(item);
     else century.list.append(item);
   }

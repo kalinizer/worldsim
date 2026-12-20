@@ -1,4 +1,4 @@
-import type { CityDetail, Civ, Settlement } from "../contract";
+import type { BuildProject, CityDetail, Civ, Settlement, Site } from "../contract";
 import { formatYear } from "../year";
 
 /** "once *Oldname*, then *Othername*" or null when the town never had another name. */
@@ -46,4 +46,41 @@ export function drawnAge(civ: Pick<Civ, "age"> | undefined): number {
 export function lookKey(settlement: Settlement, age: number, owners: number): string {
   const step = Math.floor(Math.log2(settlement.population + 1) * 3);
   return `${settlement.size}|${age}|${settlement.civ}|${step}|${settlement.endedYear !== null}|${owners}`;
+}
+
+/** Site kinds that people build, by `site_kind`, in a word. Ruins, craters, digs and space sites are left out. */
+const BUILT_WORDS: Readonly<Record<number, string>> = { 1: "wonder", 2: "temple", 3: "wall", 4: "canal", 5: "dam", 9: "monument", 10: "launch site" };
+
+export interface BuiltThing {
+  name: string;
+  word: string;
+  /** The year it was finished, or when it is due. */
+  year: number;
+  done: boolean;
+}
+
+/** What went up at a town's region in the last hundred years, newest first, then what is being built there. */
+export function builtThisCentury(
+  sites: Iterable<Pick<Site, "kind" | "name" | "region" | "builtYear" | "endedYear">>,
+  projects: readonly Pick<BuildProject, "kind" | "name" | "region" | "finishYear">[],
+  region: number,
+  year: number,
+): BuiltThing[] {
+  const done: BuiltThing[] = [];
+  for (const site of sites) {
+    const word = BUILT_WORDS[site.kind];
+    if (!word || site.region !== region || site.endedYear !== null) continue;
+    if (site.builtYear > year || year - site.builtYear >= 100) continue;
+    done.push({ name: site.name, word, year: site.builtYear, done: true });
+  }
+  done.sort((a, b) => b.year - a.year || a.name.localeCompare(b.name));
+  const going = projects
+    .filter((project) => project.region === region && BUILT_WORDS[project.kind] !== undefined)
+    .map((project) => ({ name: project.name, word: BUILT_WORDS[project.kind]!, year: project.finishYear, done: false }));
+  return [...going, ...done];
+}
+
+/** "finished 1240" or "due by 1260". */
+export function builtYearText(thing: BuiltThing): string {
+  return thing.done ? `finished ${formatYear(thing.year)}` : `due by ${formatYear(thing.year)}`;
 }

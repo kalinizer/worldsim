@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import type { HistoryEvent } from "../src/contract";
-import { chronicleText } from "../src/ui/chronicle-export";
+import { chronicleText, lineText } from "../src/ui/chronicle-export";
+import { formatYear } from "../src/year";
 
 const event = (id: number, year: number, type: number, text: string): HistoryEvent => ({
   id,
@@ -36,4 +37,9 @@ describe("the chronicle as text", () => {
   it("never exports markup", () => {
     expect(chronicleText([event(1, 0, 0, "*A* and *B* fought.")])).not.toMatch(/[<>*]/);
   });
+});
+
+test("one line copies with its year, plain text and reason", () => {
+  expect(lineText({ year: -250, text: "*Kesh* took *Ura*.", why: "a lost war" })).toBe(`${formatYear(-250)}: Kesh took Ura. (a lost war)`);
+  expect(lineText({ year: 1200, text: "A comet was seen." })).toBe(`${formatYear(1200)}: A comet was seen.`);
 });

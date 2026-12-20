@@ -10,3 +10,9 @@ export function chronicleText(events: readonly HistoryEvent[]): string {
   });
   return ["Chronicle", ...lines].join("\n") + "\n";
 }
+
+/** One event as a line to paste elsewhere: its year, its text and why it happened. */
+export function lineText(event: Pick<HistoryEvent, "year" | "text" | "why">): string {
+  const why = event.why ? ` (${event.why})` : "";
+  return `${formatYear(event.year)}: ${plainText(event.text)}${why}`;
+}
