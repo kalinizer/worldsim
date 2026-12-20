@@ -1,7 +1,7 @@
 # Contracts
 
 Status: **approved 2026-12-16**
-Contract version: **6** (changed 2026-12-19: events carry an importance score; the story layer; ties of a person; the speed ladder; works under construction; a history seed; the tick scheduler)
+Contract version: **7** (changed 2026-12-20: regions carry their fertility; a realm's detail carries its war weariness by decade and its stability; each decade's statistics carry the age furthest behind and the plague dead. Version 6, 2026-12-19: events carry an importance score; the story layer; ties of a person; the speed ladder; works under construction; a history seed; the tick scheduler)
 
 These are the data formats between the Rust core and the TypeScript page. Only the orchestrator approves a change, and this file changes first. Raise the version whenever a format changes.
 

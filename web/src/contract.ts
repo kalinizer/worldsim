@@ -1,6 +1,6 @@
 // Data formats shared with the Rust core. Holds only what docs/contracts.md says.
 
-export const CONTRACT_VERSION = 6;
+export const CONTRACT_VERSION = 7;
 
 export interface WorldInfo {
   seed: number;
