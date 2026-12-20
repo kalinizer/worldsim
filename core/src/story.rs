@@ -118,6 +118,8 @@ pub struct StoryState {
     houses: BTreeSet<String>,
     /// 0877: towns that grew large: their most people and the year of it, by settlement.
     cities: BTreeMap<u16, (u32, i32)>,
+    /// 0270: the last year a town of each realm was told as newly risen from a village.
+    promoted: BTreeMap<u16, i32>,
     /// 0722: the last year each pair of allied rulers visited one another.
     visits: BTreeMap<(u16, u16), i32>,
     /// 0104: long droughts with names, until the century after they end.
@@ -365,7 +367,7 @@ impl History {
         self.story_prophecies();
         self.story_gather();
         self.story_learning(&ranks);
-        self.story_cities();
+        self.story_cities(&ranks);
         self.story_droughts();
         self.story_visits(&ranks);
         self.story_mottos(&ranks);
@@ -1852,8 +1854,9 @@ impl History {
 
     /// 0877: a great city gets a death notice when it is abandoned: when it was founded, when it
     /// was greatest, and when it fell.
-    fn story_cities(&mut self) {
+    fn story_cities(&mut self, ranks: &[u16]) {
         let year = self.year;
+        let mut risen = Vec::new();
         for id in 1..self.settlements.len() {
             let town = &self.settlements[id];
             let key = id as u16;
@@ -1862,6 +1865,9 @@ impl History {
                     continue;
                 }
                 let people = self.people[town.region as usize] as u32;
+                if !self.story.cities.contains_key(&key) && year > START_YEAR + 1 {
+                    risen.push(key);
+                }
                 let peak = self.story.cities.entry(key).or_insert((0, year));
                 if people > peak.0 {
                     *peak = (people, year);
@@ -1892,6 +1898,38 @@ impl History {
             );
             let civs: Vec<u16> = [civ].into_iter().filter(|&c| c != 0).collect();
             self.story_note(note_kind::OBITUARY, &civs, region, &[], 0, 0, 45, text);
+        }
+        self.story_risen(&risen, ranks);
+    }
+
+    /// 0270: a village of a great realm grows into a town, with a short line on the day. At
+    /// most one in 25 years a realm, so the busy centuries do not fill the story with them.
+    fn story_risen(&mut self, risen: &[u16], ranks: &[u16]) {
+        const APART: i32 = 25;
+        let year = self.year;
+        for &key in risen {
+            let town = &self.settlements[key as usize];
+            let (civ, region, name) = (town.civ, town.region, town.name.clone());
+            if !ranks.iter().take(12).any(|&c| c == civ) {
+                continue;
+            }
+            if self
+                .story
+                .promoted
+                .get(&civ)
+                .is_some_and(|&last| year - last < APART)
+            {
+                continue;
+            }
+            self.story.promoted.insert(civ, year);
+            let realm = self.civ(civ).name.clone();
+            let text = self.story_say(
+                "town risen",
+                &format!(
+                    "[*{name}* in *{realm}* was a village no longer: [its market got a charter|its first stone hall went up|its elders took the name of town council], and the bells rang.|The people of *{name}*, in *{realm}*, [set up a market stone|marked out a town square|built a gatehouse] and called their village a town.]"
+                ),
+            );
+            self.story_note(note_kind::ARC, &[civ], region, &[], 0, 0, 12, text);
         }
     }
 
