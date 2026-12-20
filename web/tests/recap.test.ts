@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { emptyStory } from "../src/store";
 import type { Changes, Civ, Faith, Folk, HistoryEvent, Lands, Person, Settlement, Site, Stat } from "../src/contract";
-import { compare, END_YEAR, loadWorlds, mentions, peaceRating, recap, reignLoss, saveWorld, Tracker, tongues, type Records, type Snapshot } from "../src/features/recap-logic";
+import { compare, END_YEAR, FIRSTS, hallOfFirsts, loadWorlds, mentions, peaceRating, recap, reignLoss, saveWorld, Tracker, tongues, type Records, type Snapshot } from "../src/features/recap-logic";
 
 const civ = (id: number, over: Partial<Civ> = {}): Civ => ({
   id, name: `Civ${id}`, stage: 2, age: 1, color: 1, emblem: 0, capital: id * 10, population: 1000, foundedYear: 0, endedYear: null,
@@ -295,4 +295,20 @@ test("the comparison says how the worlds differ and says nothing about itself", 
   expect(lines.join(" ")).toContain("held 40 regions, against 30");
   expect(compare(snap(1), snap(1))).toEqual([]);
   expect(compare(snap(1), undefined)).toEqual([]);
+});
+
+test("the hall of firsts lists the world's first discoveries, oldest first, without markup", () => {
+  const events = [
+    event(1, { type: 3, epoch: true, year: 10, civs: [1], text: "*Ur* was the first to smelt copper." }),
+    event(2, { type: 3, epoch: false, year: 20, civs: [1], text: "Ur learned writing." }),
+    event(3, { type: 0, epoch: true, year: 30, civs: [1], text: "A war." }),
+    event(4, { type: 3, epoch: true, year: 40, civs: [9], text: "*Gone* was the first to sail." }),
+  ];
+  const firsts = hallOfFirsts({ events, civs: byId([civ(1, { name: "Ur" })]) });
+  expect(firsts).toEqual([
+    { year: 10, realm: "Ur", text: "Ur was the first to smelt copper.", event: 1 },
+    { year: 40, realm: "an unknown realm", text: "Gone was the first to sail.", event: 4 },
+  ]);
+  const many = Array.from({ length: FIRSTS + 3 }, (_, i) => event(i + 1, { type: 3, epoch: true, year: i }));
+  expect(hallOfFirsts({ events: many, civs: new Map() })).toHaveLength(FIRSTS);
 });

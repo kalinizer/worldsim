@@ -197,3 +197,30 @@ button.rc-card:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* 0378: the hall of firsts. */
+.rc-firsts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-first {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: 13px var(--serif);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rc-first-year {
+  flex: none;
+  min-width: 72px;
+  color: var(--brass);
+  font: 12px var(--sans);
+}

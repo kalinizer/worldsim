@@ -136,6 +136,14 @@ export function setUp(world: World): Feature {
         ),
       );
     }
+    if (now.firsts.length > 0) {
+      const rows = now.firsts.map((first) => {
+        const open = make("button", { type: "button", class: "rc-first" }, make("span", { class: "rc-first-year" }, formatYear(first.year)), first.text);
+        open.addEventListener("click", () => act({ kind: "event", id: first.event }));
+        return make("li", {}, open);
+      });
+      parts.push(section("Hall of firsts", make("ol", { class: "rc-firsts" }, ...rows)));
+    }
     if (now.tongues) parts.push(section("Languages", make("p", { class: "rc-line" }, now.tongues)));
     if (now.facts.length > 0) parts.push(section("Five strangest facts", make("ol", { class: "rc-facts" }, ...now.facts.map((fact) => make("li", {}, fact)))));
     const same = compare(now.snapshot, before);

@@ -171,9 +171,35 @@ export interface Recap {
   turning: { text: string; target: Target } | null;
   peace: Peace | null;
   facts: string[];
+  /** 0378: the hall of fame of discoveries: who first knew each thing, oldest first. */
+  firsts: First[];
   tongues: string;
   summary: string[];
   snapshot: Snapshot;
+}
+
+export interface First {
+  year: number;
+  realm: string;
+  /** What was learned, from the event's own words. */
+  text: string;
+  event: number;
+}
+
+/** How many firsts the hall lists: the oldest ones, which matter most. */
+export const FIRSTS = 12;
+
+/** 0378: every "first to" discovery the world marked, oldest first. */
+export function hallOfFirsts(records: Pick<Records, "events" | "civs">): First[] {
+  return records.events
+    .filter((event) => event.type === DISCOVERY && event.epoch)
+    .slice(0, FIRSTS)
+    .map((event) => ({
+      year: event.year,
+      realm: event.civs[0] !== undefined ? (records.civs.get(event.civs[0])?.name ?? "an unknown realm") : "No one knows who",
+      text: event.text.replaceAll("*", ""),
+      event: event.id,
+    }));
 }
 
 export const personName = (person: Person): string => (person.house ? `${person.name} ${person.house}` : person.name);
@@ -608,6 +634,7 @@ export function recap(records: Records): Recap {
     turning: turningPoint(leads, records),
     peace,
     facts: strangeFacts(records),
+    firsts: hallOfFirsts(records),
     tongues: tongues(records.folks.values()),
     summary: summaryLines(records, awards, peace, ended),
     snapshot: {
