@@ -1,11 +1,15 @@
 import type { Civ } from "../contract";
-import { CANVAS, CIV_COLORS, FIRST_LAND_BIOME, rgb } from "./palette";
+import { CANVAS, CIV_COLORS, FIRST_LAND_BIOME, PAPER, rgb } from "./palette";
 
 const TINT = 0.28;
 const SELECTED_TINT = 0.45;
 /** 0896: how dark the rest of the land goes when one realm is in the spotlight. */
 const DIM = 0.6;
 const [DR, DG, DB] = rgb(CANVAS);
+/** 0985: how long a new border glows, and how close to paper white it starts. */
+export const GLOW_MS = 2500;
+const GLOW = 0.6;
+const [PR, PG, PB] = rgb(PAPER);
 
 /** A region changing hands: the color it had, and when its new color started to show. */
 interface Fade {
@@ -40,6 +44,8 @@ export class PoliticalLayer {
   #selected = 0;
   #spotlight = false;
   readonly #fades = new Map<number, Fade>();
+  /** Regions whose borders glow, and when the glow started (-1 until the first frame draws it). */
+  readonly #glows = new Map<number, number>();
   #now = 0;
 
   constructor(width: number, biome: Uint8Array, cellRegion: Uint16Array, regionCount: number) {
@@ -97,8 +103,11 @@ export class PoliticalLayer {
       if (fadeMs > 0) {
         const from = rgb(CIV_COLORS[this.#color[before] ?? 0]![0]);
         this.#fades.set(region, { from, owned: before !== 0, start: -1, ms: fadeMs });
+        // Only while watching slowly: at full speed borders move every frame and would all glow.
+        if (now) this.#glows.set(region, -1);
       } else {
         this.#fades.delete(region);
+        this.#glows.delete(region);
       }
     }
     if (dirty.size === 0) return touched;
@@ -116,19 +125,26 @@ export class PoliticalLayer {
 
   /** Whether some region is still blending to its new color. */
   get fading(): boolean {
-    return this.#fades.size > 0;
+    return this.#fades.size > 0 || this.#glows.size > 0;
   }
 
   /** Repaints regions that are changing hands, as of `now` in milliseconds. Returns whether
    * anything was repainted. */
   fade(now: number): boolean {
-    if (this.#fades.size === 0) return false;
+    if (this.#fades.size === 0 && this.#glows.size === 0) return false;
     this.#now = now;
+    const repaint = new Set<number>();
     for (const [region, fade] of this.#fades) {
       if (fade.start < 0) fade.start = now;
       if (now - fade.start >= fade.ms) this.#fades.delete(region);
-      this.#paint(region);
+      repaint.add(region);
     }
+    for (const [region, start] of this.#glows) {
+      if (start < 0) this.#glows.set(region, now);
+      else if (now - start >= GLOW_MS) this.#glows.delete(region);
+      repaint.add(region);
+    }
+    for (const region of repaint) this.#paint(region);
     return true;
   }
 
@@ -169,12 +185,17 @@ export class PoliticalLayer {
     const t = fade && fade.start >= 0 ? Math.min(1, (this.#now - fade.start) / fade.ms) : fade ? 0 : 1;
     const old = fade?.owned ? TINT * (1 - t) : 0;
     const [or, og, ob] = fade?.from ?? [0, 0, 0];
+    const began = this.#glows.get(region);
+    const glow = began === undefined ? 0 : began < 0 ? GLOW : GLOW * Math.max(0, 1 - (this.#now - began) / GLOW_MS);
     for (let at = this.#start[region]!; at < this.#start[region + 1]!; at++) {
       const i = this.#cells[at]!;
-      const alpha = (owner === 0 ? 0 : this.#isBorder(i, owner, selected) ? 1 : selected ? SELECTED_TINT : TINT) * t;
-      this.pixels[i * 4] = Math.round(r * alpha + or * old);
-      this.pixels[i * 4 + 1] = Math.round(g * alpha + og * old);
-      this.pixels[i * 4 + 2] = Math.round(b * alpha + ob * old);
+      const border = owner !== 0 && this.#isBorder(i, owner, selected);
+      const alpha = (owner === 0 ? 0 : border ? 1 : selected ? SELECTED_TINT : TINT) * t;
+      const lift = border ? glow : 0;
+      const [cr, cg, cb] = [r + (PR - r) * lift, g + (PG - g) * lift, b + (PB - b) * lift];
+      this.pixels[i * 4] = Math.round(cr * alpha + or * old);
+      this.pixels[i * 4 + 1] = Math.round(cg * alpha + og * old);
+      this.pixels[i * 4 + 2] = Math.round(cb * alpha + ob * old);
       this.pixels[i * 4 + 3] = Math.round(255 * (alpha + old));
     }
   }

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Civ } from "../src/contract";
 import { CIV_COLORS, rgb } from "../src/map/palette";
-import { PoliticalLayer, fadeFor } from "../src/map/political";
+import { GLOW_MS, PoliticalLayer, fadeFor } from "../src/map/political";
 
 const civ = (id: number, color: number) => [id, { id, color } as Civ] as const;
 const civs = new Map([civ(1, 1), civ(2, 8)]);
@@ -55,10 +55,26 @@ test("land that changes hands fades from the old color to the new one", () => {
   expect(half).toBeGreaterThan(30);
   expect(half).toBeLessThan(110);
   expect(layer.fade(6000)).toBe(true);
-  expect(layer.fading).toBe(false);
   expect(alpha(layer, 4)).toBe(71);
   expect([...layer.pixels.slice((6 + 4) * 4, (6 + 4) * 4 + 3)]).toEqual(rgb(CIV_COLORS[8][0]).map((c) => Math.round(c * 0.28)));
-  expect(layer.fade(7000)).toBe(false);
+  // The new border still glows for a moment after the colors settle.
+  expect(layer.fading).toBe(true);
+  expect(layer.fade(5000 + GLOW_MS)).toBe(true);
+  expect(layer.fading).toBe(false);
+  expect(layer.fade(9000)).toBe(false);
+});
+
+test("a new border starts near paper white and settles to the realm's color", () => {
+  const layer = strip();
+  layer.update(Uint16Array.from([0, 1, 1]), civs);
+  layer.update(Uint16Array.from([0, 1, 2]), civs, 1000);
+  layer.fade(0);
+  layer.fade(1000);
+  const red = () => layer.pixels[(6 + 3) * 4]!;
+  const glowing = red();
+  layer.fade(GLOW_MS);
+  expect(red()).toBe(rgb(CIV_COLORS[8][0])[0]);
+  expect(glowing).toBeGreaterThan(red());
 });
 
 test("without a fade time, land changes at once", () => {
