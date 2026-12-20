@@ -352,9 +352,21 @@ impl History {
         civ.wealth = old.wealth * 0.5;
         civ.capital = town;
         civ.stability = 0.6;
-        civ.overlord = host;
+        // The protector holds the new crown, or its own lord does: overlords never form chains.
+        let lord = match self.civ(host).overlord {
+            0 => host,
+            above => above,
+        };
+        civ.overlord = lord;
         civ.color = self.choose_color(e.seat);
         let child = self.add_civ(civ);
+        // Kept with the other puppets, so the bond ends on time or when the lord falls.
+        let until = self.year + self.dice.exiles.between(30, 60);
+        self.blocs.puppets.push(crate::blocs::Puppet {
+            civ: child,
+            lord,
+            until,
+        });
         self.skip_known_discoveries(child);
         for &region in &land {
             self.give(region, child);
