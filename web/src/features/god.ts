@@ -264,7 +264,19 @@ export function setUp(world: World): Feature {
       const go = make("button", { type: "button", class: "god-save", "data-key": `save-${one.id}` }, make("b", {}, one.god), make("small", {}, `${one.world} · ${formatYear(one.year)} · ${plural(one.acts.length - 1, "act")}${one.from ? " · another history" : ""}`));
       go.addEventListener("click", () => load(one));
       const drop = make("button", { type: "button", class: "god-drop", "aria-label": `Forget ${one.god} in ${formatYear(one.year)}`, title: "Forget this game" }, "×");
-      drop.addEventListener("click", () => (dropSave(localStorage, one.id), draw()));
+      // Forgetting cannot be undone, so the first press asks and the second forgets.
+      const label = drop.getAttribute("aria-label") ?? "";
+      drop.addEventListener("click", () => {
+        if (drop.classList.contains("armed")) return (dropSave(localStorage, one.id), draw());
+        drop.classList.add("armed");
+        drop.textContent = "Forget?";
+        drop.setAttribute("aria-label", `Press again to forget ${one.god}. This cannot be undone.`);
+      });
+      drop.addEventListener("blur", () => {
+        drop.classList.remove("armed");
+        drop.textContent = "×";
+        drop.setAttribute("aria-label", label);
+      });
       return make("div", { class: "god-save-row" }, go, one.id === save?.id ? make("span", { class: "god-here" }, "now") : drop);
     });
     const input = make("input", { type: "text", "aria-label": "Game code", placeholder: "Paste a game code", "data-key": "code", spellcheck: "false" });

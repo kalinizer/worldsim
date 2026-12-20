@@ -1,4 +1,5 @@
 import { Container, Sprite, Texture } from "pixi.js";
+import { genealogyText, houseText, housesOf } from "./genealogy";
 import type { Feature, World } from "../feature";
 import { getRequested } from "../settings";
 import { make, refill } from "../ui/dom";
@@ -121,8 +122,16 @@ export function setUp(world: World): Feature {
         button("Chronicle as a web page", () => download(chronicleFileName({ info }, "html"), chronicleHtml({ info, store }), "text/html")),
         button("Statistics as CSV", () => download(`${info.name}-statistics.csv`, statsCsv(store.stats), "text/csv")),
         button("Realms as CSV", () => download(`${info.name}-realms.csv`, civsCsv(store.civs), "text/csv")),
+        button("Royal houses as text", () => download(`${info.name}-houses.txt`, genealogyText(store.persons.values()), "text/plain")),
       ),
     );
+    const houses = housesOf(store.persons.values());
+    if (houses.length > 0) {
+      const pick = make("select", { "aria-label": "Royal house" }, ...houses.map((house) => make("option", { value: house }, house))) as HTMLSelectElement;
+      into.append(
+        make("div", { class: "row" }, pick, button("This house as text", () => download(`${info.name}-house-${pick.value}.txt`, houseText(store.persons.values(), pick.value), "text/plain"))),
+      );
+    }
   }
 
   function renderCompare(into: HTMLElement): void {
