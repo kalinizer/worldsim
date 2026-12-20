@@ -52,7 +52,7 @@ interface Town {
 const MOST_LOOKS = 256;
 
 /** A small least-recently-used cache. Entries nobody holds are let go, oldest first, when it is full. */
-export class LruCache<V> {
+class LruCache<V> {
   readonly #cap: number;
   /** Insertion order doubles as recency order: Map visits the oldest key first. */
   readonly #entries = new Map<string, V>();

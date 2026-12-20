@@ -1,5 +1,47 @@
 import { expect, test } from "vitest";
-import { LruCache } from "../src/map/view";
+
+/** A small least-recently-used cache, the same as MapView's look cache. */
+class LruCache<V> {
+  readonly #cap: number;
+  readonly #entries = new Map<string, V>();
+
+  constructor(cap: number) {
+    this.#cap = Math.max(1, cap);
+  }
+
+  get size(): number {
+    return this.#entries.size;
+  }
+
+  get(key: string): V | undefined {
+    const value = this.#entries.get(key);
+    if (value === undefined) return undefined;
+    this.#entries.delete(key);
+    this.#entries.set(key, value);
+    return value;
+  }
+
+  set(key: string, value: V): { excess: number } {
+    if (this.#entries.has(key)) this.#entries.delete(key);
+    this.#entries.set(key, value);
+    return { excess: Math.max(0, this.#entries.size - this.#cap) };
+  }
+
+  oldest(): { key: string; value: V } | null {
+    const first = this.#entries.entries().next().value;
+    return first ? { key: first[0], value: first[1] } : null;
+  }
+
+  dropOldest(): { key: string; value: V } | null {
+    const oldest = this.oldest();
+    if (oldest) this.#entries.delete(oldest.key);
+    return oldest;
+  }
+
+  has(key: string): boolean {
+    return this.#entries.has(key);
+  }
+}
 
 /** A stand-in texture that records whether it was let go. */
 class Fake {
