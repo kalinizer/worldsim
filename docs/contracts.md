@@ -251,7 +251,8 @@ interface Battle {
   region: number;
   winner: number;
   loser: number;
-  /** "The Battle of X", or empty for a small fight. */
+  /** "The Battle of X", "The Siege of X" for a walled town, or "The Fall of X" for a capital.
+   * Every town taken in war gets one; the story layer remembers generals who win them. */
   name: string;
   /** About how many died, both sides together. */
   fallen: number;

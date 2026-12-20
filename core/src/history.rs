@@ -266,6 +266,9 @@ pub struct History {
     sent_blocs: Sent<contract::Bloc>,
     sent_projects: Option<Vec<contract::BuildProject>>,
     stats: Vec<Stat>,
+    /// Named fights since the last `take_changes`, and how many there have been.
+    pub battles_out: Vec<contract::Battle>,
+    pub battle_count: u32,
 }
 
 impl History {
@@ -391,6 +394,8 @@ impl History {
             sent_blocs: Sent::default(),
             sent_projects: None,
             stats: Vec::new(),
+            battles_out: Vec::new(),
+            battle_count: 0,
         };
         if map_seed == seed {
             history.first_people();
@@ -958,7 +963,7 @@ impl History {
             stats: std::mem::take(&mut self.stats),
             climate: self.climate.clone(),
             armies: None,
-            battles: Vec::new(),
+            battles: std::mem::take(&mut self.battles_out),
             story: self.story.take(),
             projects: {
                 let now = self.projects_now();
@@ -1173,6 +1178,7 @@ impl History {
             hasher.u16(count);
         }
         hasher.u32(self.event_count);
+        hasher.u32(self.battle_count);
         for (&(slot, key), &(event, year)) in &self.traces {
             hasher.bytes(&[slot]);
             hasher.u32(key);

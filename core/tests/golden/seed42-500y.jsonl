@@ -45,4 +45,4 @@
 {"id":45,"year":-2511,"type":3,"civs":[6],"region":1027,"major":true,"epoch":false,"text":"*Illallari* was the first to irrigate their fields.","why":"its people tried what no one had tried","importance":60}
 {"id":46,"year":-2508,"type":1,"civs":[44],"region":370,"major":false,"epoch":false,"text":"The *Elaneth* gave up wandering and built huts at *Taliwen*.","why":"settled after 54 years on good land","importance":20}
 {"id":47,"year":-2505,"type":1,"civs":[48,33],"region":565,"major":false,"epoch":false,"text":"*Tikinau* hunters left the *Wamanllaa* to follow the herds to Anomea.","why":"too many people for one camp","importance":20}
-{"year":-2499,"stateHash":"79807cdbca8139c3"}
+{"year":-2499,"stateHash":"acaa24c3d33be3e3"}

@@ -334,7 +334,9 @@ impl History {
     /// `how` is a text for the fall of a town that is not the capital, if the caller has one.
     pub fn capture(&mut self, region: u16, winner: u16, loser: u16, how: Option<String>) {
         let slot = region as usize;
+        let before = self.people[slot];
         self.people[slot] *= self.war_survival(winner);
+        let fallen = (before - self.people[slot]).max(0.0) as u32;
         self.ruin[slot] = (self.ruin[slot] + 0.35).min(0.8);
         self.give(region, winner);
         let settlement = self.settled[slot];
@@ -372,6 +374,14 @@ impl History {
                         self.log_why(event::WAR, &[winner, loser], region, true, text, war, &why);
                     self.mark_key(loser, event);
                     self.trace_set(trace::LOST_CAPITAL, u32::from(loser), event);
+                    self.name_battle(
+                        region,
+                        winner,
+                        loser,
+                        format!("The Fall of {place}"),
+                        fallen,
+                        event,
+                    );
                 }
             } else if walled || self.dice.war.chance(0.4) {
                 let fields = Fields {
@@ -390,7 +400,7 @@ impl History {
                         _ => format!("*{l}* lost *{place}* to *{w}*."),
                     },
                 };
-                self.log(event::WAR, &[winner, loser], region, false, text);
+                let event = self.log(event::WAR, &[winner, loser], region, false, text);
                 self.set_why(
                     self.trace_of(trace::WAR, pair_key(winner, loser), 400),
                     if walled {
@@ -399,6 +409,12 @@ impl History {
                         "the war swept over the town"
                     },
                 );
+                let name = if walled {
+                    format!("The Siege of {place}")
+                } else {
+                    format!("The Battle of {place}")
+                };
+                self.name_battle(region, winner, loser, name, fallen, event);
             }
         }
         // With no town left, or only scraps of land, the realm is finished.
@@ -406,6 +422,29 @@ impl History {
         if self.settlements_of(loser).is_empty() || left <= 2 {
             self.conquer(winner, loser, region);
         }
+    }
+
+    /// Keeps a named fight for the page and the story. Changes nothing else.
+    fn name_battle(
+        &mut self,
+        region: u16,
+        winner: u16,
+        loser: u16,
+        name: String,
+        fallen: u32,
+        event: u32,
+    ) {
+        self.battle_count += 1;
+        self.battles_out.push(crate::contract::Battle {
+            id: self.battle_count,
+            year: self.year,
+            region,
+            winner,
+            loser,
+            name,
+            fallen,
+            event,
+        });
     }
 
     /// Moves the court to the most crowded town left. False if there is none.

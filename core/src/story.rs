@@ -99,6 +99,8 @@ pub struct StoryState {
     moments: Vec<u32>,
 
     civs: BTreeMap<u16, CivTrack>,
+    /// 0574: named fights each general has won.
+    battle_wins: BTreeMap<u32, u32>,
     /// 0618: royal houses that have had their motto told.
     houses: BTreeSet<String>,
     /// 0877: towns that grew large: their most people and the year of it, by settlement.
@@ -331,6 +333,7 @@ impl History {
         self.story_score(&ranks);
         self.story_civs(&ranks);
         self.story_wars(&ranks);
+        self.story_battles(&ranks);
         self.story_reigns(&ranks);
         self.story_relations();
         self.story_tension();
@@ -1563,6 +1566,68 @@ impl History {
         self.story.learning.retain(|civ, _| alive.contains(civ));
     }
 
+    /// 0574: a general of a great realm who wins a named fight is remembered for it: the first
+    /// such win, a siege or fall of a capital, and every third win after that.
+    fn story_battles(&mut self, ranks: &[u16]) {
+        let year = self.year;
+        let fights: Vec<(u16, u16, String, u16, u32)> = self
+            .battles_out
+            .iter()
+            .filter(|b| b.year == year)
+            .map(|b| (b.winner, b.loser, b.name.clone(), b.region, b.event))
+            .collect();
+        for (winner, loser, name, region, event) in fights {
+            if !ranks.iter().take(12).any(|&c| c == winner) {
+                continue;
+            }
+            let general = self.general_of(winner);
+            if general == 0
+                || self
+                    .persons
+                    .get(general as usize)
+                    .is_none_or(|p| p.died_year.is_some())
+            {
+                continue;
+            }
+            let wins = {
+                let wins = self.story.battle_wins.entry(general).or_insert(0);
+                *wins += 1;
+                *wins
+            };
+            let great = name.starts_with("The Fall") || name.starts_with("The Siege");
+            if !(wins == 1 || (great && wins <= 3) || wins % 3 == 0) {
+                continue;
+            }
+            let (who, w, l) = (
+                self.persons[general as usize].name.clone(),
+                self.civ(winner).name.clone(),
+                self.civ(loser).name.clone(),
+            );
+            let fight = name.replacen("The ", "the ", 1);
+            let text = if wins == 1 {
+                self.story_say(
+                    "battle",
+                    &format!("[{who}, general of *{w}*, won {fight} against *{l}*.|{name} went to *{w}*, and its general {who} was cheered in the streets.]"),
+                )
+            } else {
+                self.story_say(
+                    "battles",
+                    &format!("[{who} of *{w}* won {fight}, the general's {} named victory.|With {fight}, {who} of *{w}* had won {} named fights.]", ordinal_word(wins), wins),
+                )
+            };
+            self.story_note(
+                note_kind::LEGEND,
+                &[winner, loser],
+                region,
+                &[general],
+                event,
+                0,
+                if great { 55 } else { 40 },
+                text,
+            );
+        }
+    }
+
     /// 0618: when a royal house first holds one of the great thrones, its motto is told.
     fn story_mottos(&mut self, ranks: &[u16]) {
         for &civ in ranks.iter().take(12) {
@@ -2161,5 +2226,41 @@ mod tests {
         assert!(cut.chars().count() <= NOTE_TEXT);
         assert!(cut.ends_with('…'));
         assert_eq!(cut.matches('*').count() % 2, 0);
+    }
+}
+
+/// "second", "third" and so on, then "21st" past twenty.
+fn ordinal_word(n: u32) -> String {
+    const WORDS: [&str; 21] = [
+        "zeroth",
+        "first",
+        "second",
+        "third",
+        "fourth",
+        "fifth",
+        "sixth",
+        "seventh",
+        "eighth",
+        "ninth",
+        "tenth",
+        "eleventh",
+        "twelfth",
+        "thirteenth",
+        "fourteenth",
+        "fifteenth",
+        "sixteenth",
+        "seventeenth",
+        "eighteenth",
+        "nineteenth",
+        "twentieth",
+    ];
+    match WORDS.get(n as usize) {
+        Some(word) => (*word).to_owned(),
+        None => match n % 10 {
+            1 if n % 100 != 11 => format!("{n}st"),
+            2 if n % 100 != 12 => format!("{n}nd"),
+            3 if n % 100 != 13 => format!("{n}rd"),
+            _ => format!("{n}th"),
+        },
     }
 }
