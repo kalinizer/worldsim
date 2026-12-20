@@ -25,7 +25,8 @@ export type LayerName = "land" | "ground" | "air" | "sky";
 
 export interface MapEvents {
   /** The pointer rests on a settlement, or on nothing. Position in page pixels. */
-  hover(settlement: Settlement | null, at: Point): void;
+  /** `region` is the land under the pointer when no settlement is, or 0. */
+  hover(settlement: Settlement | null, at: Point, region?: number): void;
   /** A click on the land or a settlement of a civ, or 0 for none. Region 0 is water. */
   pick(civ: number, settlement: Settlement | null, region: number): void;
 }
@@ -912,7 +913,7 @@ export class MapView {
       if (!held) {
         const town = this.#townAt(now);
         canvas.classList.toggle("pointing", town !== null);
-        this.#events.hover(town, page);
+        this.#events.hover(town, page, town ? 0 : this.#regionAt(now));
         return;
       }
       if (pressed && Math.hypot(page.x - pressed.x, page.y - pressed.y) < CLICK_SLOP) return;

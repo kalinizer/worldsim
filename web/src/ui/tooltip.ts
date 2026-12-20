@@ -1,4 +1,4 @@
-import type { Settlement } from "../contract";
+import type { Lands, Settlement } from "../contract";
 import type { Store } from "../store";
 import { formatYear } from "../year";
 import { dot, element, make, refill } from "./dom";
@@ -38,7 +38,41 @@ export class Tooltip {
     this.#box.style.translate = `${Math.max(8, x)}px ${y}px`;
   }
 
+  /** A card for a stretch of land: its name, who holds it, its people, faith and population. */
+  showRegion(region: number, name: string, lands: Lands, at: { x: number; y: number }, store: Store): boolean {
+    const line = regionLine(region, lands, store);
+    if (!line) {
+      this.hide();
+      return false;
+    }
+    const owner = store.civs.get(lands.owner[region] ?? 0);
+    refill(this.#box, make("div", { class: "tooltip-title" }, make("strong", {}, name)), make("div", { class: "tooltip-line caption" }, dot(civColor(owner)), line));
+    this.#place(at);
+    return true;
+  }
+
+  #place(at: { x: number; y: number }): void {
+    this.#box.hidden = false;
+    const { offsetWidth, offsetHeight } = this.#box;
+    const x = at.x + 18 + offsetWidth > window.innerWidth ? at.x - 18 - offsetWidth : at.x + 18;
+    const y = Math.min(at.y + 12, window.innerHeight - offsetHeight - 8);
+    this.#box.style.translate = `${Math.max(8, x)}px ${y}px`;
+  }
+
   hide(): void {
     this.#box.hidden = true;
   }
+}
+
+/** "Kesh · 12,400 people · Ura folk · Sun Path", or null for empty, unheld land. */
+export function regionLine(region: number, lands: Pick<Lands, "owner" | "population" | "folk" | "faith">, store: Pick<Store, "civs" | "folks" | "faiths">): string | null {
+  const owner = lands.owner[region] ?? 0;
+  const people = lands.population[region] ?? 0;
+  if (!region || (owner === 0 && people === 0)) return null;
+  const parts = [owner ? (store.civs.get(owner)?.name ?? "Unknown") : "No one's land", `${formatPeople(people)} people`];
+  const folk = store.folks.get(lands.folk[region] ?? 0);
+  if (folk) parts.push(folk.name);
+  const faith = store.faiths.get(lands.faith[region] ?? 0);
+  if (faith) parts.push(faith.name);
+  return parts.join(" · ");
 }

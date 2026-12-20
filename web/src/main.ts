@@ -63,6 +63,10 @@ const early: Frame[] = [];
 /** A moment in the past that is shown instead of now, or null. */
 let past: View | null = null;
 let hovered: { id: number; at: { x: number; y: number } } | null = null;
+/** The world on screen, once it is made. */
+let info: WorldInfo | null = null;
+/** Land under the pointer when no settlement is. */
+let hoveredLand: { region: number; at: { x: number; y: number } } | null = null;
 
 function showError(message: string): void {
   const box = element("error");
@@ -285,18 +289,24 @@ function setDeep(on: boolean): void {
 function showTooltip(): void {
   const settlement: Settlement | undefined = hovered ? store.standing.get(hovered.id) : undefined;
   if (hovered && settlement) tooltip.show(settlement, hovered.at, store);
-  else tooltip.hide();
+  else if (hoveredLand && info) {
+    const name = info.regions[hoveredLand.region - 1]?.name ?? "";
+    const view = past ?? now();
+    tooltip.showRegion(hoveredLand.region, name, view.lands, hoveredLand.at, store);
+  } else tooltip.hide();
 }
 
 async function start(message: Ready): Promise<void> {
   const world: WorldInfo = message.world;
+  info = world;
   element("world-name").textContent = world.name;
   element("seed").textContent = seedsText(world.seed, world.settings?.history);
   document.title = `${world.name} · World history sim`;
   await fonts;
   map = await MapView.create(document.body, { ...message, width: world.width, height: world.height }, world, store, {
-    hover: (settlement, at) => {
+    hover: (settlement, at, region) => {
       hovered = settlement && { id: settlement.id, at };
+      hoveredLand = !settlement && region ? { region, at } : null;
       showTooltip();
     },
     pick: (civ, settlement, region) => {
