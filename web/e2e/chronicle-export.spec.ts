@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 test("saves the chronicle as a text file", async ({ page }) => {
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await page.getByRole("button", { name: "1 year per second" }).click();
   await page.waitForTimeout(3_000);
   await page.getByRole("button", { name: "Pause" }).click();

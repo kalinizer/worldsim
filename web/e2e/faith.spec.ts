@@ -4,7 +4,7 @@ test("the faiths panel opens, lists a faith and shows its page", async ({ page }
   test.setTimeout(150_000);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   await page.keyboard.press("i");
   const panel = page.locator("#faith-panel");

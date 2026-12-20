@@ -4,7 +4,7 @@ test("the recap, the story panel, bookmarks and photo mode", async ({ page }) =>
   test.setTimeout(240_000);
   // A big moment would stop the world and wait for a click.
   await page.addInitScript(() => localStorage.setItem("alerts-settings", JSON.stringify({ pause: false })));
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#year")).toHaveText("3,000");
 
   // Before anything has happened the recap says so and invents nothing.

@@ -7,7 +7,7 @@ const flat = [COAST_FOAM, LABEL_INK, PAPER, ...CIV_COLORS[0]].map(rgb);
 const palette = new Set([...TERRAIN.flat(), ...flat].map((color) => color.join(",")));
 
 async function open(page: Page): Promise<void> {
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
 }
 

@@ -45,6 +45,8 @@ export class SimHost {
   /** When the last frame went out, or null once the page has drawn it. */
   #undrawn: number | null = null;
   #seed = 0;
+  /** The settings of the world on screen, history seed included, so a second copy matches it. */
+  #settings = "{}";
   /** Everything the player did, in order. */
   #acts: PastAct[] = [];
   #skip: Skip | null = null;
@@ -155,7 +157,7 @@ export class SimHost {
 
   /** Runs a second world next to this one, with the same acts but one. */
   #compare(sim: Sim, without: number): { here: Flock | null; there: Flock | null } {
-    const other = new Sim(this.#seed);
+    const other = Sim.with_settings(this.#seed, this.#settings);
     try {
       replay(other, this.#acts.filter((_, index) => index !== without), sim.year());
       return { here: JSON.parse(sim.summary_json()) as Flock | null, there: JSON.parse(other.summary_json()) as Flock | null };
@@ -174,6 +176,7 @@ export class SimHost {
     this.#sim = sim;
     this.#pacer.setSpeed(0, this.#clock());
     this.#seed = seed;
+    this.#settings = settings ? JSON.stringify(settings) : "{}";
     this.#acts = [];
     this.#skip = null;
 

@@ -121,7 +121,7 @@ impl Sim {
             name,
             retries,
         } = build(seed, &settings);
-        let mut history = History::new(history_seed.unwrap_or(seed), world, namer);
+        let mut history = History::with_map_seed(history_seed.unwrap_or(seed), seed, world, namer);
         history.write_prologue(&name);
         Sim {
             seed,

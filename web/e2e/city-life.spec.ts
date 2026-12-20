@@ -19,7 +19,7 @@ for (const [label, viewport] of [["1920", { width: 1920, height: 1080 }], ["700"
   test(`open a town and meet a person at ${label} px`, async ({ page }) => {
     test.setTimeout(240_000);
     await page.setViewportSize(viewport);
-    await page.goto("/?seed=42");
+    await page.goto("/?seed=42&history=42");
     await page.getByRole("button", FAST).click();
     await page.waitForTimeout(40_000);
     await page.getByRole("button", { name: "Pause" }).click();

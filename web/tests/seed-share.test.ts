@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
+import { freshHistorySeed, seedsText } from "../src/seed";
 import { cleanSettings } from "../src/settings";
 import { decodeSeedShare, encodeSeedShare, readSeedShare, seedShareLink, seedShareSearch } from "../src/features/seed-share";
 
@@ -57,4 +58,11 @@ describe("sharing a world", () => {
     expect(readSeedShare("?seed=abc&land=0.4")).toBeNull();
     expect(readSeedShare("?seed=-1")).toBeNull();
   });
+});
+
+test("a new run gets its own history seed, and seeds read plainly", () => {
+  expect(freshHistorySeed((into) => into.set([123456]))).toBe(123456);
+  expect(seedsText(42, undefined)).toBe("Seed 42");
+  expect(seedsText(42, 42)).toBe("Seed 42");
+  expect(seedsText(42, 7)).toBe("Seed 42, history 7");
 });

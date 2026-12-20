@@ -53,20 +53,24 @@ F11 switches to the whole screen. The window remembers its size.
 | Click a realm | See its people, history, rulers and neighbors |
 | Click a town | See it from above, with its own history |
 | Map mode buttons | Color the map by realm, religion, people, wealth or development, or show the drifting plates |
+| V, Shift+V | Next or previous map mode |
 | Point at a town | See its name, owner and size |
 | H | Open or close the Chronicle, the full history log |
 | / | Search the Chronicle |
 | G, P, T, O | Graphs, people, timeline and space |
 | N | Night: follow the clock, always, or off |
 | W | Seasons and weather on or off |
-| U | List of wonders and ruins |
+| D | List of wonders and ruins |
+| L | List of realms, sortable by any column |
+| U | Screenshot mode |
+| ? | Every keyboard shortcut |
 | B | Be a god, and open or close the god panel |
 | M | Music on or off. It changes with the ages. |
 | A | Choose which moments pause the clock |
 | Escape | Close the open panel |
 | Click the world name | Visit another world by its seed |
 
-The same seed always gives the same history, on every computer. Add `?seed=9127` to the address to share a world.
+A world has two seeds. The map seed makes the land, rivers and starting peoples; the history seed decides everything they do. Every new run of a map gets a fresh history seed, so the same map plays out differently each time; the world badge shows both. The same pair always gives the same history, on every computer. Add `?seed=9127` to the address to share a map, or `?seed=9127&history=55` to share one history of it. Saves and share links keep the history seed.
 
 ## How it works
 
@@ -81,7 +85,7 @@ The same seed always gives the same history, on every computer. Add `?seed=9127`
 
 ```bash
 cargo test --manifest-path core/Cargo.toml   # rules that must hold in every year
-scripts/golden-run.sh                        # the same seed still gives the same history
+scripts/golden-run.sh                        # the same seeds still give the same history
 cd web && npm test                           # page logic, and a full history through WebAssembly
 cd web && npx playwright test                # the page in a real browser
 ```

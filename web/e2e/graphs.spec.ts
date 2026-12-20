@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("the graphs panel shows the world in numbers", async ({ page }) => {
   test.setTimeout(240_000);
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#year")).toHaveText("3,000");
   await page.getByRole("button", { name: "25 years per second", exact: true }).click();
   await page.waitForTimeout(45_000);

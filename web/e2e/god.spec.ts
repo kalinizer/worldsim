@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function open(page: Page, address = "/?seed=42"): Promise<string[]> {
+async function open(page: Page, address = "/?seed=42&history=42"): Promise<string[]> {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));

@@ -7,7 +7,7 @@ async function open(page: Page): Promise<string[]> {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   return problems;
 }
@@ -68,7 +68,7 @@ test("a settlement can be found and clicked in 3D", async ({ page }) => {
 });
 
 test("land with roads keeps its colors in 3D", async ({ page }) => {
-  await page.goto("/?seed=42&routes=demo");
+  await page.goto("/?seed=42&history=42&routes=demo");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   await page.waitForTimeout(500);
   await zoomTo(page, 8);

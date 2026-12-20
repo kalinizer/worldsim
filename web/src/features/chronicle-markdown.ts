@@ -1,11 +1,12 @@
 import type { HistoryEvent, WorldInfo } from "../contract";
+import { seedsText } from "../seed";
 import type { Store } from "../store";
 import { EVENT_TYPES, plainText } from "../ui/text";
 import { centuryOf, formatCentury, formatYear } from "../year";
 
 /** What the book is made from. The store and world info already hold all of it. */
 export interface BookSource {
-  readonly info: Pick<WorldInfo, "name" | "seed">;
+  readonly info: Pick<WorldInfo, "name" | "seed"> & { readonly settings?: Pick<WorldInfo["settings"], "history"> };
   readonly store: Pick<Store, "year" | "events" | "civs">;
 }
 
@@ -74,7 +75,7 @@ function metaLine(source: BookSource, events: readonly HistoryEvent[]): string {
   const endYear = Math.max(source.store.year, last?.year ?? source.store.year);
   const span = first ? `${formatYear(first.year)} to ${formatYear(endYear)}` : `Up to ${formatYear(endYear)}`;
   const count = events.length.toLocaleString("en-US");
-  return `Seed ${source.info.seed} · ${span} · ${count} ${count === "1" ? "entry" : "entries"}`;
+  return `${seedsText(source.info.seed, source.info.settings?.history)} · ${span} · ${count} ${count === "1" ? "entry" : "entries"}`;
 }
 
 /** The whole chronicle as a Markdown book, chapter by century, oldest first. */

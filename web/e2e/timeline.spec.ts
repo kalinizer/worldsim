@@ -8,7 +8,7 @@ async function fingerprint(page: Page): Promise<string> {
 }
 
 test("drag back through history, the map changes, and Back to now returns", async ({ page }) => {
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#year")).toHaveText("3,000");
   await page.getByRole("button", { name: "25 years per second", exact: true }).click();
   await page.waitForTimeout(10_000);

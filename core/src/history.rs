@@ -269,7 +269,17 @@ pub struct History {
 }
 
 impl History {
+    /// A history whose map and history seed are the same number.
+    #[cfg(test)]
     pub fn new(seed: u32, world: World, namer: Namer) -> History {
+        Self::with_map_seed(seed, seed, world, namer)
+    }
+
+    /// `seed` drives every choice and roll of the history. `map_seed` made the world, and also
+    /// places the first tribes and herders, because the starting peoples belong to the map: the same map
+    /// starts with the same peoples whatever its history seed. With both seeds the same, the
+    /// tribes' dice simply run on, so one-seed worlds are exactly as before.
+    pub fn with_map_seed(seed: u32, map_seed: u32, world: World, namer: Namer) -> History {
         let slots = world.regions.len();
         let mut history = History {
             seed,
@@ -382,8 +392,19 @@ impl History {
             sent_projects: None,
             stats: Vec::new(),
         };
-        history.first_people();
-        history.begin_nomads();
+        if map_seed == seed {
+            history.first_people();
+            history.begin_nomads();
+        } else {
+            let tribes =
+                std::mem::replace(&mut history.dice.tribes, Rng::new(map_seed, Stream::Tribes));
+            let nomads =
+                std::mem::replace(&mut history.dice.nomads, Rng::new(map_seed, Stream::Nomads));
+            history.first_people();
+            history.begin_nomads();
+            history.dice.tribes = tribes;
+            history.dice.nomads = nomads;
+        }
         history.begin_folk();
         history.begin_climate();
         history.begin_faith();

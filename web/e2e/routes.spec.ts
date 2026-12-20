@@ -5,7 +5,7 @@ const OUT = process.env.ROUTES_SHOTS ?? "test-results";
 test("a made-up network moves while the sim runs, and describes itself on hover", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));
-  await page.goto("/?seed=42&routes=demo");
+  await page.goto("/?seed=42&history=42&routes=demo");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-zoom", "2");
   // The flat map only. Without a graphics card, 3D is too slow to time.
@@ -24,7 +24,7 @@ test("a made-up network moves while the sim runs, and describes itself on hover"
 });
 
 test("the label shows after half a second near a line", async ({ page }) => {
-  await page.goto("/?seed=42&routes=demo");
+  await page.goto("/?seed=42&history=42&routes=demo");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   const tip = page.locator("#route-tip");
   // Zoom 2 centres the map at 960,540 on screen, so cell (400, 190) sits at 960 + (400-480)*2.

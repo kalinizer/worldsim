@@ -102,8 +102,11 @@ interface WorldSettings {
   rain?: number;
   /** How worn the land is, 0 (young, sharp mountains) to 1 (old, low hills). Default 0.5. */
   age?: number;
-  /** The seed of history, apart from the seed of the map. Default: the map's seed. The same map
-   * then plays out another way. Only random draws during history use it; names and terrain do not. */
+  /** The seed of history, apart from the seed of the map. The map seed makes the land, rivers and
+   * starting peoples (the first tribes and herders); this seed drives every choice and roll after
+   * that, so the same map plays out another way. Names and terrain do not use it. Default in the
+   * core: the map's seed. The page gives every new run a fresh one unless the address, a save or a
+   * share code names one, and `WorldInfo.settings.history` reports it so saves can keep it. */
   history?: number;
 }
 ```
@@ -647,7 +650,7 @@ Added in version 4 of the contract. `docs/god-mode.md` says how it plays. The re
 Rules:
 
 - **A request, not an order.** The page sends an act, and the core decides whether it can be done, what it costs and what comes of it.
-- **A saved game is the seed and the list of acts**, each with its year. Loading plays the history again, so it only works with the same version of the core.
+- **A saved game is the seeds and the list of acts** (the history seed is in its settings), each with its year. Loading plays the history again, so it only works with the same version of the core.
 - **Numbers of acts, laws, gods and offers are part of saved games.** Add at the end. Never change or reuse one.
 - **Nobody plays, nothing changes.** Until the first act the god systems draw no random numbers, and the golden run stays the same.
 - Year 0 is a real year (1 BCE), so "no date" is `null`, never 0.

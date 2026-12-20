@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const OUT = process.env.SPACE_SHOTS ?? "test-results";
 
 test("before anything is in space there is no sky tool and no panel", async ({ page }) => {
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   await expect(page.getByRole("button", { name: "Space" })).toHaveCount(0);
   await expect(page.locator("#sky-panel")).toBeHidden();
@@ -13,7 +13,7 @@ for (const stage of ["early", "middle", "late"] as const) {
   test(`the ${stage} sky`, async ({ page }) => {
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(String(error)));
-    await page.goto(`/?seed=42&space=${stage}`);
+    await page.goto(`/?seed=42&history=42&space=${stage}`);
     await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
     const panel = page.locator("#sky-panel");
     await expect(panel).toBeVisible();
@@ -46,7 +46,7 @@ for (const stage of ["early", "middle", "late"] as const) {
 }
 
 test("the list opens the owner civ, and the panel gives way to a civ panel", async ({ page }) => {
-  await page.goto("/?seed=42&space=middle");
+  await page.goto("/?seed=42&history=42&space=middle");
   const panel = page.locator("#sky-panel");
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: /Moon base/ }).click();
@@ -56,7 +56,7 @@ test("the list opens the owner civ, and the panel gives way to a civ panel", asy
 
 test("in a narrow window the sky opens only on demand", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 700 });
-  await page.goto("/?seed=42&space=early");
+  await page.goto("/?seed=42&history=42&space=early");
   await expect(page.getByRole("button", { name: "Space" })).toHaveCount(1);
   await expect(page.locator("#sky-panel")).toBeHidden();
   await page.getByRole("button", { name: "Space" }).click();

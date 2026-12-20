@@ -8,7 +8,7 @@ test("zooming out leads to the globe, dragging spins it, and zooming in lands on
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   const button = page.getByRole("button", { name: "Globe" });
   await expect(button).toHaveAttribute("aria-pressed", "false");

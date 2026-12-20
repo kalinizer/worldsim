@@ -49,11 +49,11 @@ Use the mold linker for Rust builds (set in `.cargo/config.toml` at the repo roo
 
 1. **The core owns all state.** The browser reads world data and never changes it.
 2. **One tick = one year.** Speed controls only change ticks per second.
-3. **All randomness comes from `core/src/rng.rs`** (seeded ChaCha). No `rand::thread_rng`, no `Math.random`, no time-based seeds anywhere.
-4. **Same seed, same history.** Any change that alters the golden run's output must say so in its summary and update the saved golden file on purpose, never by accident.
+3. **All randomness comes from `core/src/rng.rs`** (seeded ChaCha). No `rand::thread_rng`, no `Math.random`, no time-based seeds anywhere. The one exception: when a new run starts without a history seed, the page picks one with `crypto.getRandomValues` (`freshHistorySeed` in `web/src/seed.ts`) and hands it to the core like any other setting, so saves and share links carry it.
+4. **Same seeds, same history.** A world has two seeds: the map seed makes the land, rivers and starting peoples; the history seed drives every choice and roll after that. The same pair always gives the same history. Tests and the golden run use fixed pairs (the golden run uses 42 for both). Any change that alters the golden run's output must say so in its summary and update the saved golden file on purpose, never by accident.
 5. **Ids are never reused.** Dead civs and cities keep their ids forever.
 6. **Map data is read as typed array views** into WebAssembly memory, inside the worker. Full map arrays are copied to the main thread once, at startup. After that only the small region arrays are sent. Don't copy whole arrays every frame.
-7. **Nobody plays, nothing changes.** Without an act, the god systems must not touch history. Saved games are the seed and the list of acts, so the numbers of acts, laws and gods never change.
+7. **Nobody plays, nothing changes.** Without an act, the god systems must not touch history. Saved games are the seeds and the list of acts, so the numbers of acts, laws and gods never change.
 8. **Events cross as a small list per tick**: id, year, type, civs involved, region, a `major` flag, short text written by the core.
 9. **Stay in your lane.** A job on `web/` never edits `core/`, and the other way round, unless the job says so.
 

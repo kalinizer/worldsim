@@ -7,7 +7,7 @@ async function yearsPassed(page: Page): Promise<number> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#year")).toHaveText("3,000");
   await expect(page.getByText("Seed 42")).toBeVisible();
 });

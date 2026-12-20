@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const OUT = process.env.MODES_SHOTS ?? "test-results";
 
 test("screenshot mode hides the interface and comes back", async ({ page }) => {
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   await page.locator("#shot").click();
   await expect(page.locator("body")).toHaveClass(/shot/);
@@ -18,7 +18,7 @@ test("religion shows a legend, development a scale, and the narrow window gets a
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   const legend = page.locator("#mode-legend");
   await expect(legend).toBeHidden();
   await page.getByRole("button", { name: "1 year per second" }).click();

@@ -6,7 +6,7 @@ test("events say why, link to what led to them, and a fallen realm shows its yea
   test.setTimeout(300_000);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   await page.getByRole("button", FAST).click();
   await page.waitForTimeout(25_000);

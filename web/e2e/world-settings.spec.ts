@@ -16,7 +16,7 @@ async function openSettings(page: Page): Promise<void> {
 }
 
 test("the seed form has world settings that reach the core", async ({ page }) => {
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#year")).toHaveText("3,000");
   await openSettings(page);
   await expect(page.locator(".settings-value").first()).toHaveText("Seed's own");
@@ -43,7 +43,7 @@ test("the seed form has world settings that reach the core", async ({ page }) =>
 
 test("the settings fit in a window 700 pixels wide", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 800 });
-  await page.goto("/?seed=7&land=0.3&age=0.8");
+  await page.goto("/?seed=7&history=7&land=0.3&age=0.8");
   await expect(page.locator("#year")).toHaveText("3,000");
   await openSettings(page);
   await expect(page.locator("#setting-age")).toHaveValue("0.8");

@@ -5,7 +5,7 @@ import { loadMapFonts } from "./fonts";
 import { GodLink } from "./god-link";
 import { takeLoad } from "./god-saves";
 import { MapView, type MapMode } from "./map/view";
-import { readSeed } from "./seed";
+import { freshHistorySeed, readSeed, seedsText } from "./seed";
 import { readSettings, setRequested } from "./settings";
 import { Store } from "./store";
 import "./style.css";
@@ -29,7 +29,10 @@ const DETAIL_MS = 250;
 
 const loaded = takeLoad(sessionStorage);
 const seed = loaded?.seed ?? readSeed(location.search);
-const settings = loaded ? (loaded.settings ?? {}) : readSettings(location.search);
+const asked = loaded ? (loaded.settings ?? {}) : readSettings(location.search);
+// A new run of a map gets its own history seed unless one was given, so the same map plays out
+// differently each time. Saves and share links carry it, so a history can still be replayed.
+const settings = asked.history === undefined && !loaded ? { ...asked, history: freshHistorySeed() } : asked;
 setRequested(settings);
 const fonts = loadMapFonts();
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
@@ -288,7 +291,7 @@ function showTooltip(): void {
 async function start(message: Ready): Promise<void> {
   const world: WorldInfo = message.world;
   element("world-name").textContent = world.name;
-  element("seed").textContent = `Seed ${world.seed}`;
+  element("seed").textContent = seedsText(world.seed, world.settings?.history);
   document.title = `${world.name} · World history sim`;
   await fonts;
   map = await MapView.create(document.body, { ...message, width: world.width, height: world.height }, world, store, {

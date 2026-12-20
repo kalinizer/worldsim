@@ -23,7 +23,7 @@ test("contact sheet of 60 portraits", async ({ page }) => {
 
 test("the people panel opens, lists rulers and shows one person", async ({ page }) => {
   test.setTimeout(240_000);
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   await page.mouse.click(1756, 49);
   await page.waitForTimeout(60_000);

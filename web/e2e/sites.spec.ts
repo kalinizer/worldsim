@@ -27,7 +27,7 @@ test("contact sheet of every site look", async ({ page }) => {
 
 test("the list of wonders and ruins opens, jumps, and the map shows them", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   await page.mouse.click(1756, 49);
   await page.waitForTimeout(70_000);

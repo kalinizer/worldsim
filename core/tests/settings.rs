@@ -96,6 +96,36 @@ fn history_seed_keeps_the_map_and_changes_history() {
     assert_eq!(b.state_hash(), c.state_hash());
 }
 
+/// The starting peoples belong to the map: any history seed starts with the same tribes in the
+/// same places, and only what they do afterwards differs.
+#[test]
+fn the_same_map_starts_with_the_same_peoples() {
+    let start = |settings: &str| {
+        let mut sim = Sim::with_settings(42, settings);
+        let changes: serde_json::Value = serde_json::from_str(&sim.take_changes_json()).unwrap();
+        let civs: Vec<_> = changes["civs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| (c["id"].clone(), c["name"].clone(), c["capital"].clone()))
+            .collect();
+        let camps: Vec<_> = changes["settlements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| (s["id"].clone(), s["x"].clone(), s["y"].clone()))
+            .collect();
+        (civs, camps)
+    };
+    let (civs, camps) = start("{}");
+    assert!(civs.len() > 10, "a world starts with many tribes");
+    for history in [7, 1234, 99] {
+        let (other_civs, other_camps) = start(&format!(r#"{{"history":{history}}}"#));
+        assert_eq!(civs, other_civs, "history {history}: same tribes");
+        assert_eq!(camps, other_camps, "history {history}: same camps");
+    }
+}
+
 /// 0007: the scheduler answers from the date alone, a year per tick for now.
 #[test]
 fn ticks_are_a_year_long_until_the_era_table_changes() {

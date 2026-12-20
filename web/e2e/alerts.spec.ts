@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("a big moment pauses the sim, Continue goes on, and following a realm shows a chip", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
 
   await page.locator('button[data-speed="25"]').click();

@@ -67,7 +67,7 @@ async function measure(page: Page, plan: Plan, seconds: number, startBar = 0): P
 
 test.describe("music", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("/?seed=42&music-test");
+    await page.goto("/?seed=42&history=42&music-test");
     await page.waitForFunction(() => "renderMusic" in window);
   });
 
@@ -113,7 +113,7 @@ test.describe("music", () => {
 });
 
 test("the Music button and the M key switch it on and off, and the volume is remembered", async ({ page }) => {
-  await page.goto("/?seed=42");
+  await page.goto("/?seed=42&history=42");
   await expect(page.locator("#map")).toHaveAttribute("data-zoom", "2");
   const tool = page.getByRole("button", { name: "Music" });
   const slider = page.getByRole("slider", { name: "Music volume" });
