@@ -1,4 +1,5 @@
 import type { Civ, Stat } from "../contract";
+import { make } from "../ui/dom";
 
 /** Pure CSV helpers for the world statistics and the list of every civ. */
 
@@ -72,4 +73,31 @@ export function civsCsv(civs: ReadonlyMap<number, Civ> | Iterable<Civ>): string 
     CIV_FIELDS,
     list.map((civ) => CIV_FIELDS.map((field) => civ[field])),
   );
+}
+
+/** The two exports the graphs panel's save buttons offer. */
+export type ExportPick = "stats" | "civs";
+
+/** What the export reads from the store: the readings and every civ, alive or dead. */
+export interface CsvSource {
+  readonly stats: readonly Stat[];
+  readonly civs: ReadonlyMap<number, Civ>;
+}
+
+/** Builds the text of one export from the store as it is right now. */
+export function exportText(store: CsvSource, pick: ExportPick): string {
+  return pick === "stats" ? statsCsv(store.stats) : civsCsv(store.civs);
+}
+
+/** The file each export is saved under. */
+export const EXPORT_NAMES: Readonly<Record<ExportPick, string>> = { stats: "world-stats.csv", civs: "civilizations.csv" };
+
+/** Lets the browser save a text file under `filename`, the way the chronicle's export does. */
+export function saveFile(filename: string, text: string, type = "text/csv;charset=utf-8"): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = make("a", { href: url, download: filename, hidden: true });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

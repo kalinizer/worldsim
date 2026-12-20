@@ -22,6 +22,7 @@ import {
   type AgeRun,
   type Scale,
 } from "./graphs-math";
+import { EXPORT_NAMES, exportText, saveFile, type ExportPick } from "./stats-csv";
 import "./graphs.css";
 
 const ICON = "M3 3v12h12M5.5 11.5l3-3.5 2.5 2L15 5.5";
@@ -263,7 +264,22 @@ export function setUp(world: World): Feature {
     return button;
   });
   const readout = make("span", { class: "gr-year", "aria-live": "off" });
-  const controls = make("div", { class: "gr-controls" }, make("div", { class: "gr-periods", role: "group", "aria-label": "Period" }, ...periodButtons), readout);
+  // CSV export of the world's history: the readings and every civ, living and dead.
+  const exports: readonly { pick: ExportPick; label: string; title: string }[] = [
+    { pick: "stats", label: "World stats (CSV)", title: "Save the world's totals per decade as a CSV file" },
+    { pick: "civs", label: "Civilizations (CSV)", title: "Save every civilization, living and dead, as a CSV file" },
+  ];
+  const downloads = exports.map(({ pick, label, title }) => {
+    const button = make("button", { type: "button", class: "gr-period gr-export", title, "data-export": pick }, label);
+    button.addEventListener("click", () => saveFile(EXPORT_NAMES[pick], exportText(store, pick)));
+    return button;
+  });
+  const controls = make(
+    "div",
+    { class: "gr-controls" },
+    make("div", { class: "gr-periods", role: "group", "aria-label": "Period" }, ...periodButtons),
+    make("div", { class: "gr-actions" }, readout, ...downloads),
+  );
 
   // Age names and epoch ticks across the top
   const stripCross = s("line", { class: "gr-cross", y1: "0", y2: "44", visibility: "hidden" });
