@@ -2632,8 +2632,12 @@ impl History {
                 self.settlements[town as usize].name.clone()
             };
             let (x, y) = (self.envoy_name(lessee), self.envoy_name(lessor));
-            let keep =
-                self.strength(lessee) > self.strength(lessor) * 1.2 && self.dice.envoys.chance(0.3);
+            // A realm whose court moved into the leased town keeps it: handing back its capital
+            // would leave it with none.
+            let capital = town != 0 && self.civ(lessee).capital == town;
+            let keep = capital
+                || (self.strength(lessee) > self.strength(lessor) * 1.2
+                    && self.dice.envoys.chance(0.3));
             if keep {
                 self.envoy_warm(lessor, lessee, -0.3);
                 let texts = vec![
