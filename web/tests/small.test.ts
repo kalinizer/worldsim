@@ -39,4 +39,7 @@ test("land under the pointer reads as owner, people, folk and faith", () => {
   expect(regionLine(1, lands, store)).toBe(`Kesh · ${formatPeople(12400)} people · Ura · the Sun Path`);
   expect(regionLine(2, lands, store)).toBeNull();
   expect(regionLine(0, lands, store)).toBeNull();
+  // 0293: owned land says how built up it is.
+  const built = { ...lands, development: Uint8Array.from([0, 100, 0]) };
+  expect(regionLine(1, built, store)).toBe(`Kesh · ${formatPeople(12400)} people · Ura · the Sun Path · Farmed land`);
 });

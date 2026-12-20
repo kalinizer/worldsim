@@ -1,5 +1,6 @@
 import type { Bloc, Civ, Faith, Folk, Lands } from "../contract";
 import { CIV_COLORS } from "../map/palette";
+import { DEV_WORDS } from "../ui/text";
 import { type RegionPaint } from "./map-modes-paint";
 import { EDGE_COLORS, PULL, PUSH, SLIDE } from "./plates-paint";
 
@@ -63,7 +64,7 @@ export function populationStep(people: number, most: number): number {
 const WEALTH_ALPHA = 150;
 const DEV_ALPHA = [40, 75, 110, 145, 180, 215];
 export const WEALTH_WORDS = ["Poor", "Modest", "Comfortable", "Rich", "Richest"];
-export const DEV_WORDS = ["Wild", "Settled", "Farmed", "Built up", "Advanced", "Flourishing"];
+export { DEV_WORDS };
 
 /** 0455: the oldest ancestor of a people: the root of its language family. Safe against loops. */
 export function familyOf(folks: ReadonlyMap<number, Folk>, id: number): number {

@@ -11,6 +11,8 @@ export const GOVERNMENTS = ["Chiefdom", "Monarchy", "Republic", "Empire", "Democ
 export const PATHS = ["", "Ships", "Gunpowder", "Crafts", "Learning", "Horses"] as const;
 export const FAITH_KINDS = ["Folk belief", "Religion", "Sect", "Ideology"] as const;
 export const PERSON_KINDS = ["Ruler", "Conqueror", "Prophet", "Inventor", "Artist", "Thinker", "Explorer", "Rebel"] as const;
+/** How built up a region is, in six even steps of 0 to 255. */
+export const DEV_WORDS = ["Wild", "Settled", "Farmed", "Built up", "Advanced", "Flourishing"];
 export const BLOC_KINDS = ["Coalition", "Alliance", "Union", "Trade league"] as const;
 export const CLIMATE_ERAS = ["Mild", "Warm", "Cold", "Ice age", "Overheated"] as const;
 export const RELATIONS = ["Neutral", "Trade", "Allied", "Rival", "At war"] as const;

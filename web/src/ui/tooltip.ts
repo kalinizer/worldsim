@@ -2,7 +2,7 @@ import type { Lands, Settlement } from "../contract";
 import type { Store } from "../store";
 import { formatYear } from "../year";
 import { dot, element, make, refill } from "./dom";
-import { SIZES, civColor, formatPeople } from "./text";
+import { DEV_WORDS, SIZES, civColor, formatPeople } from "./text";
 
 /** A small card next to the pointer that describes a settlement. */
 export class Tooltip {
@@ -65,7 +65,7 @@ export class Tooltip {
 }
 
 /** "Kesh · 12,400 people · Ura folk · Sun Path", or null for empty, unheld land. */
-export function regionLine(region: number, lands: Pick<Lands, "owner" | "population" | "folk" | "faith">, store: Pick<Store, "civs" | "folks" | "faiths">): string | null {
+export function regionLine(region: number, lands: Pick<Lands, "owner" | "population" | "folk" | "faith"> & Partial<Pick<Lands, "development">>, store: Pick<Store, "civs" | "folks" | "faiths">): string | null {
   const owner = lands.owner[region] ?? 0;
   const people = lands.population[region] ?? 0;
   if (!region || (owner === 0 && people === 0)) return null;
@@ -74,5 +74,8 @@ export function regionLine(region: number, lands: Pick<Lands, "owner" | "populat
   if (folk) parts.push(folk.name);
   const faith = store.faiths.get(lands.faith[region] ?? 0);
   if (faith) parts.push(faith.name);
+  // 0293: how built up the land is, from its development.
+  const built = lands.development?.[region] ?? 0;
+  if (owner && built > 0) parts.push(`${DEV_WORDS[Math.min(DEV_WORDS.length - 1, Math.floor((built * DEV_WORDS.length) / 256))]} land`);
   return parts.join(" · ");
 }
