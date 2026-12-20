@@ -9,6 +9,7 @@ import { setUp as graphs } from "./graphs";
 import { setUp as idleMemory } from "./idle-memory";
 import { setUp as landState } from "./land-state";
 import { setUp as mapModes } from "./map-modes";
+import { setUp as minimap } from "./minimap";
 import { setUp as music } from "./music";
 import { setUp as nightLights } from "./night-lights";
 import { setUp as pacing } from "./pacing";
@@ -46,6 +47,7 @@ export const FEATURES: readonly SetUp[] = [
   recap,
   realmsList,
   idleMemory,
+  minimap,
   story,
   saga,
   workshop,

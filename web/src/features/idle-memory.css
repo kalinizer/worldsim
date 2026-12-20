@@ -1,8 +1,9 @@
 /* An old event shown while the page is idle. Colors come from the variables in style.css. */
 .im-card {
   position: fixed;
-  left: 24px;
-  bottom: 96px;
+  top: 112px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 12;
   max-width: min(380px, 100vw - 48px);
   padding: 10px 14px;
