@@ -1,4 +1,4 @@
-import type { BuildProject, CityDetail, Civ, Settlement, Site } from "../contract";
+import type { BuildProject, CityDetail, Civ, HistoryEvent, Settlement, Site } from "../contract";
 import { formatYear } from "../year";
 
 /** "once *Oldname*, then *Othername*" or null when the town never had another name. */
@@ -83,4 +83,17 @@ export function builtThisCentury(
 /** "finished 1240" or "due by 1260". */
 export function builtYearText(thing: BuiltThing): string {
   return thing.done ? `finished ${formatYear(thing.year)}` : `due by ${formatYear(thing.year)}`;
+}
+
+/** The event type of droughts, plagues, floods and the like. */
+const DISASTER = 6;
+
+/** Disasters that struck a region, newest first, at most `most`. */
+export function disastersAt(events: readonly HistoryEvent[], region: number, most = 8): HistoryEvent[] {
+  const found: HistoryEvent[] = [];
+  for (let i = events.length - 1; i >= 0 && found.length < most; i--) {
+    const event = events[i]!;
+    if (event.type === DISASTER && event.region === region) found.push(event);
+  }
+  return found;
 }

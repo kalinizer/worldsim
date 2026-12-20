@@ -2,7 +2,8 @@ import { describe, expect, it, test } from "vitest";
 import { kindGrid } from "../src/features/city-buildings";
 import { paintTown } from "../src/features/city-paint";
 import { BUILDINGS, H, planTown, W, wetIn, type PlanInput } from "../src/features/city-plan";
-import { abandonedText, builtThisCentury, builtYearText, foundedText, formerNamesText, holdings, yearsText } from "../src/features/city-text";
+import type { HistoryEvent } from "../src/contract";
+import { abandonedText, builtThisCentury, builtYearText, disastersAt, foundedText, formerNamesText, holdings, yearsText } from "../src/features/city-text";
 import { CIV_COLORS } from "../src/map/palette";
 
 const base = (over: Partial<PlanInput> = {}): PlanInput => ({ id: 7, size: 3, age: 2, river: true, coast: true, biome: 4, ...over });
@@ -119,4 +120,11 @@ test("a town lists what went up in its region this century, and what is being bu
   expect(builtYearText(built[0]!)).toBe("due by 1,310 CE");
   expect(builtYearText(built[1]!)).toBe("finished 1,290 CE");
   expect(built[2]!.word).toBe("wonder");
+});
+
+test("a town lists the disasters of its region, newest first", () => {
+  const event = (id: number, type: number, region: number) => ({ id, type, region, year: id }) as HistoryEvent;
+  const events = [event(1, 6, 4), event(2, 0, 4), event(3, 6, 5), event(4, 6, 4), event(5, 6, 4)];
+  expect(disastersAt(events, 4).map((e) => e.id)).toEqual([5, 4, 1]);
+  expect(disastersAt(events, 4, 2).map((e) => e.id)).toEqual([5, 4]);
 });

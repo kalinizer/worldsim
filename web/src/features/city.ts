@@ -9,7 +9,7 @@ import "./city.css";
 import { paintTown, type TownColors } from "./city-paint";
 import { H, planTown, W, type Plan } from "./city-plan";
 import { lifeView } from "./city-life";
-import { abandonedText, builtThisCentury, builtYearText, drawnAge, formerNamesText, holdings, lookKey, yearsText } from "./city-text";
+import { abandonedText, builtThisCentury, builtYearText, disastersAt, drawnAge, formerNamesText, holdings, lookKey, yearsText } from "./city-text";
 
 /** One settlement up close, with its streets and its story. */
 export function setUp(world: World): Feature {
@@ -85,6 +85,8 @@ export function setUp(world: World): Feature {
     const owners = detail ? holdings(detail, s).slice().reverse() : [];
     const built = s.endedYear === null ? builtThisCentury(world.store.sites.values(), world.store.projects, s.region, world.store.year) : [];
     const events = detail ? [...detail.events].reverse().slice(0, 40).map((id) => world.store.event(id)).filter((e) => e !== undefined) : [];
+    const shown = new Set(events.map((event) => event.id));
+    const disasters = disastersAt(world.store.events, s.region).filter((event) => !shown.has(event.id));
     refill(
       text,
       make("p", { class: `city-kicker${ended ? " ended" : ""}` }, ended ?? `${SIZES[s.size] ?? "Settlement"} of ${civ?.name ?? "no one"}`),
@@ -118,6 +120,18 @@ export function setUp(world: World): Feature {
             { class: "city-list" },
             ...events.map((event) => {
               const button = make("button", { type: "button", class: "city-event", "data-key": `e${event.id}` }, eventIcon(event.type), eventText(event.text), make("time", {}, formatYear(event.year)));
+              button.addEventListener("click", () => world.showEvent(event));
+              return make("li", {}, button);
+            }),
+          )
+        : null,
+      disasters.length > 0 ? make("h3", {}, "Disasters here") : null,
+      disasters.length > 0
+        ? make(
+            "ul",
+            { class: "city-list" },
+            ...disasters.map((event) => {
+              const button = make("button", { type: "button", class: "city-event", "data-key": `d${event.id}` }, eventIcon(event.type), eventText(event.text), make("time", {}, formatYear(event.year)));
               button.addEventListener("click", () => world.showEvent(event));
               return make("li", {}, button);
             }),
