@@ -69,7 +69,10 @@ fn watch(seed: u32, years: u32) -> Seen {
         }
         waiting.retain(|(civ, text, year)| {
             let Some(name) = rulers.get(civ).and_then(|ruler| names.get(ruler)) else {
-                assert!(sim.year() - year < 3, "seed {seed}: restored realm got no ruler");
+                assert!(
+                    sim.year() - year < 3,
+                    "seed {seed}: restored realm got no ruler"
+                );
                 return true;
             };
             assert!(
@@ -96,7 +99,10 @@ fn heirs_flee_march_and_sometimes_win_their_thrones_back() {
     assert!(fled >= 4, "only {fled} heirs fled");
     assert!(marched >= 2, "only {marched} marches of return");
     assert!(restored >= 1, "no realm was restored");
-    assert_eq!(crowned, restored, "every restored realm should crown its heir");
+    assert_eq!(
+        crowned, restored,
+        "every restored realm should crown its heir"
+    );
 }
 
 #[test]
