@@ -26,7 +26,7 @@ export const CHIME_NOTES: readonly (readonly [number, number])[] = [
   [880, 0.14],
 ];
 
-export type Cue = "chime" | "fanfare" | "horn" | "bells" | "toll";
+export type Cue = "chime" | "fanfare" | "horn" | "bells" | "toll" | "click";
 
 /** Each note of a cue: pitch in hertz, start in seconds, length in seconds, wave and level. */
 interface Note {
@@ -48,6 +48,8 @@ export const CUES: Readonly<Record<Cue, readonly Note[]>> = {
   // Three bell strikes, each with a bright partial.
   bells: [0, 0.45, 0.9].flatMap((at) => [note(392, at, 1.4, "sine", 0.14), note(392 * 2.76, at, 0.6, "sine", 0.05)]),
   // 1029: a slow, low bell tolling for a sickness that spreads.
+  // 1019: a very short, quiet tick for a pressed button.
+  click: [note(1760, 0, 0.04, "sine", 0.05)],
   toll: [0, 1.1, 2.2].flatMap((at) => [note(146.83, at, 1.8, "sine", 0.16), note(146.83 * 2.4, at, 0.8, "sine", 0.04)]),
 };
 

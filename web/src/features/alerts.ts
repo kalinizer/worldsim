@@ -90,6 +90,14 @@ export function setUp(world: World): Feature {
     chimed = id;
     sound("chime");
   };
+  // 1019: a quiet tick for pressed buttons, with the cues and never in the way of them.
+  document.addEventListener("click", (event) => {
+    if (chime <= 0 || !(event.target instanceof Element) || !event.target.closest("button")) return;
+    if (performance.now() - lastCue < CUE_GAP_MS) return;
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") void audio.resume();
+    playCue(audio, "click", chime);
+  });
   // 1018 and 1024: what the other cues listen for.
   let age = store.furthestAge;
   let sick = 0;
