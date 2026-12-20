@@ -1365,6 +1365,26 @@ body.shot #error {
   opacity: 1;
 }
 
+/* 0863: a star to bookmark a line, shown on hover and kept once pressed. */
+.log-mark {
+  position: absolute;
+  top: 4px;
+  right: 88px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--brass);
+  font: 14px var(--sans);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.log-item:hover > .log-mark,
+.log-mark:focus-visible,
+.log-mark[aria-pressed="true"] {
+  opacity: 1;
+}
+
 .civ-saying {
   font-family: var(--serif);
   font-style: italic;

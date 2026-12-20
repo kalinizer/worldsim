@@ -8,6 +8,7 @@ import { eventIcon, pinIcon } from "./icons";
 import { EVENT_TYPES, civColor, eventText, plural } from "./text";
 import { chronicleText, lineText } from "./chronicle-export";
 import { whyLine } from "./why";
+import { Bookmarks } from "./chronicle-bookmarks";
 
 /** Rows added at a time while scrolling. */
 const PAGE = 100;
@@ -42,9 +43,11 @@ export class Chronicle {
   #allCivs = false;
   #chips = "";
   #picked = 0;
+  readonly #marks: Bookmarks;
 
-  constructor(store: Store, places: readonly string[], jump: (event: HistoryEvent) => void, close: () => void) {
+  constructor(store: Store, places: readonly string[], jump: (event: HistoryEvent) => void, close: () => void, world = "") {
     this.#store = store;
+    this.#marks = new Bookmarks(world);
     this.#places = places;
     this.#jump = jump;
     element("chronicle-close").addEventListener("click", close);
@@ -192,7 +195,14 @@ export class Chronicle {
         window.setTimeout(() => (copy.textContent = "Copy"), 1_500);
       });
     });
-    const item = make("li", { class: "log-item" }, row, copy, whyLine(event, this.#store, (earlier) => this.#pick(earlier, true)));
+    const marked = this.#marks.has(event.id);
+    const mark = make("button", { type: "button", class: "log-mark", "aria-pressed": String(marked), title: "Bookmark this line", "aria-label": "Bookmark this line" }, marked ? "★" : "☆");
+    mark.addEventListener("click", () => {
+      const on = this.#marks.toggle(event.id);
+      mark.setAttribute("aria-pressed", String(on));
+      mark.textContent = on ? "★" : "☆";
+    });
+    const item = make("li", { class: "log-item" }, row, mark, copy, whyLine(event, this.#store, (earlier) => this.#pick(earlier, true)));
     if (side === "top") century.list.prepend(item);
     else century.list.append(item);
   }
@@ -240,6 +250,11 @@ export class Chronicle {
       }),
       chip("Big events only", "type-big", this.#filter.least !== undefined, () => {
         this.#filter.least = this.#filter.least === undefined ? BIG_EVENTS : undefined;
+        this.#drawTypes();
+        this.#rebuild();
+      }),
+      chip("Bookmarked", "type-marked", this.#filter.marked !== undefined, () => {
+        this.#filter.marked = this.#filter.marked === undefined ? this.#marks.ids : undefined;
         this.#drawTypes();
         this.#rebuild();
       }),

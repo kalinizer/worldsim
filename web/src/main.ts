@@ -321,7 +321,7 @@ async function start(message: Ready): Promise<void> {
   if (import.meta.env.DEV) Object.assign(window, { map, store });
   if (map.canGoDeep) setDeep(wantsDeep());
   else element("deep").hidden = true;
-  chronicle = new Chronicle(store, ["", ...world.regions.map((region) => region.name)], showEvent, () => openChronicle(false));
+  chronicle = new Chronicle(store, ["", ...world.regions.map((region) => region.name)], showEvent, () => openChronicle(false), `${world.seed}-${world.settings?.history ?? world.seed}`);
   god = new GodLink(message.setup, world.seed, send);
   god.acts = loaded?.acts ?? [];
   const first = await nextFrame();

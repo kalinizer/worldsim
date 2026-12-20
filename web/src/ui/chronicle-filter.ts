@@ -12,6 +12,8 @@ export interface Filter {
   turning?: boolean;
   /** Only events with at least this importance (0013). */
   least?: number;
+  /** Only these events: the bookmarked ones (0863). */
+  marked?: ReadonlySet<number>;
 }
 
 /** The "Big events" chip shows events from this importance up. */
@@ -19,6 +21,7 @@ export const BIG_EVENTS = 60;
 
 /** Whether an event passes the filter. Search looks at the text, the civs and the place. */
 export function matches(event: HistoryEvent, filter: Filter, store: Store, places: readonly string[]): boolean {
+  if (filter.marked && !filter.marked.has(event.id)) return false;
   if (filter.type !== null && event.type !== filter.type) return false;
   if (filter.turning && !event.epoch) return false;
   if (filter.least !== undefined && (event.importance ?? 0) < filter.least) return false;
