@@ -5,6 +5,8 @@ import { dot, make, refill } from "../ui/dom";
 import { eventIcon, sparkline } from "../ui/icons";
 import { eventText, formatPeople, SIZES } from "../ui/text";
 import { formatYear } from "../year";
+import { orbitPoint } from "./orbit-logic";
+import { ZOOMS } from "../map/camera";
 import "./city.css";
 import { paintTown, type TownColors } from "./city-paint";
 import { H, planTown, W, type Plan } from "./city-plan";
@@ -137,6 +139,13 @@ export function setUp(world: World): Feature {
             }),
           )
         : null,
+      s && s.endedYear === null && !still
+        ? (() => {
+            const button = make("button", { type: "button", class: "city-open", "data-key": "orbit" }, "Circle around it");
+            button.addEventListener("click", () => orbit(s.x, s.y));
+            return button;
+          })()
+        : null,
       civ
         ? (() => {
             const button = make("button", { type: "button", class: "city-open", "data-key": "civ" }, `Open ${civ.name}`);
@@ -164,7 +173,27 @@ export function setUp(world: World): Feature {
     }
   };
 
+  // 0927: the camera zooms in and circles the city slowly until the watcher touches anything.
+  let orbiting = 0;
+  const endOrbit = (): void => {
+    orbiting++;
+  };
+  for (const type of ["pointerdown", "wheel", "keydown"] as const) window.addEventListener(type, endOrbit, { passive: true });
+  function orbit(x: number, y: number): void {
+    const id = ++orbiting;
+    for (let step = 0; step < 4 && world.map.camera.zoom < ZOOMS.at(-1)!; step++) world.map.zoomBy(1);
+    let start = -1;
+    world.map.animate((now) => {
+      if (id !== orbiting) return false;
+      if (start < 0) start = now;
+      const at = orbitPoint(x, y, now - start);
+      world.map.centerOn(at.x, at.y);
+      return true;
+    });
+  }
+
   const stop = (): void => {
+    endOrbit();
     if (timer !== null) clearInterval(timer);
     timer = null;
     current = null;
