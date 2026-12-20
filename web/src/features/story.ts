@@ -24,6 +24,9 @@ import {
   type Seen,
 } from "./story-logic";
 import { WatchClock, watchedText } from "./watch-clock";
+import { stampText } from "./stamp";
+import { seedsText } from "../seed";
+import { CONTRACT_VERSION } from "../contract";
 import "./story.css";
 
 const ICON = "M3 3.5h4.5A2 2 0 0 1 9 4.3a2 2 0 0 1 1.5-.8H15v10.5h-4.5A2 2 0 0 0 9 14.8a2 2 0 0 0-1.5-.8H3zM9 4.3v10.5";
@@ -219,8 +222,10 @@ export function setUp(world: World): Feature {
   const leave = make("button", { type: "button", class: "story-leave" }, "Leave photo mode");
   // 0077: the map as a picture, with the realms' colors or the bare land.
   const save = (borders: boolean) => async (): Promise<void> => {
-    const blob = await world.map.picture(borders);
-    if (!blob) return;
+    const raw = await world.map.picture(borders);
+    if (!raw) return;
+    // 0969: a small stamp in the corner says which world, year and version the picture shows.
+    const blob = await stamp(raw, stampText(info.name, store.year, seedsText(info.seed, info.settings?.history), CONTRACT_VERSION));
     const url = URL.createObjectURL(blob);
     const link = make("a", { href: url, download: `${info.name} ${formatYear(store.year)}${borders ? "" : " land"}.png` });
     link.click();
@@ -394,4 +399,33 @@ export function setUp(world: World): Feature {
       return false;
     },
   };
+}
+
+/** Draws the stamp text in the bottom right corner of a picture, on a dark band. */
+async function stamp(picture: Blob, text: string): Promise<Blob> {
+  try {
+    const image = await createImageBitmap(picture);
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const g = canvas.getContext("2d");
+    if (!g) return picture;
+    g.drawImage(image, 0, 0);
+    const size = Math.max(11, Math.round(image.height / 60));
+    g.font = `${size}px "Instrument Sans", system-ui, sans-serif`;
+    const width = g.measureText(text).width;
+    const pad = Math.round(size * 0.6);
+    const css = getComputedStyle(document.documentElement);
+    const ink = css.getPropertyValue("--canvas").trim() || "#11100e";
+    g.globalAlpha = 0.7;
+    g.fillStyle = ink;
+    g.fillRect(image.width - width - pad * 2, image.height - size - pad * 2, width + pad * 2, size + pad * 2);
+    g.globalAlpha = 1;
+    g.fillStyle = css.getPropertyValue("--text-secondary").trim() || "#b3ac9f";
+    g.textBaseline = "bottom";
+    g.fillText(text, image.width - width - pad, image.height - pad);
+    return await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob ?? picture), "image/png"));
+  } catch {
+    return picture;
+  }
 }
