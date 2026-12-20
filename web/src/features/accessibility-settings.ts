@@ -3,6 +3,8 @@
 
 export type TextSize = "normal" | "large" | "largest";
 export type MotionSetting = "auto" | "reduce" | "off";
+/** 0972: how much of the map shows through the panels. */
+export type PanelOpacity = "clear" | "normal" | "solid";
 
 export interface AccessibilitySettings {
   readonly textSize: TextSize;
@@ -11,7 +13,13 @@ export interface AccessibilitySettings {
   readonly motion: MotionSetting;
   /** A wider, heavier, locally installed font for chronicle entries. */
   readonly dyslexiaFont: boolean;
+  readonly panels: PanelOpacity;
 }
+
+export const PANEL_OPACITIES: readonly PanelOpacity[] = ["clear", "normal", "solid"];
+export const PANEL_OPACITY_LABEL: Readonly<Record<PanelOpacity, string>> = { clear: "See-through", normal: "Normal", solid: "Solid" };
+/** How much of the panel color covers the map, in percent. */
+export const PANEL_OPACITY_PERCENT: Readonly<Record<PanelOpacity, number>> = { clear: 70, normal: 88, solid: 100 };
 
 export const TEXT_SIZES: readonly TextSize[] = ["normal", "large", "largest"];
 export const TEXT_SIZE_LABEL: Readonly<Record<TextSize, string>> = {
@@ -34,6 +42,7 @@ export const DEFAULT_SETTINGS: AccessibilitySettings = Object.freeze({
   highContrast: false,
   motion: "auto",
   dyslexiaFont: false,
+  panels: "normal",
 });
 
 export const STORAGE_KEY = "world-history.accessibility";
@@ -73,6 +82,7 @@ export function cleanAccessibilitySettings(raw: unknown): AccessibilitySettings 
     highContrast: typeof saved.highContrast === "boolean" ? saved.highContrast : DEFAULT_SETTINGS.highContrast,
     motion: isMotionSetting(saved.motion) ? saved.motion : DEFAULT_SETTINGS.motion,
     dyslexiaFont: typeof saved.dyslexiaFont === "boolean" ? saved.dyslexiaFont : DEFAULT_SETTINGS.dyslexiaFont,
+    panels: typeof saved.panels === "string" && (PANEL_OPACITIES as readonly string[]).includes(saved.panels) ? (saved.panels as PanelOpacity) : DEFAULT_SETTINGS.panels,
   };
 }
 
@@ -89,7 +99,7 @@ export function loadAccessibilitySettings(
   }
 }
 
-/** Saves only the four known preferences. Storage errors leave the current session working. */
+/** Saves only the known preferences. Storage errors leave the current session working. */
 export function saveAccessibilitySettings(
   settings: AccessibilitySettings,
   storage: Pick<Storage, "setItem"> | null = safeStorage(),
@@ -148,6 +158,7 @@ export function cssVariables(settings: AccessibilitySettings): Readonly<Record<s
   const clean = cleanAccessibilitySettings(settings);
   const vars: Record<string, string> = {
     "--ui-text-scale": String(TEXT_SIZE_SCALE[clean.textSize]),
+    "--panel-opacity": `${PANEL_OPACITY_PERCENT[clean.panels]}%`,
   };
   if (clean.highContrast) Object.assign(vars, HIGH_CONTRAST_TOKENS);
   if (clean.dyslexiaFont) vars["--chronicle-font"] = DYSLEXIA_FONT_STACK;

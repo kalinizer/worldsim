@@ -54,6 +54,7 @@ describe("accessibility settings", () => {
       highContrast: false,
       motion: "auto",
       dyslexiaFont: false,
+      panels: "normal",
     });
     expect(Object.isFrozen(DEFAULT_SETTINGS)).toBe(true);
   });
@@ -72,11 +73,11 @@ describe("accessibility settings", () => {
       }),
     ).toEqual(DEFAULT_SETTINGS);
 
-    const input = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, extra: 3 };
+    const input = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid", extra: 3 };
     const clean = cleanAccessibilitySettings(input);
-    expect(clean).toEqual({ textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true });
+    expect(clean).toEqual({ textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid" });
     expect(clean).not.toBe(input);
-    expect(Object.keys(clean).sort()).toEqual(["dyslexiaFont", "highContrast", "motion", "textSize"]);
+    expect(Object.keys(clean).sort()).toEqual(["dyslexiaFont", "highContrast", "motion", "panels", "textSize"]);
 
     for (const textSize of TEXT_SIZES) {
       expect(cleanAccessibilitySettings({ textSize }).textSize).toBe(textSize);
@@ -86,11 +87,11 @@ describe("accessibility settings", () => {
     }
   });
 
-  it("saves and reloads the four preferences, and falls back on bad or blocked storage", () => {
+  it("saves and reloads the preferences, and falls back on bad or blocked storage", () => {
     const store = memoryStorage();
     expect(loadAccessibilitySettings(store)).toEqual(DEFAULT_SETTINGS);
 
-    const chosen = { textSize: "large", highContrast: true, motion: "reduce", dyslexiaFont: true } as const;
+    const chosen = { textSize: "large", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "clear" } as const;
     saveAccessibilitySettings(chosen, store);
     expect(loadAccessibilitySettings(store)).toEqual(chosen);
     expect(JSON.parse(store.items.get(STORAGE_KEY)!)).toEqual(chosen);
@@ -154,9 +155,9 @@ describe("accessibility settings", () => {
       "data-reduced-motion": "auto",
       "data-dyslexia-font": "false",
     });
-    expect(cssVariables(DEFAULT_SETTINGS)).toEqual({ "--ui-text-scale": "1" });
+    expect(cssVariables(DEFAULT_SETTINGS)).toEqual({ "--ui-text-scale": "1", "--panel-opacity": "88%" });
 
-    const all = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true } as const;
+    const all = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid" } as const;
     expect(rootAttributes(all)).toEqual({
       "data-text-size": "largest",
       "data-high-contrast": "true",

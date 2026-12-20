@@ -10,6 +10,8 @@ import {
   loadAccessibilitySettings,
   MOTION_LABEL,
   MOTION_SETTINGS,
+  PANEL_OPACITIES,
+  PANEL_OPACITY_LABEL,
   rootAttributes,
   saveAccessibilitySettings,
   TEXT_SIZE_LABEL,
@@ -277,6 +279,7 @@ export function setUp(world: World): Feature {
     into.append(
       choice("Text size", TEXT_SIZES, TEXT_SIZE_LABEL, access.textSize, (v) => (access = { ...access, textSize: v })),
       choice("Motion", MOTION_SETTINGS, MOTION_LABEL, access.motion, (v) => (access = { ...access, motion: v })),
+      choice("Panels", PANEL_OPACITIES, PANEL_OPACITY_LABEL, access.panels, (v) => (access = { ...access, panels: v })),
       toggle("High contrast panels", access.highContrast, (v) => (access = { ...access, highContrast: v })),
       toggle("Easier to read font in the chronicle", access.dyslexiaFont, (v) => (access = { ...access, dyslexiaFont: v })),
     );
@@ -300,7 +303,7 @@ export function setUp(world: World): Feature {
 function applyAccess(settings: AccessibilitySettings): void {
   const root = document.documentElement;
   for (const [name, value] of Object.entries(rootAttributes(settings))) root.setAttribute(name, value);
-  for (const name of ["--ui-text-scale", "--chronicle-font", "--canvas", "--surface", "--surface-raised", "--border", "--text-primary", "--text-secondary", "--text-muted", "--brass"]) {
+  for (const name of ["--ui-text-scale", "--panel-opacity", "--chronicle-font", "--canvas", "--surface", "--surface-raised", "--border", "--text-primary", "--text-secondary", "--text-muted", "--brass"]) {
     root.style.removeProperty(name);
   }
   for (const [name, value] of Object.entries(cssVariables(settings))) root.style.setProperty(name, value);

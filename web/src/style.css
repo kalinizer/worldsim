@@ -103,7 +103,7 @@ main {
   padding: 12px 20px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: color-mix(in srgb, var(--surface) var(--panel-opacity, 88%), transparent);
   box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
   backdrop-filter: blur(20px);
   pointer-events: auto;
