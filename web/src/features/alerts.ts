@@ -7,6 +7,7 @@ import { whyLine } from "../ui/why";
 import { formatYear } from "../year";
 import { endedIn, endText, glideAt, involves, type Follow, type Ground, placeOf, remember, successorOf, type Spot } from "./alerts-follow";
 import { type AlertSettings, counts, greatPowers, loadSettings, Moments, saveSettings, SHOW_MS } from "./alerts-logic";
+import { badgeText, Tray } from "./alerts-tray";
 import "./alerts.css";
 
 const BELL = "M9 2.5a4 4 0 0 0-4 4c0 4-1.5 5-1.5 5h11s-1.5-1-1.5-5a4 4 0 0 0-4-4zM7.5 14a1.5 1.5 0 0 0 3 0";
@@ -119,7 +120,34 @@ export function setUp(world: World): Feature {
     });
     return make("label", { class: "alert-option" }, input, label);
   };
+  // 0910: the alerts so far, with an unread count on the bell.
+  const tray = new Tray();
+  const badge = make("span", { class: "alert-badge", "aria-hidden": "true", hidden: true });
+  tool.append(badge);
+  const trayList = make("ol", { class: "alert-tray", "aria-label": "Recent alerts" });
+  const trayEmpty = make("p", { class: "alert-tray-empty" }, "No alerts yet.");
+  const showBadge = (): void => {
+    badge.textContent = badgeText(tray.unread);
+    badge.hidden = tray.unread === 0;
+    tool.setAttribute("aria-label", tray.unread ? `Alerts, ${tray.unread} new` : "Alerts");
+  };
+  const fillTray = (): void => {
+    trayEmpty.hidden = tray.items.length > 0;
+    trayList.replaceChildren(
+      ...tray.items.map((event) => {
+        const open = make("button", { type: "button" }, make("span", { class: "year" }, formatYear(event.year)), eventText(event.text));
+        open.addEventListener("click", () => {
+          togglePopover(false);
+          world.showEvent(event);
+        });
+        return make("li", {}, open);
+      }),
+    );
+  };
   popover.append(
+    make("span", { class: "label" }, "Recent alerts"),
+    trayEmpty,
+    trayList,
     checkbox("pause", "Pause on big moments"),
     make("span", { class: "label" }, "Also tell me about"),
     ...OPTIONS.map((option) => checkbox(option.name, option.label)),
@@ -130,6 +158,9 @@ export function setUp(world: World): Feature {
     popover.hidden = !open;
     tool.setAttribute("aria-pressed", String(open));
     if (!open) return;
+    fillTray();
+    tray.read();
+    showBadge();
     const at = tool.getBoundingClientRect();
     popover.style.top = `${at.bottom + 8}px`;
     popover.style.right = `${Math.max(8, window.innerWidth - at.right)}px`;
@@ -349,7 +380,12 @@ export function setUp(world: World): Feature {
         // After a skip the report tells the news, and a loading game brings only old ones.
         for (const event of world.god.skipping ? [] : changes.events) {
           const about = follow !== null && involves(follow, event);
-          if (counts(event, settings, { greatPowers: powers, aboutFollowed: about, moment: store.story.moments.has(event.id) })) moments.push(event);
+          if (counts(event, settings, { greatPowers: powers, aboutFollowed: about, moment: store.story.moments.has(event.id) })) {
+            moments.push(event);
+            tray.add(event);
+            if (popover.hidden) showBadge();
+            else fillTray();
+          }
         }
         if (follow && changes.events.length > 0) {
           recent = remember(recent, changes.events, follow);

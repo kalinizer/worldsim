@@ -185,3 +185,56 @@
 .follow-events .why {
   margin: 0 0 6px;
 }
+
+/* 0910: unread alerts on the bell, and the list of recent ones. */
+.alert-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--war);
+  color: var(--paper);
+  font: 600 9px/14px var(--sans);
+  text-align: center;
+  pointer-events: none;
+}
+
+.alert-tray {
+  max-height: 200px;
+  margin: 4px 0 10px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.alert-tray button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: 13px var(--serif);
+  text-align: left;
+  cursor: pointer;
+}
+
+.alert-tray .year {
+  flex: none;
+  color: var(--brass);
+  font: 11px var(--sans);
+}
+
+.alert-tray-empty {
+  margin: 4px 0 10px;
+  color: var(--text-muted);
+  font: 12px var(--sans);
+}
+
+#tools button:has(> .alert-badge) {
+  position: relative;
+}
