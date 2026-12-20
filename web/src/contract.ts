@@ -359,6 +359,8 @@ export interface Stat {
   poorest: number;
   temperature: number;
   furthestAge: number;
+  /** The age of the realm furthest behind. The gap to `furthestAge` is the world's technology gap. */
+  laggingAge: number;
 }
 
 export interface Climate {

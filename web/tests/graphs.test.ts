@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 import type { Civ, Settlement, Stat } from "../src/contract";
-import { areaPath, ageRuns, centuryStart, keyFigures, linePath, logScale, logTicks, nearest, niceTicks, Rivals, spread, useLog, warsPerCentury, windowOf } from "../src/features/graphs-math";
+import { areaPath, ageRuns, centuryStart, keyFigures, linePath, logScale, logTicks, nearest, niceTicks, Rivals, spread, useLog, warsPerCentury, windowOf, ageGapText } from "../src/features/graphs-math";
 import { describe } from "../src/features/graphs";
 import { centuryOf } from "../src/year";
 
-const stat = (year: number, extra: Partial<Stat> = {}): Stat => ({ year, population: 100, civs: 1, settlements: 1, wars: 0, richest: 2, poorest: 1, temperature: 0, furthestAge: 0, ...extra });
+const stat = (year: number, extra: Partial<Stat> = {}): Stat => ({ year, population: 100, civs: 1, settlements: 1, wars: 0, richest: 2, poorest: 1, temperature: 0, furthestAge: 0, laggingAge: 0, ...extra });
 
 test("nice ticks use round numbers and cover the data", () => {
   expect(niceTicks(0, 97).ticks).toEqual([0, 50, 100]);
@@ -130,4 +130,11 @@ test("rivals keep the five biggest by peak and break at gaps", () => {
 test("text alternatives give first, highest and latest", () => {
   expect(describe([], [], String)).toBe("No data yet.");
   expect(describe([-100, 0, 100], [1, 9, 4], String)).toMatch(/^First 1 in 101 BCE\. Highest 9 in 1 BCE\. Latest 4 in 100 CE\.$/);
+});
+
+test("the age figure says how far the world's leader is ahead of the realm furthest behind", () => {
+  const names = ["Tribal", "Ancient", "Medieval"];
+  expect(ageGapText(2, 2, names)).toBe("Medieval");
+  expect(ageGapText(2, 1, names)).toBe("Medieval, 1 age ahead of the furthest behind");
+  expect(ageGapText(2, 0, names)).toBe("Medieval, 2 ages ahead of the furthest behind");
 });

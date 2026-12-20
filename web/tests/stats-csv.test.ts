@@ -13,6 +13,7 @@ const stat = (year: number, extra: Partial<Stat> = {}): Stat => ({
   poorest: 1,
   temperature: 0.5,
   furthestAge: 1,
+  laggingAge: 1,
   ...extra,
 });
 
@@ -63,14 +64,14 @@ describe("statistics export", () => {
   it("exports every stat field in contract order, oldest row first", () => {
     const csv = statsCsv([stat(-2990), stat(-2980, { population: 250, wars: 1, temperature: -1.5 })]);
     const lines = csv.split("\r\n");
-    expect(lines[0]).toBe("year,population,civs,settlements,wars,richest,poorest,temperature,furthestAge");
-    expect(lines[1]).toBe("-2990,100,2,3,0,4,1,0.5,1");
-    expect(lines[2]).toBe("-2980,250,2,3,1,4,1,-1.5,1");
+    expect(lines[0]).toBe("year,population,civs,settlements,wars,richest,poorest,temperature,furthestAge,laggingAge");
+    expect(lines[1]).toBe("-2990,100,2,3,0,4,1,0.5,1,1");
+    expect(lines[2]).toBe("-2980,250,2,3,1,4,1,-1.5,1,1");
     expect(lines[3]).toBe("");
   });
 
   it("exports only the header when there are no readings yet", () => {
-    expect(statsCsv([])).toBe("year,population,civs,settlements,wars,richest,poorest,temperature,furthestAge\r\n");
+    expect(statsCsv([])).toBe("year,population,civs,settlements,wars,richest,poorest,temperature,furthestAge,laggingAge\r\n");
   });
 });
 

@@ -14,6 +14,7 @@ const STAT_FIELDS = [
   "poorest",
   "temperature",
   "furthestAge",
+  "laggingAge",
 ] as const satisfies readonly (keyof Stat)[];
 
 const CIV_FIELDS = [

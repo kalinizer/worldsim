@@ -212,6 +212,11 @@
   stroke: var(--allied);
 }
 
+.gr-lag {
+  stroke: var(--text-muted);
+  stroke-dasharray: 3 3;
+}
+
 .gr-temp {
   stroke: var(--text-secondary);
   stroke-width: 1;

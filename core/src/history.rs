@@ -565,6 +565,11 @@ impl History {
             poorest: wealth(f64::min),
             temperature: self.climate.temperature,
             furthest_age: self.furthest,
+            lagging_age: realms
+                .iter()
+                .map(|&id| self.civ(id).age)
+                .min()
+                .unwrap_or(self.furthest),
         });
     }
 

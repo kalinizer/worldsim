@@ -5,6 +5,7 @@ import { make } from "../ui/dom";
 import { AGES, civColor, formatPeople, plainText, plural } from "../ui/text";
 import { centuryOf, formatCentury, formatYear } from "../year";
 import {
+  ageGapText,
   ageRuns,
   areaPath,
   keyFigures,
@@ -299,7 +300,9 @@ export function setUp(world: World): Feature {
   const setLine = s("path", { class: "gr-line gr-set" });
   charts.settlements.series.append(setLine);
   const ageLine = s("path", { class: "gr-line gr-age" });
-  charts.age.series.append(ageLine);
+  // 0400: the realm furthest behind, so the space between the lines is the technology gap.
+  const lagLine = s("path", { class: "gr-line gr-lag" });
+  charts.age.series.append(lagLine, ageLine);
   const clipUp = s("clipPath", { id: "gr-up" }, s("rect"));
   const clipDown = s("clipPath", { id: "gr-down" }, s("rect"));
   const warm = s("path", { class: "gr-warm", "clip-path": "url(#gr-up)" });
@@ -478,9 +481,12 @@ export function setUp(world: World): Feature {
     const ageName = (value: number): string => AGES[Math.round(value)] ?? String(value);
     const ageY = ageChart.begin(context, years, 0, AGES.length - 1, false, ageName);
     ageLine.setAttribute("d", linePath(n, x, (i) => ageY(stats[i]!.furthestAge)));
+    const lag = (stat: Stat) => stat.laggingAge ?? stat.furthestAge;
+    lagLine.setAttribute("d", linePath(n, x, (i) => ageY(lag(stats[i]!))));
     ageChart.label(0, "age", right, n ? ageY(stats[n - 1]!.furthestAge) : TOP, "var(--allied)");
-    ageChart.hideLabels(1);
-    ageChart.note.textContent = "The most advanced age any civilization has reached.";
+    ageChart.label(1, "behind", right, n ? ageY(lag(stats[n - 1]!)) : TOP, "var(--text-muted)");
+    ageChart.hideLabels(2);
+    ageChart.note.textContent = "The most advanced age any civilization has reached, and the furthest behind. The space between is the technology gap.";
     ageChart.describe(describe(yearList, stats.map((stat) => stat.furthestAge), ageName));
 
     // Temperature
@@ -614,7 +620,7 @@ export function setUp(world: World): Feature {
     charts.gap.value.textContent = `richest ${plain(at.richest)} · poorest ${plain(at.poorest)}`;
     charts.civs.value.textContent = String(at.civs);
     charts.settlements.value.textContent = String(at.settlements);
-    charts.age.value.textContent = AGES[Math.round(at.furthestAge)] ?? String(at.furthestAge);
+    charts.age.value.textContent = ageGapText(at.furthestAge, at.laggingAge ?? at.furthestAge);
     charts.temperature.value.textContent = signed(at.temperature);
     const row = nearest(rivalRows.years.map((y) => ({ year: y }) as Stat), at.year);
     const lead = row < 0 ? undefined : rivalRows.values.map((values, k) => ({ id: rivalRows.ids[k]!, v: values[row]! })).filter((e) => !Number.isNaN(e.v)).sort((a, b) => b.v - a.v)[0];

@@ -1,5 +1,6 @@
 import type { Civ, Settlement, Stat } from "../contract";
 import { centuryOf } from "../year";
+import { AGES } from "../ui/text";
 
 /** Pure helpers for the graphs: scales, ticks, paths and the numbers behind the key figures. */
 
@@ -263,4 +264,12 @@ export class Rivals {
     const values = ids.map((id) => rows.map((row) => row.find((entry) => entry[0] === id)?.[1] ?? Number.NaN));
     return { years, ids, values };
   }
+}
+
+/** 0400: "Medieval, 2 ages ahead of the furthest behind", or just the age when every realm shares it. */
+export function ageGapText(furthest: number, lagging: number, names: readonly string[] = AGES): string {
+  const name = names[Math.round(furthest)] ?? String(furthest);
+  const gap = Math.max(0, Math.round(furthest) - Math.round(lagging));
+  if (gap === 0) return name;
+  return `${name}, ${gap} ${gap === 1 ? "age" : "ages"} ahead of the furthest behind`;
 }
