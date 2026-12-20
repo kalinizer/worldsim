@@ -1,5 +1,5 @@
 import { SPIRAL } from "../story-book";
-import type { Civ, CivDetail, HistoryEvent, Relation } from "../contract";
+import type { Civ, CivDetail, HistoryEvent, Lands, Relation } from "../contract";
 import type { Store } from "../store";
 import { formatYear } from "../year";
 import { TRADITIONS } from "../map/deep/traditions";
@@ -7,6 +7,7 @@ import { dot, element, make, refill } from "./dom";
 import { formatWealth, lifespan, ordinal, subjectsOf, blocsOf, wealthOf } from "./facts";
 import { banner, sparkline } from "./icons";
 import { whyLine } from "./why";
+import { topThree } from "./civ-mix";
 import { proverbOf } from "./proverbs";
 import { AGES, BLOC_KINDS, GOVERNMENTS, PATHS, RELATIONS, STAGES, civColor, eventText, formatPeople, paletteColor, plural } from "./text";
 
@@ -18,6 +19,8 @@ interface Actions {
   /** Shows an event on the map, as the chronicle does. */
   showEvent(event: HistoryEvent): void;
   person(id: number): void;
+  /** Who owns, believes and lives where, as the map shows it now. */
+  lands(): Lands;
 }
 
 /** Everything about one civ. Opens with a click on the map. */
@@ -141,6 +144,15 @@ export class CivPanel {
     }
     const folk = civ.folk ? store.folks.get(civ.folk) : undefined;
     if (folk) row("Leading people", dot(paletteColor(folk.color), "dot"), folk.name);
+    // 0204: when a realm holds more than one people or faith, the three biggest with their shares.
+    if (civ.endedYear === null) {
+      const lands = this.#actions.lands();
+      for (const [label, key, names] of [["Peoples", "folk", store.folks], ["Faiths", "faith", store.faiths]] as const) {
+        const top = topThree(lands, civ.id, key);
+        if (top.length < 2) continue;
+        row(label, top.map((s) => `${names.get(s.id)?.name ?? "Others"} ${s.share}%`).join(", "));
+      }
+    }
     if (folk) row("Builds with", TRADITIONS[folk.culture]?.name ?? "");
     if (folk) row("A saying", make("q", { class: "civ-saying" }, proverbOf(folk.culture, folk.id)));
     if (PATHS[civ.path]) row("Tech path", PATHS[civ.path]!);

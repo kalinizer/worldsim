@@ -88,6 +88,7 @@ const civPanel = new CivPanel(store, {
   person: (id) => openPerson(id),
   jump: (region) => map?.jumpTo(region, covered()),
   showEvent: (event) => showEvent(event),
+  lands: () => lands,
 });
 
 function select(civ: number): void {
