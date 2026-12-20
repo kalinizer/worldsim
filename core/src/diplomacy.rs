@@ -264,6 +264,10 @@ impl History {
                 "Envoys of *{a}* and *{b}* drew up a non-aggression pact between their realms."
             ),
         };
+        // Long realm names would push the line past 120 characters and cut it short.
+        let text = fits_or(text, || {
+            format!("*{a}* and *{b}* signed a non-aggression pact.")
+        });
         self.log_why(
             event::DIPLOMACY,
             &[key.0, key.1],
@@ -320,6 +324,9 @@ impl History {
                     format!("The non-aggression pact of *{a}* and *{b}* was broken by war.")
                 }
             };
+            let text = fits_or(text, || {
+                format!("War broke the non-aggression pact of *{a}* and *{b}*.")
+            });
             (text, "one side broke its word")
         } else {
             let text = match roll {
@@ -329,6 +336,9 @@ impl History {
                     "The non-aggression pact between *{a}* and *{b}* lapsed after its term."
                 ),
             };
+            let text = fits_or(text, || {
+                format!("The non-aggression pact of *{a}* and *{b}* ran out.")
+            });
             (text, "the agreed term ran out")
         };
         self.log_why(
@@ -489,5 +499,14 @@ impl History {
             biome::MOUNTAIN => "Ore",
             _ => "Furs",
         }
+    }
+}
+
+/// The line as it is if it fits in an event's 120 characters, or a shorter wording.
+fn fits_or(text: String, shorter: impl FnOnce() -> String) -> String {
+    if text.chars().count() <= 120 {
+        text
+    } else {
+        shorter()
     }
 }
