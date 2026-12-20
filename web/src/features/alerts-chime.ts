@@ -1,4 +1,8 @@
-/** 1020: a soft two-note chime when a big moment is shown. Off until the watcher turns it up. */
+/**
+ * 1020: a soft two-note chime when a big moment is shown, and other short sound cues: a
+ * fanfare for a new age (1024), a low horn when great powers go to war and bells for a new
+ * ruler of a great realm (1018). All off until the watcher turns them up.
+ */
 export const CHIME_KEY = "alert-chime-volume";
 
 /** Saved volume, 0 to 1. Anything broken reads as off. */
@@ -21,23 +25,52 @@ export const CHIME_NOTES: readonly (readonly [number, number])[] = [
   [880, 0.14],
 ];
 
-/** Plays the chime on `ctx`. Each note fades in quickly and out over most of a second. */
-export function playChime(ctx: BaseAudioContext, volume: number): void {
+export type Cue = "chime" | "fanfare" | "horn" | "bells";
+
+/** Each note of a cue: pitch in hertz, start in seconds, length in seconds, wave and level. */
+interface Note {
+  frequency: number;
+  at: number;
+  length: number;
+  wave: OscillatorType;
+  level: number;
+}
+
+const note = (frequency: number, at: number, length = 0.9, wave: OscillatorType = "sine", level = 0.18): Note => ({ frequency, at, length, wave, level });
+
+export const CUES: Readonly<Record<Cue, readonly Note[]>> = {
+  chime: CHIME_NOTES.map(([f, at]) => note(f, at)),
+  // A rising major triad, then the octave.
+  fanfare: [note(523.25, 0, 0.5, "triangle", 0.14), note(659.25, 0.16, 0.5, "triangle", 0.14), note(783.99, 0.32, 0.5, "triangle", 0.14), note(1046.5, 0.5, 1.2, "triangle", 0.16)],
+  // One low, long note with a soft edge.
+  horn: [note(110, 0, 1.6, "sawtooth", 0.07), note(164.81, 0.05, 1.5, "triangle", 0.08)],
+  // Three bell strikes, each with a bright partial.
+  bells: [0, 0.45, 0.9].flatMap((at) => [note(392, at, 1.4, "sine", 0.14), note(392 * 2.76, at, 0.6, "sine", 0.05)]),
+};
+
+/** At most one cue in this many milliseconds, so a busy year does not ring like a belfry. */
+export const CUE_GAP_MS = 2500;
+
+/** Plays a cue on `ctx`. Each note fades in quickly and dies away. */
+export function playCue(ctx: BaseAudioContext, cue: Cue, volume: number): void {
   if (volume <= 0) return;
   const now = ctx.currentTime;
-  for (const [frequency, at] of CHIME_NOTES) {
+  for (const { frequency, at, length, wave, level } of CUES[cue]) {
     const tone = ctx.createOscillator();
-    const level = ctx.createGain();
-    tone.type = "sine";
+    const gain = ctx.createGain();
+    tone.type = wave;
     tone.frequency.value = frequency;
-    level.gain.setValueAtTime(0, now + at);
-    level.gain.linearRampToValueAtTime(0.18 * volume, now + at + 0.02);
-    level.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.9);
-    tone.connect(level).connect(ctx.destination);
+    gain.gain.setValueAtTime(0, now + at);
+    gain.gain.linearRampToValueAtTime(level * volume, now + at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + at + length);
+    tone.connect(gain).connect(ctx.destination);
     tone.start(now + at);
-    tone.stop(now + at + 1);
+    tone.stop(now + at + length + 0.1);
   }
 }
+
+/** The chime for a big moment. */
+export const playChime = (ctx: BaseAudioContext, volume: number): void => playCue(ctx, "chime", volume);
 
 function safe(): Storage | null {
   try {

@@ -8,7 +8,7 @@ import { formatYear } from "../year";
 import { endedIn, endText, glideAt, involves, type Follow, type Ground, placeOf, remember, successorOf, type Spot } from "./alerts-follow";
 import { type AlertSettings, counts, greatPowers, loadSettings, Moments, saveSettings, SHOW_MS } from "./alerts-logic";
 import { badgeText, Tray } from "./alerts-tray";
-import { loadChime, playChime, saveChime } from "./alerts-chime";
+import { CUE_GAP_MS, type Cue, loadChime, playChime, playCue, saveChime } from "./alerts-chime";
 import "./alerts.css";
 
 const BELL = "M9 2.5a4 4 0 0 0-4 4c0 4-1.5 5-1.5 5h11s-1.5-1-1.5-5a4 4 0 0 0-4-4zM7.5 14a1.5 1.5 0 0 0 3 0";
@@ -75,13 +75,24 @@ export function setUp(world: World): Feature {
   let chime = loadChime();
   let audio: AudioContext | null = null;
   let chimed = 0;
-  const ring = (id: number): void => {
-    if (id === chimed || chime <= 0) return;
-    chimed = id;
+  let lastCue = -Infinity;
+  const sound = (cue: Cue): void => {
+    const now = performance.now();
+    // Fast speeds would ring all the time, so cues play only while watching slowly.
+    if (chime <= 0 || now - lastCue < CUE_GAP_MS || Math.abs(world.speed()) > 5) return;
+    lastCue = now;
     audio ??= new AudioContext();
     if (audio.state === "suspended") void audio.resume();
-    playChime(audio, chime);
+    playCue(audio, cue, chime);
   };
+  const ring = (id: number): void => {
+    if (id === chimed) return;
+    chimed = id;
+    sound("chime");
+  };
+  // 1018 and 1024: what the other cues listen for.
+  let age = store.furthestAge;
+  const rulers = new Map<number, number>();
 
   const pump = (): void => {
     const shown = moments.next(performance.now(), live, settings.pause, world.store.year);
@@ -158,7 +169,7 @@ export function setUp(world: World): Feature {
       }),
     );
   };
-  const chimeSlider = make("input", { type: "range", min: "0", max: "100", step: "5", "aria-label": "Chime volume" }) as HTMLInputElement;
+  const chimeSlider = make("input", { type: "range", min: "0", max: "100", step: "5", "aria-label": "Sound cues volume" }) as HTMLInputElement;
   chimeSlider.value = String(Math.round(chime * 100));
   chimeSlider.addEventListener("change", () => {
     chime = Number(chimeSlider.value) / 100;
@@ -177,7 +188,7 @@ export function setUp(world: World): Feature {
     checkbox("pause", "Pause on big moments"),
     make("span", { class: "label" }, "Also tell me about"),
     ...OPTIONS.map((option) => checkbox(option.name, option.label)),
-    make("label", { class: "alert-option alert-chime" }, make("span", {}, "Chime volume"), chimeSlider),
+    make("label", { class: "alert-option alert-chime" }, make("span", {}, "Sound cues"), chimeSlider),
   );
   document.body.append(popover);
 
@@ -418,6 +429,21 @@ export function setUp(world: World): Feature {
           recent = remember(recent, changes.events, follow);
           render();
         }
+        if (live && !world.god.skipping) {
+          if (store.furthestAge > age) sound("fanfare");
+          else if (changes.events.some((e) => e.type === 0 && e.major && e.civs.length >= 2 && e.civs.every((c) => powers.has(c)))) sound("horn");
+          else {
+            for (const civ of store.realms().slice(0, 5)) {
+              const before = rulers.get(civ.id);
+              if (before !== undefined && civ.ruler !== 0 && before !== civ.ruler) {
+                sound("bells");
+                break;
+              }
+            }
+          }
+        }
+        age = store.furthestAge;
+        for (const civ of store.realms().slice(0, 5)) rulers.set(civ.id, civ.ruler);
       }
       checkEnd();
       if (!live) return;

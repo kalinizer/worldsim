@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { CHIME_KEY, CHIME_NOTES, loadChime, playChime, saveChime } from "../src/features/alerts-chime";
+import { CHIME_KEY, CHIME_NOTES, CUES, loadChime, playChime, saveChime } from "../src/features/alerts-chime";
 
 test("the chime volume is saved, read back and kept between 0 and 1", () => {
   const data = new Map<string, string>();
@@ -27,4 +27,16 @@ test("the chime plays one tone per note, and nothing when off", () => {
   expect(started).toEqual([]);
   playChime(ctx, 0.5);
   expect(started).toEqual(CHIME_NOTES.map(([, at]) => 10 + at));
+});
+
+test("every cue has notes that start in order and stay quiet", () => {
+  for (const [name, notes] of Object.entries(CUES)) {
+    expect(notes.length, name).toBeGreaterThan(0);
+    for (const n of notes) {
+      expect(n.level, name).toBeLessThanOrEqual(0.2);
+      expect(n.length, name).toBeGreaterThan(0);
+    }
+    const starts = notes.map((n) => n.at);
+    expect([...starts].sort((a, b) => a - b), name).toEqual(starts);
+  }
 });
