@@ -1,8 +1,11 @@
 import type { Civ } from "../contract";
-import { CIV_COLORS, FIRST_LAND_BIOME, rgb } from "./palette";
+import { CANVAS, CIV_COLORS, FIRST_LAND_BIOME, rgb } from "./palette";
 
 const TINT = 0.28;
 const SELECTED_TINT = 0.45;
+/** 0896: how dark the rest of the land goes when one realm is in the spotlight. */
+const DIM = 0.6;
+const [DR, DG, DB] = rgb(CANVAS);
 
 /** A region changing hands: the color it had, and when its new color started to show. */
 interface Fade {
@@ -35,6 +38,7 @@ export class PoliticalLayer {
   #owner: Uint16Array;
   #color: Uint8Array = new Uint8Array(1);
   #selected = 0;
+  #spotlight = false;
   readonly #fades = new Map<number, Fade>();
   #now = 0;
 
@@ -133,15 +137,32 @@ export class PoliticalLayer {
     if (civ === this.#selected) return false;
     const before = this.#selected;
     this.#selected = civ;
+    if (this.#spotlight) {
+      for (let region = 1; region < this.#owner.length; region++) this.#paint(region);
+      return true;
+    }
     for (const region of [...(before ? this.regionsOf(before) : []), ...(civ ? this.regionsOf(civ) : [])]) {
       this.#paint(region);
     }
     return true;
   }
 
+  /** 0896: dims all land but the selected realm's. Returns whether anything changed. */
+  spotlight(on: boolean): boolean {
+    if (on === this.#spotlight) return false;
+    this.#spotlight = on;
+    for (let region = 1; region < this.#owner.length; region++) this.#paint(region);
+    return true;
+  }
+
+  get spotlit(): boolean {
+    return this.#spotlight;
+  }
+
   #paint(region: number): void {
     const owner = this.#owner[region]!;
     const selected = owner !== 0 && owner === this.#selected;
+    if (this.#spotlight && this.#selected && !selected) return this.#dim(region);
     const [r, g, b] = rgb(CIV_COLORS[this.#color[owner] ?? 0]![0]);
     const fade = this.#fades.get(region);
     // How much of the new color shows, and the old color under it as a plain tint.
@@ -155,6 +176,17 @@ export class PoliticalLayer {
       this.pixels[i * 4 + 1] = Math.round(g * alpha + og * old);
       this.pixels[i * 4 + 2] = Math.round(b * alpha + ob * old);
       this.pixels[i * 4 + 3] = Math.round(255 * (alpha + old));
+    }
+  }
+
+  #dim(region: number): void {
+    for (let at = this.#start[region]!; at < this.#start[region + 1]!; at++) {
+      const i = this.#cells[at]!;
+      const alpha = this.#land[i] ? DIM : 0;
+      this.pixels[i * 4] = Math.round(DR * alpha);
+      this.pixels[i * 4 + 1] = Math.round(DG * alpha);
+      this.pixels[i * 4 + 2] = Math.round(DB * alpha);
+      this.pixels[i * 4 + 3] = Math.round(255 * alpha);
     }
   }
 

@@ -216,7 +216,20 @@ export function setUp(world: World): Feature {
 
   const caption = make("p", { class: "story-caption" });
   const leave = make("button", { type: "button", class: "story-leave" }, "Leave photo mode");
-  const bar = make("div", { class: "story-bar", hidden: true }, caption, leave);
+  // 0077: the map as a picture, with the realms' colors or the bare land.
+  const save = (borders: boolean) => async (): Promise<void> => {
+    const blob = await world.map.picture(borders);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = make("a", { href: url, download: `${info.name} ${formatYear(store.year)}${borders ? "" : " land"}.png` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const shot = make("button", { type: "button", class: "story-leave story-shot" }, "Save picture");
+  const bare = make("button", { type: "button", class: "story-leave story-shot" }, "Save without borders");
+  shot.addEventListener("click", () => void save(true)());
+  bare.addEventListener("click", () => void save(false)());
+  const bar = make("div", { class: "story-bar", hidden: true }, caption, shot, bare, leave);
   document.body.append(bar);
 
   let photo = false;
@@ -238,6 +251,7 @@ export function setUp(world: World): Feature {
     document.body.classList.toggle("saver", saver);
     bar.hidden = !photo;
     leave.textContent = saver ? "Leave screensaver" : "Leave photo mode";
+    shot.hidden = bare.hidden = saver;
     photoButton.setAttribute("aria-pressed", String(photo && !saver));
     saverButton.setAttribute("aria-pressed", String(saver));
     setCaption();

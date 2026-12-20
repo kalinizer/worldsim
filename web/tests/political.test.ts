@@ -78,3 +78,15 @@ test("fade times follow the speed, and fast or still screens do not fade", () =>
   expect(fadeFor(0)).toBe(0);
   expect(fadeFor(1, true)).toBe(0);
 });
+
+test("the spotlight dims all land but the selected realm's, and only while one is selected", () => {
+  const layer = strip();
+  layer.update(Uint16Array.from([0, 1, 2]), civs);
+  expect(layer.spotlight(true)).toBe(true);
+  expect(alpha(layer, 0)).toBe(71);
+  layer.select(2);
+  expect([0, 1, 2, 3, 4, 5].map((x) => alpha(layer, x))).toEqual([153, 153, 153, 255, 255, 0]);
+  expect(layer.spotlight(false)).toBe(true);
+  expect(alpha(layer, 0)).toBe(71);
+  expect(layer.spotlight(false)).toBe(false);
+});

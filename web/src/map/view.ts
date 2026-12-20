@@ -218,6 +218,17 @@ export class MapView {
     this.changed();
   }
 
+  /** 0896: dims everything but the realm that is selected, while one is. */
+  spotlight(on: boolean): void {
+    if (!this.#political.spotlight(on)) return;
+    this.#tint.texture.source.update();
+    this.changed();
+  }
+
+  get spotlit(): boolean {
+    return this.#political.spotlit;
+  }
+
   // ---- For features ----
 
   get mode(): MapMode {
@@ -435,6 +446,20 @@ export class MapView {
       this.#lag += (Math.min(1000, performance.now() - this.#asked) - this.#lag) * 0.3;
       this.#draw();
     });
+  }
+
+  /**
+   * 0077: the map as it looks now, as a PNG. Without borders, the realms' colors are left off.
+   * The frame is drawn and read in the same task, before the browser clears the canvas.
+   */
+  picture(borders: boolean): Promise<Blob | null> {
+    const shown = this.#tint.visible;
+    if (!borders) this.#tint.visible = false;
+    this.#draw();
+    const done = new Promise<Blob | null>((resolve) => this.#app.canvas.toBlob(resolve, "image/png"));
+    this.#tint.visible = shown;
+    this.changed();
+    return done;
   }
 
   #draw(): void {

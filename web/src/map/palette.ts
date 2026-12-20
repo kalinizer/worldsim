@@ -47,6 +47,8 @@ export const CIV_COLORS = [
 ] as const;
 
 export const PAPER = "#F3ECDD";
+/** The same as --canvas in style.css: the darkest ink, used to dim the map. */
+export const CANVAS = "#11100E";
 export const WAR = "#D2573F";
 export const NEUTRAL = "#8A857A";
 /** One color per event type code. */

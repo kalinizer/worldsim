@@ -25,6 +25,7 @@ import { setUp as timeline } from "./timeline";
 import { setUp as weather } from "./weather";
 import { setUp as workshop } from "./workshop";
 import { setUp as away } from "./away";
+import { setUp as spotlight } from "./spotlight";
 
 /** Every feature, in the order they start. Drawing order within a map layer follows it too. */
 export const FEATURES: readonly SetUp[] = [
@@ -50,6 +51,7 @@ export const FEATURES: readonly SetUp[] = [
   idleMemory,
   away,
   minimap,
+  spotlight,
   story,
   saga,
   workshop,
