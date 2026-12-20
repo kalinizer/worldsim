@@ -7,7 +7,8 @@ import { portrait } from "../sprites/face";
 import { paintSprite } from "../sprites/paint";
 import { make, refill } from "../ui/dom";
 import { rateText } from "../ui/speed";
-import { civColor, eventText } from "../ui/text";
+import { civColor, eventText, plainText } from "../ui/text";
+import { seedsText } from "../seed";
 import { formatYear } from "../year";
 import { Director, loadDirector, saveDirector, type DirectorSettings, type Seen } from "./director-logic";
 import { ageOf } from "./people-logic";
@@ -419,7 +420,51 @@ export function setUp(world: World): Feature {
     if (chapter.cast.length) {
       content.push(make("h4", {}, "Cast"), make("div", { class: "saga-cast row" }, ...chapter.cast.slice(0, 5).map((e) => personButton(e.person, plainRole(e.role)))));
     }
-    showCard(`${cover.kicker} closes · ${cover.years}`, cover.title, cover.era, content, view);
+    const kicker = `${cover.kicker} closes · ${cover.years}`;
+    const save = link("Save as image", () => saveCover(kicker, cover.title, cover.era, chapter.summary.slice(0, 3)), "chip");
+    content.push(make("div", { class: "row" }, save));
+    showCard(kicker, cover.title, cover.era, content, view);
+  }
+
+  /** 1175: the chapter cover as one picture to keep or share: the map, the title and three events. */
+  function saveCover(kicker: string, title: string, era: string, lines: readonly string[]): void {
+    const [W, H] = [1200, 630];
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const g = canvas.getContext("2d");
+    if (!g) return;
+    const css = getComputedStyle(document.documentElement);
+    const color = (name: string) => css.getPropertyValue(name).trim() || "#000";
+    const font = (name: string) => css.getPropertyValue(name).trim() || "serif";
+    g.fillStyle = color("--canvas");
+    g.fillRect(0, 0, W, H);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(cardMap, 0, 0, W, (W * cardMap.height) / cardMap.width);
+    g.globalAlpha = 0.85;
+    g.fillStyle = color("--surface");
+    g.fillRect(0, 300, W, H - 300);
+    g.globalAlpha = 1;
+    const write = (text: string, x: number, y: number, size: number, family: string, fill: string, most = W - 2 * x) => {
+      g.font = `${size}px ${family}`;
+      g.fillStyle = fill;
+      let shown = text;
+      while (shown.length > 1 && g.measureText(shown).width > most) shown = `${shown.slice(0, -2)}…`;
+      g.fillText(shown, x, y);
+    };
+    const [sans, serif] = [font("--sans"), font("--serif")];
+    write(plainText(kicker), 48, 352, 22, sans, color("--brass"));
+    write(plainText(title), 48, 412, 52, serif, color("--text-primary"));
+    write(plainText(era), 48, 452, 24, serif, color("--text-secondary"));
+    lines.forEach((line, i) => write(`· ${plainText(line)}`, 48, 500 + i * 32, 21, sans, color("--text-primary")));
+    write(`${info.name} · ${seedsText(info.seed, info.settings?.history)}`, 48, H - 20, 16, sans, color("--text-muted"));
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = make("a", { href: url, download: `${info.name} - ${plainText(title)}.png` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    }, "image/png");
   }
 
   function offerNext(dead: Person, offers: Offer[]): void {
