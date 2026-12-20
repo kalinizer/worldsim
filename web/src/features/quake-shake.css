@@ -1,0 +1,22 @@
+/* 1007: a tiny shake for a big earthquake. */
+@keyframes quake-shake {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -2px 1px; }
+  40% { translate: 2px -1px; }
+  60% { translate: -1px -1px; }
+  80% { translate: 1px 1px; }
+}
+
+#map.quake-shake {
+  animation: quake-shake 450ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #map.quake-shake {
+    animation: none;
+  }
+}
+
+:root[data-reduced-motion="reduce"] #map.quake-shake {
+  animation: none;
+}

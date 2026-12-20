@@ -27,6 +27,7 @@ import { setUp as workshop } from "./workshop";
 import { setUp as away } from "./away";
 import { setUp as battlefields } from "./battlefields";
 import { setUp as spotlight } from "./spotlight";
+import { setUp as quakeShake } from "./quake-shake";
 
 /** Every feature, in the order they start. Drawing order within a map layer follows it too. */
 export const FEATURES: readonly SetUp[] = [
@@ -54,6 +55,7 @@ export const FEATURES: readonly SetUp[] = [
   away,
   minimap,
   spotlight,
+  quakeShake,
   story,
   saga,
   workshop,
