@@ -92,6 +92,8 @@ pub struct DynastyState {
     courts: BTreeMap<u16, Court>,
     traits: BTreeMap<u32, Traits>,
     fallen: Vec<Fallen>,
+    /// Heirs coming home from exile: the realm they will rule, with their house and its year.
+    promised: BTreeMap<u16, (u32, String, i32)>,
     unions: u8,
     spoken: u32,
 }
@@ -142,6 +144,12 @@ impl DynastyState {
             for &kin in &fallen.kin {
                 hasher.u32(kin);
             }
+        }
+        for (&civ, (person, house, since)) in &self.promised {
+            hasher.u16(civ);
+            hasher.u32(*person);
+            hasher.str(house);
+            hasher.i32(*since);
         }
     }
 }
@@ -213,7 +221,11 @@ impl History {
             if year - old.year < 3 {
                 self.dynasty.fallen.push(old);
             } else {
-                old.kin.into_iter().for_each(|kin| self.finish(kin));
+                let fled = self.send_into_exile(&old.kin, old.civ, &old.house, old.since);
+                old.kin
+                    .into_iter()
+                    .filter(|&kin| Some(kin) != fled)
+                    .for_each(|kin| self.finish(kin));
             }
         }
         self.arrange_marriages();
@@ -443,6 +455,12 @@ impl History {
     /// The first ruler of a realm, or the heir of a fallen one.
     fn found_court(&mut self, id: u16, scan: &Scan) -> Court {
         let mut court = self.new_court(id, scan);
+        if let Some((person, house, since)) = self.dynasty.promised.remove(&id) {
+            court.house = house;
+            court.since = since;
+            self.install(id, &mut court, person, scan, false);
+            return court;
+        }
         if court.dynastic
             && let Some((person, (house, since))) = self.take_from_fallen(id)
         {
@@ -453,6 +471,13 @@ impl History {
         }
         self.crown_stranger(id, &mut court, scan, false);
         court
+    }
+
+    /// The next court of `civ` will be ruled by this returning heir.
+    pub(crate) fn promise_throne(&mut self, civ: u16, person: u32, house: &str, since: i32) {
+        self.dynasty
+            .promised
+            .insert(civ, (person, house.to_owned(), since));
     }
 
     /// Kin of the nearest realm that fell lately, sometimes.

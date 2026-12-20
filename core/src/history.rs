@@ -166,6 +166,7 @@ pub struct Dice {
     pub envoys: Rng,
     pub landscape: Rng,
     pub customs: Rng,
+    pub exiles: Rng,
 }
 
 pub struct History {
@@ -246,6 +247,7 @@ pub struct History {
     pub envoys: crate::envoys::EnvoyState,
     pub landscape: crate::landscape::LandscapeState,
     pub customs: crate::customs::CustomsState,
+    pub exiles: crate::exiles::ExileState,
     pub space: crate::space::SpaceState,
     /// None as long as nobody plays god.
     pub gods: Option<Box<crate::gods::Gods>>,
@@ -304,6 +306,7 @@ impl History {
                 envoys: Rng::new(seed, Stream::Envoys),
                 landscape: Rng::new(seed, Stream::Landscape),
                 customs: Rng::new(seed, Stream::Customs),
+                exiles: Rng::new(seed, Stream::Exiles),
             },
             owner: vec![0; slots],
             people: vec![0.0; slots],
@@ -363,6 +366,7 @@ impl History {
             envoys: Default::default(),
             landscape: Default::default(),
             customs: Default::default(),
+            exiles: Default::default(),
             space: Default::default(),
             gods: None,
             story: Default::default(),
@@ -437,6 +441,8 @@ impl History {
         self.march_campaigns();
         self.fight_wars();
         self.face_unrest();
+        // Before government, so a realm restored by a returning heir gets one this year.
+        self.follow_exiles();
         // After wars and collapses, so a realm born this year has a government and a ruler.
         self.govern();
         self.follow_dynasties();
@@ -1049,6 +1055,7 @@ impl History {
             &dice.envoys,
             &dice.landscape,
             &dice.customs,
+            &dice.exiles,
         ] {
             hasher.u128(rng.position());
         }
@@ -1177,6 +1184,7 @@ impl History {
         self.envoys.hash(hasher);
         self.landscape.hash(hasher);
         self.customs.hash(hasher);
+        self.exiles.hash(hasher);
         self.space.hash(hasher);
         if let Some(gods) = &self.gods {
             gods.hash(hasher);
