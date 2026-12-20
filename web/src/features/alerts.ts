@@ -8,6 +8,7 @@ import { formatYear } from "../year";
 import { endedIn, endText, glideAt, involves, type Follow, type Ground, placeOf, remember, successorOf, type Spot } from "./alerts-follow";
 import { type AlertSettings, counts, greatPowers, loadSettings, Moments, saveSettings, SHOW_MS } from "./alerts-logic";
 import { badgeText, Tray } from "./alerts-tray";
+import { loadChime, playChime, saveChime } from "./alerts-chime";
 import "./alerts.css";
 
 const BELL = "M9 2.5a4 4 0 0 0-4 4c0 4-1.5 5-1.5 5h11s-1.5-1-1.5-5a4 4 0 0 0-4-4zM7.5 14a1.5 1.5 0 0 0 3 0";
@@ -70,12 +71,25 @@ export function setUp(world: World): Feature {
     if (shown) pump();
   };
 
+  // 1020: a chime for each moment shown, made only once the watcher has turned it up.
+  let chime = loadChime();
+  let audio: AudioContext | null = null;
+  let chimed = 0;
+  const ring = (id: number): void => {
+    if (id === chimed || chime <= 0) return;
+    chimed = id;
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") void audio.resume();
+    playChime(audio, chime);
+  };
+
   const pump = (): void => {
     const shown = moments.next(performance.now(), live, settings.pause, world.store.year);
     if (!shown) {
       more.textContent = "";
       return;
     }
+    ring(shown.event.id);
     bannerYear.textContent = formatYear(shown.event.year);
     bannerText.replaceChildren(eventText(shown.event.text));
     bannerWhy.replaceChildren(...[whyLine(shown.event, store, (earlier) => world.showEvent(earlier))].filter((line) => line !== null));
@@ -144,6 +158,18 @@ export function setUp(world: World): Feature {
       }),
     );
   };
+  const chimeSlider = make("input", { type: "range", min: "0", max: "100", step: "5", "aria-label": "Chime volume" }) as HTMLInputElement;
+  chimeSlider.value = String(Math.round(chime * 100));
+  chimeSlider.addEventListener("change", () => {
+    chime = Number(chimeSlider.value) / 100;
+    saveChime(chime);
+    if (chime > 0) {
+      // A sample, which also lets the browser start sound after this touch.
+      audio ??= new AudioContext();
+      void audio.resume();
+      playChime(audio, chime);
+    }
+  });
   popover.append(
     make("span", { class: "label" }, "Recent alerts"),
     trayEmpty,
@@ -151,6 +177,7 @@ export function setUp(world: World): Feature {
     checkbox("pause", "Pause on big moments"),
     make("span", { class: "label" }, "Also tell me about"),
     ...OPTIONS.map((option) => checkbox(option.name, option.label)),
+    make("label", { class: "alert-option alert-chime" }, make("span", {}, "Chime volume"), chimeSlider),
   );
   document.body.append(popover);
 
