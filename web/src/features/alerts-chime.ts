@@ -1,7 +1,8 @@
 /**
  * 1020: a soft two-note chime when a big moment is shown, and other short sound cues: a
  * fanfare for a new age (1024), a low horn when great powers go to war and bells for a new
- * ruler of a great realm (1018). All off until the watcher turns them up.
+ * ruler of a great realm (1018), and a tolling bell when a sickness spreads (1029). All off
+ * until the watcher turns them up.
  */
 export const CHIME_KEY = "alert-chime-volume";
 
@@ -25,7 +26,7 @@ export const CHIME_NOTES: readonly (readonly [number, number])[] = [
   [880, 0.14],
 ];
 
-export type Cue = "chime" | "fanfare" | "horn" | "bells";
+export type Cue = "chime" | "fanfare" | "horn" | "bells" | "toll";
 
 /** Each note of a cue: pitch in hertz, start in seconds, length in seconds, wave and level. */
 interface Note {
@@ -46,7 +47,13 @@ export const CUES: Readonly<Record<Cue, readonly Note[]>> = {
   horn: [note(110, 0, 1.6, "sawtooth", 0.07), note(164.81, 0.05, 1.5, "triangle", 0.08)],
   // Three bell strikes, each with a bright partial.
   bells: [0, 0.45, 0.9].flatMap((at) => [note(392, at, 1.4, "sine", 0.14), note(392 * 2.76, at, 0.6, "sine", 0.05)]),
+  // 1029: a slow, low bell tolling for a sickness that spreads.
+  toll: [0, 1.1, 2.2].flatMap((at) => [note(146.83, at, 1.8, "sine", 0.16), note(146.83 * 2.4, at, 0.8, "sine", 0.04)]),
 };
+
+/** 1029: whether a sickness has spread enough to toll: from none to some, or to this many more lands. */
+export const TOLL_SPREAD = 8;
+export const tolls = (before: number, now: number): boolean => (before === 0 && now > 0) || now - before >= TOLL_SPREAD;
 
 /** At most one cue in this many milliseconds, so a busy year does not ring like a belfry. */
 export const CUE_GAP_MS = 2500;

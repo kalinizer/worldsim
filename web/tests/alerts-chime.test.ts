@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { CHIME_KEY, CHIME_NOTES, CUES, loadChime, playChime, saveChime } from "../src/features/alerts-chime";
+import { CHIME_KEY, CHIME_NOTES, CUES, loadChime, playChime, saveChime, TOLL_SPREAD, tolls } from "../src/features/alerts-chime";
 
 test("the chime volume is saved, read back and kept between 0 and 1", () => {
   const data = new Map<string, string>();
@@ -39,4 +39,12 @@ test("every cue has notes that start in order and stay quiet", () => {
     const starts = notes.map((n) => n.at);
     expect([...starts].sort((a, b) => a - b), name).toEqual(starts);
   }
+});
+
+test("the bell tolls when a sickness first appears or spreads far", () => {
+  expect(tolls(0, 1)).toBe(true);
+  expect(tolls(0, 0)).toBe(false);
+  expect(tolls(3, 3 + TOLL_SPREAD - 1)).toBe(false);
+  expect(tolls(3, 3 + TOLL_SPREAD)).toBe(true);
+  expect(tolls(20, 2)).toBe(false);
 });
