@@ -94,6 +94,8 @@ pub struct DynastyState {
     fallen: Vec<Fallen>,
     /// Heirs coming home from exile: the realm they will rule, with their house and its year.
     promised: BTreeMap<u16, (u32, String, i32)>,
+    /// 0458: the house and the name without its number of every ruler crowned in a realm, oldest first.
+    crowned: BTreeMap<u16, Vec<(String, String)>>,
     unions: u8,
     spoken: u32,
 }
@@ -143,6 +145,13 @@ impl DynastyState {
             hasher.i32(fallen.since);
             for &kin in &fallen.kin {
                 hasher.u32(kin);
+            }
+        }
+        for (&civ, names) in &self.crowned {
+            hasher.u16(civ);
+            for (house, name) in names {
+                hasher.str(house);
+                hasher.str(name);
             }
         }
         for (&civ, (person, house, since)) in &self.promised {
@@ -541,6 +550,7 @@ impl History {
 
     /// Puts a person on the throne.
     fn install(&mut self, id: u16, court: &mut Court, person: u32, scan: &Scan, announce: bool) {
+        self.give_regnal_number(id, court, person);
         court.ruler = person;
         court.crowned = self.year;
         court.byname.clear();
@@ -575,6 +585,40 @@ impl History {
                 "the heir was known for great skill",
             );
         }
+    }
+
+    /// 0458: an heir of an old house is often named for a forebear who ruled before, and a ruler
+    /// whose name was borne by earlier rulers of the realm carries a number, as in "Kesh III".
+    /// The choice comes from the ids, not the dice, so no other roll moves.
+    fn give_regnal_number(&mut self, id: u16, court: &Court, person: u32) {
+        let (house, own) = {
+            let p = self.person(person);
+            (p.house.clone(), base_name(&p.name).to_owned())
+        };
+        let earlier = self.dynasty.crowned.get(&id).cloned().unwrap_or_default();
+        let of_house: Vec<&String> = earlier
+            .iter()
+            .filter(|(h, _)| !house.is_empty() && *h == house)
+            .map(|(_, name)| name)
+            .collect();
+        let named_for = (u64::from(person) * 2_654_435_761 + u64::from(id)) % 5;
+        let base = if court.dynastic && !of_house.is_empty() && named_for < 2 {
+            of_house[named_for as usize % of_house.len()].clone()
+        } else {
+            own
+        };
+        let before = earlier.iter().filter(|(_, name)| *name == base).count() as u32;
+        let name = if before > 0 {
+            format!("{base} {}", crate::names::roman(before + 1))
+        } else {
+            base.clone()
+        };
+        self.person_mut(person).name = name;
+        self.dynasty
+            .crowned
+            .entry(id)
+            .or_default()
+            .push((house, base));
     }
 
     /// Names an adult kin, or a new court figure, to rule while the ruler is a child.
@@ -1381,5 +1425,17 @@ impl History {
                 "a marriage to seal the peace",
             );
         }
+    }
+}
+
+/// A name without its regnal number: "Kesh III" gives "Kesh".
+fn base_name(name: &str) -> &str {
+    match name.rsplit_once(' ') {
+        Some((base, number))
+            if !number.is_empty() && number.chars().all(|c| "IVXLC".contains(c)) =>
+        {
+            base
+        }
+        _ => name,
     }
 }
