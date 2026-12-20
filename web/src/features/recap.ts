@@ -144,6 +144,14 @@ export function setUp(world: World): Feature {
       });
       parts.push(section("Hall of firsts", make("ol", { class: "rc-firsts" }, ...rows)));
     }
+    if (now.shame.length > 0) {
+      const rows = now.shame.map((row) => {
+        const open = make("button", { type: "button", class: "rc-first" }, make("span", { class: "rc-first-year" }, row.label), row.text);
+        open.addEventListener("click", () => act(row.target));
+        return make("li", {}, open);
+      });
+      parts.push(section("Hall of shame", make("ol", { class: "rc-firsts" }, ...rows)));
+    }
     if (now.tongues) parts.push(section("Languages", make("p", { class: "rc-line" }, now.tongues)));
     if (now.facts.length > 0) parts.push(section("Five strangest facts", make("ol", { class: "rc-facts" }, ...now.facts.map((fact) => make("li", {}, fact)))));
     const same = compare(now.snapshot, before);

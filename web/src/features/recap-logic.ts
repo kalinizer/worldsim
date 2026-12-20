@@ -173,6 +173,8 @@ export interface Recap {
   facts: string[];
   /** 0378: the hall of fame of discoveries: who first knew each thing, oldest first. */
   firsts: First[];
+  /** 0843: the hall of shame: rulers remembered as cruel and the longest droughts. */
+  shame: Shame[];
   tongues: string;
   summary: string[];
   snapshot: Snapshot;
@@ -184,6 +186,28 @@ export interface First {
   /** What was learned, from the event's own words. */
   text: string;
   event: number;
+}
+
+export interface Shame {
+  label: string;
+  text: string;
+  target: Target;
+}
+
+/** 0843: up to three rulers remembered as cruel, newest first, and the three longest droughts. */
+export function hallOfShame(records: Pick<Records, "events" | "civs" | "persons">): Shame[] {
+  const cruel = [...records.persons.values()]
+    .filter((p) => p.note.includes("called the Cruel"))
+    .sort((a, b) => b.bornYear - a.bornYear || b.id - a.id)
+    .slice(0, 3)
+    .map((p): Shame => ({ label: "Cruel ruler", text: `${personName(p)} of ${civName(records as Records, p.civ)}`, target: { kind: "person", id: p.id } }));
+  const length = (event: HistoryEvent): number => Number(/^rain failed for (\d+) years$/.exec(event.why ?? "")?.[1] ?? 0);
+  const droughts = records.events
+    .filter((event) => length(event) > 0)
+    .sort((a, b) => length(b) - length(a) || b.importance - a.importance || a.year - b.year)
+    .slice(0, 3)
+    .map((event): Shame => ({ label: `Drought of ${length(event)} years`, text: `${formatYear(event.year)}: ${event.text.replaceAll("*", "")}`, target: { kind: "event", id: event.id } }));
+  return [...cruel, ...droughts];
 }
 
 /** How many firsts the hall lists: the oldest ones, which matter most. */
@@ -635,6 +659,7 @@ export function recap(records: Records): Recap {
     peace,
     facts: strangeFacts(records),
     firsts: hallOfFirsts(records),
+    shame: hallOfShame(records),
     tongues: tongues(records.folks.values()),
     summary: summaryLines(records, awards, peace, ended),
     snapshot: {

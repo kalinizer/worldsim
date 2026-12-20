@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { emptyStory } from "../src/store";
 import type { Changes, Civ, Faith, Folk, HistoryEvent, Lands, Person, Settlement, Site, Stat } from "../src/contract";
-import { compare, END_YEAR, FIRSTS, hallOfFirsts, loadWorlds, mentions, peaceRating, recap, reignLoss, saveWorld, Tracker, tongues, type Records, type Snapshot } from "../src/features/recap-logic";
+import { compare, END_YEAR, FIRSTS, hallOfFirsts, hallOfShame, loadWorlds, mentions, peaceRating, recap, reignLoss, saveWorld, Tracker, tongues, type Records, type Snapshot } from "../src/features/recap-logic";
 
 const civ = (id: number, over: Partial<Civ> = {}): Civ => ({
   id, name: `Civ${id}`, stage: 2, age: 1, color: 1, emblem: 0, capital: id * 10, population: 1000, foundedYear: 0, endedYear: null,
@@ -311,4 +311,22 @@ test("the hall of firsts lists the world's first discoveries, oldest first, with
   ]);
   const many = Array.from({ length: FIRSTS + 3 }, (_, i) => event(i + 1, { type: 3, epoch: true, year: i }));
   expect(hallOfFirsts({ events: many, civs: new Map() })).toHaveLength(FIRSTS);
+});
+
+test("the hall of shame names cruel rulers and the longest droughts", () => {
+  const persons = byId([
+    person(1, { name: "Ka", house: "Ur", note: "called the Cruel", civ: 1, bornYear: 10 }),
+    person(2, { name: "Mo", house: "", note: "called the Wise", civ: 1 }),
+    person(3, { name: "Ze", house: "", note: "called the Cruel", civ: 9, bornYear: 50 }),
+  ]);
+  const events = [
+    event(1, { year: 100, text: "Wells ran dry in *Ur*.", why: "rain failed for 7 years", importance: 30 }),
+    event(2, { year: 200, text: "The rains failed.", why: "rain failed for 9 years", importance: 30 }),
+    event(3, { year: 300, text: "A war.", why: "a lost war" }),
+  ];
+  const rows = hallOfShame({ events, persons, civs: byId([civ(1, { name: "Ur" })]) });
+  expect(rows.map((r) => r.label)).toEqual(["Cruel ruler", "Cruel ruler", "Drought of 9 years", "Drought of 7 years"]);
+  expect(rows[0]!.text).toBe("Ze of an unknown realm");
+  expect(rows[1]!.text).toBe("Ka Ur of Ur");
+  expect(rows[3]!.target).toEqual({ kind: "event", id: 1 });
 });
