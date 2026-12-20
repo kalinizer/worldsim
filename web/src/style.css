@@ -1369,3 +1369,24 @@ body.shot #error {
   font-family: var(--serif);
   font-style: italic;
 }
+
+/* 0553: a realm's stability as a thin bar in the facts. */
+.stability-bar {
+  display: inline-block;
+  width: 64px;
+  height: 6px;
+  vertical-align: middle;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.stability-fill {
+  display: block;
+  height: 100%;
+  background: var(--brass);
+}
+
+.stability-fill.bad {
+  background: var(--war);
+}

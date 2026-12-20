@@ -154,6 +154,12 @@ export class CivPanel {
     if (blocs.length) row("Member of", blocs.map((bloc) => `${bloc.name} (${BLOC_KINDS[bloc.kind] ?? "Bloc"})`).join(", "));
     const wealth = wealthOf(store, civ);
     if (wealth) row("Wealth per head", `${formatWealth(wealth.value)}`, wealth.of > 1 && ` · ${ordinal(wealth.rank)} of ${wealth.of}`);
+    if (civ.endedYear === null && civ.stage > 0 && detail.stability !== undefined) {
+      const pct = Math.round(detail.stability * 100);
+      const bar = make("span", { class: "stability-bar", role: "img", "aria-label": `Stability ${pct} in 100` }, make("span", { class: `stability-fill ${pct < 35 ? "bad" : ""}` }));
+      (bar.firstChild as HTMLElement).style.width = `${pct}%`;
+      row("Stability", bar, ` ${stabilityWord(detail.stability)}`);
+    }
     if (detail.goods.length) row("Goods", detail.goods.join(", "));
     return rows.length ? [make("dl", { class: "facts" }, ...rows)] : [];
   }
@@ -254,4 +260,9 @@ function heading(title: string, side: HTMLElement): HTMLElement {
 /** 0675: war weariness, 0 to 100, in a word. */
 export function wearyWord(weariness: number): string {
   return weariness < 10 ? "Rested" : weariness < 30 ? "Strained" : weariness < 50 ? "Tired" : weariness < 70 ? "Weary" : "Exhausted";
+}
+
+/** 0553: how firmly a realm holds together, in a word. */
+export function stabilityWord(stability: number): string {
+  return stability < 0.2 ? "Breaking apart" : stability < 0.35 ? "Shaky" : stability < 0.55 ? "Uneasy" : stability < 0.75 ? "Steady" : "Firm";
 }

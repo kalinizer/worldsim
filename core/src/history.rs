@@ -1046,6 +1046,7 @@ impl History {
             growth_per_decade: (growth * 1000.0).round() / 1000.0,
             population_history: record.clone(),
             weariness_history: civ.weary_record.clone(),
+            stability: (civ.stability.clamp(0.0, 1.0) * 100.0).round() / 100.0,
             settlement_count: settlements.len() as u32,
             walled_count: walled as u32,
             key_events: key,

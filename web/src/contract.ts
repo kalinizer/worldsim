@@ -394,6 +394,8 @@ export interface CivDetail {
   populationHistory: number[];
   /** War weariness once per decade, 0 to 100, the same length as `populationHistory`. */
   wearinessHistory: number[];
+  /** How firmly the realm holds together, 0 (falling apart) to 1 (steady). */
+  stability: number;
   settlementCount: number;
   walledCount: number;
   keyEvents: number[];

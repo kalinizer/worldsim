@@ -549,6 +549,8 @@ pub struct CivDetail {
     pub population_history: Vec<u32>,
     /// 0675: war weariness once per decade, 0 to 100, the same length as `population_history`.
     pub weariness_history: Vec<u8>,
+    /// 0553: how firmly the realm holds together, 0 (falling apart) to 1 (steady).
+    pub stability: f64,
     pub settlement_count: u32,
     pub walled_count: u32,
     pub key_events: Vec<u32>,
