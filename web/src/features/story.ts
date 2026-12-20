@@ -23,6 +23,7 @@ import {
   type Mark,
   type Seen,
 } from "./story-logic";
+import { WatchClock, watchedText } from "./watch-clock";
 import "./story.css";
 
 const ICON = "M3 3.5h4.5A2 2 0 0 1 9 4.3a2 2 0 0 1 1.5-.8H15v10.5h-4.5A2 2 0 0 0 9 14.8a2 2 0 0 0-1.5-.8H3zM9 4.3v10.5";
@@ -239,8 +240,12 @@ export function setUp(world: World): Feature {
   let start: { x: number; y: number } | null = null;
   let helper = 0;
 
+  // 0015: in a long run the screensaver also says how long the world has been watched.
+  const clock = new WatchClock(performance.now(), !document.hidden);
+  document.addEventListener("visibilitychange", () => clock.seen(performance.now(), !document.hidden));
   const setCaption = (): void => {
-    caption.textContent = `${info.name}, ${formatYear(store.year)}`;
+    const watched = saver ? ` · watched ${watchedText(clock.ms(performance.now()))}` : "";
+    caption.textContent = `${info.name}, ${formatYear(store.year)}${watched}`;
   };
 
   function setPhoto(on: boolean, asSaver = false): void {
