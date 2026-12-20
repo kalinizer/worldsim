@@ -47,6 +47,61 @@ interface Town {
   capital: boolean;
 }
 
+/** Most painted looks kept. Unique town looks (a civ color, age and folk style per settlement) would
+ * otherwise pile up forever as settlements change. */
+const MOST_LOOKS = 256;
+
+/** A small least-recently-used cache. Entries nobody holds are let go, oldest first, when it is full. */
+export class LruCache<V> {
+  readonly #cap: number;
+  /** Insertion order doubles as recency order: Map visits the oldest key first. */
+  readonly #entries = new Map<string, V>();
+
+  constructor(cap: number) {
+    this.#cap = Math.max(1, cap);
+  }
+
+  get size(): number {
+    return this.#entries.size;
+  }
+
+  /** The cached value, marked as just used. */
+  get(key: string): V | undefined {
+    const value = this.#entries.get(key);
+    if (value === undefined) return undefined;
+    // Moving the key to the end marks it as the most recently used.
+    this.#entries.delete(key);
+    this.#entries.set(key, value);
+    return value;
+  }
+
+  /** Stores `value`. Returns how many entries beyond the cap the cache holds, in recency order,
+   * which the caller decides whether to let go of. */
+  set(key: string, value: V): { excess: number } {
+    if (this.#entries.has(key)) this.#entries.delete(key);
+    this.#entries.set(key, value);
+    return { excess: Math.max(0, this.#entries.size - this.#cap) };
+  }
+
+  /** The least recently used entry, without removing it. */
+  oldest(): { key: string; value: V } | null {
+    const first = this.#entries.entries().next().value;
+    return first ? { key: first[0], value: first[1] } : null;
+  }
+
+  /** Drops the least recently used entry, handing it back so the caller can let it go. */
+  dropOldest(): { key: string; value: V } | null {
+    const oldest = this.oldest();
+    if (oldest) this.#entries.delete(oldest.key);
+    return oldest;
+  }
+
+  /** True when `key` is still held. */
+  has(key: string): boolean {
+    return this.#entries.has(key);
+  }
+}
+
 /** Pause between two pictures of a quiet 3D view, for waves and smoke. */
 const WAVE_MS = 90;
 /** A machine that needs longer than this for a frame gets longer pauses between the waves. */
@@ -98,7 +153,7 @@ export class MapView {
   readonly #places: { text: Text; at: Point; sea: boolean }[] = [];
   readonly #realms = new Map<number, RealmLabel>();
   readonly #towns = new Map<number, Town>();
-  readonly #looks = new Map<string, Texture>();
+  readonly #looks = new LruCache<Texture>(MOST_LOOKS);
   readonly #haloed = new WeakSet<Text>();
   readonly #markers: { sprite: Sprite; shape: keyof typeof MARKERS; type: number; at: Point }[] = [];
   #mode: MapMode = "political";
@@ -826,12 +881,30 @@ export class MapView {
     this.#labelsMoved = true;
   }
 
-  /** Each sprite is painted once per color and then shared. */
+  /** Keys of looks a live sprite holds right now. They must never be destroyed under it. */
+  #looksInUse(): Set<string> {
+    const used = new Set<string>();
+    for (const town of this.#towns.values()) if (town.look) used.add(`town-${town.look}`);
+    for (const marker of this.#markers) used.add(`marker-${marker.shape}-${marker.type}`);
+    return used;
+  }
+
+  /** Each sprite is painted once per color and then shared. The oldest look no sprite holds is let go. */
   #look(key: string, grid: readonly string[], color: string, dark: string): Texture {
-    let texture = this.#looks.get(key);
-    if (!texture) {
-      texture = pixelTexture(paintSprite(grid, color, dark), grid[0]!.length, grid.length);
-      this.#looks.set(key, texture);
+    const held = this.#looks.get(key);
+    if (held) return held;
+    const texture = pixelTexture(paintSprite(grid, color, dark), grid[0]!.length, grid.length);
+    const live = this.#looksInUse();
+    let { excess } = this.#looks.set(key, texture);
+    while (excess > 0) {
+      // A live sprite holds the oldest look. Rather than destroy under it, the cache stays over
+      // its cap and the next paint after the town drops it evicts it.
+      const oldest = this.#looks.oldest();
+      if (!oldest || live.has(oldest.key)) break;
+      this.#looks.dropOldest();
+      // Shared and never rendered on its own, so the GPU texture and its pixel buffer can go.
+      oldest.value.destroy(true);
+      excess -= 1;
     }
     return texture;
   }
