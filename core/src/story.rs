@@ -118,6 +118,8 @@ pub struct StoryState {
     houses: BTreeSet<String>,
     /// 0877: towns that grew large: their most people and the year of it, by settlement.
     cities: BTreeMap<u16, (u32, i32)>,
+    /// 0722: the last year each pair of allied rulers visited one another.
+    visits: BTreeMap<(u16, u16), i32>,
     /// 0104: long droughts with names, until the century after they end.
     droughts: Vec<Drought>,
     wars: BTreeMap<(u16, u16), WarTrack>,
@@ -365,6 +367,7 @@ impl History {
         self.story_learning(&ranks);
         self.story_cities();
         self.story_droughts();
+        self.story_visits(&ranks);
         self.story_mottos(&ranks);
         if (self.year - START_YEAR) % 50 == 0 {
             self.story_census(&ranks);
@@ -1673,6 +1676,94 @@ impl History {
                 ),
             );
             self.story_note(note_kind::ARC, &[civ], home, &[], 0, 0, 20, text);
+        }
+    }
+
+    /// 0722: now and then the rulers of two allied great realms visit each other's courts.
+    /// Picked by hash, at most once in 20 years a pair. Story only.
+    fn story_visits(&mut self, ranks: &[u16]) {
+        const APART: i32 = 40;
+        let year = self.year;
+        let great: Vec<u16> = ranks.iter().take(12).copied().collect();
+        let pairs: Vec<(u16, u16)> = self
+            .pacts
+            .iter()
+            .filter(|&(&(a, b), pact)| {
+                pact.status == status::ALLIED && great.contains(&a) && great.contains(&b)
+            })
+            .map(|(&key, _)| key)
+            .collect();
+        for (a, b) in pairs {
+            if self
+                .story
+                .visits
+                .get(&(a, b))
+                .is_some_and(|&last| year - last < APART)
+            {
+                continue;
+            }
+            let roll = mix(&[
+                u64::from(self.seed),
+                year as u64,
+                u64::from(a),
+                u64::from(b),
+            ]);
+            if roll % 90 != 0 {
+                continue;
+            }
+            let (host, guest) = if roll & 64 == 0 { (a, b) } else { (b, a) };
+            let (host_ruler, guest_ruler) = (self.civ(host).ruler, self.civ(guest).ruler);
+            let living = |h: &Self, p: u32| {
+                p != 0
+                    && h.persons
+                        .get(p as usize)
+                        .is_some_and(|p| p.died_year.is_none())
+            };
+            if !living(self, host_ruler) || !living(self, guest_ruler) {
+                continue;
+            }
+            let capital = self.civ(host).capital as usize;
+            let Some(town) = self.settlements.get(capital).filter(|t| t.ended.is_none()) else {
+                continue;
+            };
+            let (place, region) = (town.name.clone(), town.region);
+            self.story.visits.insert((a, b), year);
+            let (h, g) = (
+                self.persons[host_ruler as usize].name.clone(),
+                self.persons[guest_ruler as usize].name.clone(),
+            );
+            let (hr, gr) = (self.civ(host).name.clone(), self.civ(guest).name.clone());
+            let gift = self
+                .goods_of(self.civ(guest).home)
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| "fine horses".to_owned())
+                .to_lowercase();
+            let text = self.story_say(
+                "royal visit",
+                &format!(
+                    "[{h} of *{hr}* welcomed {g} of *{gr}* to *{place}*|{g} of *{gr}* came to *{place}* as the guest of {h} of *{hr}*][, and the courts feasted for a week.|, and gifts of {gift} were given.|, and the allies swore their oath anew.]"
+                ),
+            );
+            // Long names would cut the line at 120 characters.
+            let text = if text.chars().count() <= 120 {
+                text
+            } else {
+                format!("{h} of *{hr}* welcomed {g} of *{gr}* to *{place}*.")
+            };
+            if text.chars().count() > 120 {
+                continue;
+            }
+            self.story_note(
+                note_kind::ARC,
+                &[host, guest],
+                region,
+                &[host_ruler, guest_ruler],
+                0,
+                0,
+                15,
+                text,
+            );
         }
     }
 
