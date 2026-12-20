@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Civ, Faith, Lands, Plate } from "../src/contract";
 import { PULL, PUSH, SLIDE, meeting, paintPlates } from "../src/features/plates-paint";
-import { devStep, FERTILITY_COLORS, fertilitySteps, fillPaint, legendFor, populationStep, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
+import { devStep, familyOf, FERTILITY_COLORS, fertilitySteps, fillPaint, legendFor, populationStep, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
 import { makePaint, RegionPainter, type RegionPaint } from "../src/features/map-modes-paint";
 
 /** A strip 12 wide and 6 high: three land regions of 4 columns each. */
@@ -150,4 +150,17 @@ test("the fertility mode paints only land that has a step", () => {
   expect([...paint.group]).toEqual([0, 0, 1, 5]);
   expect(paint.color[3]).toBe(FERTILITY_COLORS[4]);
   expect(legendFor("fertility", { lands, civs: new Map(), faiths: new Map(), folks: new Map(), year: 0 }).rows).toHaveLength(5);
+});
+
+test("peoples group into language families by their oldest ancestor, even with a loop", () => {
+  const folk = (id: number, parent: number, color: number) => [id, { id, name: `F${id}`, language: `L${id}`, culture: 0, parent, color, foundedYear: 0, endedYear: null }] as const;
+  const folks = new Map([folk(1, 0, 1), folk(2, 1, 2), folk(3, 2, 3), folk(4, 0, 4), folk(5, 6, 5), folk(6, 5, 6)]);
+  expect([1, 2, 3, 4].map((id) => familyOf(folks, id))).toEqual([1, 1, 1, 4]);
+  expect([5, 6]).toContain(familyOf(folks, 5));
+  const lands = { owner: new Uint16Array(4), population: Uint32Array.from([0, 10, 30, 20]), faith: new Uint16Array(4), folk: Uint16Array.from([0, 3, 2, 4]), state: new Uint8Array(4), development: new Uint8Array(4) };
+  const s = { lands, civs: new Map(), faiths: new Map(), folks, year: 0 };
+  const paint = makePaint(3);
+  fillPaint("languages", s, paint);
+  expect([...paint.group]).toEqual([0, 1, 1, 4]);
+  expect(legendFor("languages", s).rows.map((r) => [r.label, r.share])).toEqual([["L1 tongues", 67], ["L4 tongues", 33]]);
 });

@@ -3,11 +3,11 @@ import { CIV_COLORS } from "../map/palette";
 import { type RegionPaint } from "./map-modes-paint";
 import { EDGE_COLORS, PULL, PUSH, SLIDE } from "./plates-paint";
 
-export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "fertility", "plates"] as const;
+export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "fertility", "languages", "plates"] as const;
 export type ModeName = (typeof MODES)[number];
 export const MODE_LABEL: Record<ModeName, string> = {
   religion: "Religion", peoples: "Peoples", wealth: "Wealth", development: "Development", population: "Population",
-  government: "Government", age: "Age", fertility: "Fertility", plates: "Plates",
+  government: "Government", age: "Age", fertility: "Fertility", languages: "Languages", plates: "Plates",
 };
 /** 0552: one civ color per government code, in `GOVERNMENTS` order. */
 export const GOVERNMENT_COLORS = [3, 1, 6, 11, 5, 2, 9].map((i) => parseInt(CIV_COLORS[i]![0].slice(1), 16));
@@ -65,6 +65,18 @@ const DEV_ALPHA = [40, 75, 110, 145, 180, 215];
 export const WEALTH_WORDS = ["Poor", "Modest", "Comfortable", "Rich", "Richest"];
 export const DEV_WORDS = ["Wild", "Settled", "Farmed", "Built up", "Advanced", "Flourishing"];
 
+/** 0455: the oldest ancestor of a people: the root of its language family. Safe against loops. */
+export function familyOf(folks: ReadonlyMap<number, Folk>, id: number): number {
+  let at = id;
+  const seen = new Set<number>();
+  for (;;) {
+    const parent = folks.get(at)?.parent ?? 0;
+    if (!parent || !folks.has(parent) || seen.has(parent)) return at;
+    seen.add(at);
+    at = parent;
+  }
+}
+
 /** Wealth in 5 steps, each half of the next one, from the richest civ now. */
 export function wealthStep(wealth: number, richest: number): number {
   if (richest <= 0 || wealth <= 0) return 0;
@@ -107,7 +119,8 @@ function richestNow({ lands, civs }: Sources): number {
 /** Fills `paint` for a mode from what the world looks like at one moment. */
 export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void {
   const { lands } = s;
-  paint.borders = mode === "religion" || mode === "peoples";
+  paint.borders = mode === "religion" || mode === "peoples" || mode === "languages";
+  const families = new Map<number, number>();
   const richest = mode === "wealth" ? richestNow(s) : 0;
   let most = 0;
   if (mode === "population") for (let r = 1; r < lands.population.length; r++) most = Math.max(most, lands.population[r] ?? 0);
@@ -129,6 +142,13 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
         base = color(own.color);
         hatch = parent ? color(parent.color) : 0;
         alpha = FOLK_ALPHA;
+      }
+    } else if (mode === "languages") {
+      const folk = lands.folk[r] ?? 0;
+      if (folk && s.folks.has(folk)) {
+        let root = families.get(folk);
+        if (root === undefined) families.set(folk, (root = familyOf(s.folks, folk)));
+        [group, base, alpha] = [root, color(s.folks.get(root)!.color), FOLK_ALPHA];
       }
     } else if (mode === "wealth") {
       const civ = civs(s, owner);
@@ -215,6 +235,26 @@ export function legendFor(mode: ModeName, s: Sources): Legend {
     });
     const more = sorted.length > BIGGEST ? { count: sorted.length - BIGGEST, share: pct[top.length]! } : null;
     return { mode, title, rows, more, note: null };
+  }
+  if (mode === "languages") {
+    const people = new Map<number, number>();
+    for (let r = 1; r < s.lands.folk.length; r++) {
+      const id = s.lands.folk[r]!;
+      if (!id || !s.folks.has(id)) continue;
+      const root = familyOf(s.folks, id);
+      people.set(root, (people.get(root) ?? 0) + (s.lands.population[r] ?? 0));
+    }
+    const sorted = [...people].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    if (sorted.length === 0) return { mode, title, rows: [], more: null, note: "No language is spoken by enough people to count yet." };
+    const top = sorted.slice(0, BIGGEST);
+    const rest = sorted.slice(BIGGEST).reduce((a, [, n]) => a + n, 0);
+    const pct = shares([...top.map(([, n]) => n), ...(rest > 0 ? [rest] : [])]);
+    const rows = top.map(([id], i): LegendRow => {
+      const root = s.folks.get(id)!;
+      return { group: id, label: `${root.language || root.name} tongues`, color: hex(color(root.color)), share: pct[i]! };
+    });
+    const more = sorted.length > BIGGEST ? { count: sorted.length - BIGGEST, share: pct[top.length]! } : null;
+    return { mode, title: "Language families, share of the people", rows, more, note: null };
   }
   if (mode === "wealth") {
     const rich = richestNow(s);
