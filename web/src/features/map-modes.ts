@@ -86,6 +86,7 @@ export function setUp(world: World): Feature {
   const sources = (view: View): Sources => ({
     lands: view.lands, civs: view.moment.civs, faiths: world.store.faiths, folks: world.store.folks, year: view.moment.year,
     fertility,
+    blocs: world.store.blocs,
   });
 
   function place(): void {

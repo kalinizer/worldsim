@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Civ, Faith, Lands, Plate } from "../src/contract";
 import { PULL, PUSH, SLIDE, meeting, paintPlates } from "../src/features/plates-paint";
-import { devStep, familyOf, FERTILITY_COLORS, fertilitySteps, fillPaint, legendFor, populationStep, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
+import { blocOfRealm, devStep, familyOf, FERTILITY_COLORS, fertilitySteps, fillPaint, legendFor, populationStep, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
 import { makePaint, RegionPainter, type RegionPaint } from "../src/features/map-modes-paint";
 
 /** A strip 12 wide and 6 high: three land regions of 4 columns each. */
@@ -163,4 +163,19 @@ test("peoples group into language families by their oldest ancestor, even with a
   fillPaint("languages", s, paint);
   expect([...paint.group]).toEqual([0, 1, 1, 4]);
   expect(legendFor("languages", s).rows.map((r) => [r.label, r.share])).toEqual([["L1 tongues", 67], ["L4 tongues", 33]]);
+});
+
+test("the alliances mode colors realms by their bloc, unions first, and puppets stand with their lord", () => {
+  const bloc = (id: number, kind: number, members: number[], foundedYear = 0, endedYear: number | null = null) => [id, { id, name: `B${id}`, kind, members, foundedYear, endedYear }] as const;
+  const realm = (id: number, overlord = 0) => [id, { id, color: id, overlord } as Civ] as const;
+  const civs = new Map([realm(1), realm(2), realm(3, 2), realm(4), realm(5)]);
+  const blocs = new Map([bloc(10, 1, [1, 2]), bloc(11, 2, [2]), bloc(12, 3, [4]), bloc(13, 1, [5], 0, 5)]);
+  const sides = blocOfRealm({ civs, blocs, year: 10 });
+  expect([...sides].sort((a, b) => a[0] - b[0])).toEqual([[1, 10], [2, 11], [3, 11]]);
+  const lands = { owner: Uint16Array.from([0, 1, 3, 4]), population: new Uint32Array(4), faith: new Uint16Array(4), folk: new Uint16Array(4), state: new Uint8Array(4), development: new Uint8Array(4) };
+  const paint = makePaint(3);
+  fillPaint("alliances", { lands, civs, faiths: new Map(), folks: new Map(), year: 10, blocs }, paint);
+  expect([...paint.group]).toEqual([0, 10, 11, 0]);
+  expect(paint.hatch[2]).not.toBe(0);
+  expect(legendFor("alliances", { lands, civs, faiths: new Map(), folks: new Map(), year: 10, blocs }).rows.map((r) => r.label)).toEqual(["B10", "B11"]);
 });
