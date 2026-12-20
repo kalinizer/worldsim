@@ -16,6 +16,25 @@ export const PAGE_KEYS: readonly (readonly [string, string])[] = [
   ["?", "This list"],
 ];
 
+/** 0941: words the panels use, in plain terms, alphabetical. */
+export const GLOSSARY: readonly (readonly [string, string])[] = [
+  ["Age", "How far a realm's knowledge has reached, from Tribal to Space."],
+  ["Bloc", "Realms that stand together: a coalition, an alliance, a union or a trade league."],
+  ["Chiefdom, kingdom, empire", "The stages a realm passes through as it grows."],
+  ["Golden age", "A run of good years, often brought by great people."],
+  ["History seed", "Picks how history plays out on the map. A new run gets a new one."],
+  ["Importance", "A score from 0 to 100 each event gets. The speed, alerts and history log read it."],
+  ["Map seed", "Makes the land, rivers and first peoples. The same map seed gives the same map."],
+  ["Overreach", "Holding more land than the rulers can govern. It wears stability down."],
+  ["Puppet", "A realm that answers to an overlord. The map shows it striped in some modes."],
+  ["Realm", "A people that has become a chiefdom or more."],
+  ["Stability", "How firmly a realm holds together. When it falls low, revolts and breakups follow."],
+  ["Treasury", "What a state has saved, in years of its income. Below zero is debt."],
+  ["Tribe", "A people that has not yet become a realm."],
+  ["Turning point", "An event that changed the whole world. There are only a handful in each age."],
+  ["War weariness", "How tired a realm is of fighting. It makes peace look better."],
+];
+
 /** The next map mode after `current`, going `step` places along, round the end. */
 export function nextMode(modes: readonly string[], current: string, step: 1 | -1): string | undefined {
   if (modes.length === 0) return undefined;
@@ -61,7 +80,9 @@ export class ShortcutsPanel {
     const titles = [...document.querySelectorAll<HTMLButtonElement>("#tools button[title]")].map((button) => button.title);
     const list = make("dl", { class: "shortcuts-list" });
     for (const [key, what] of allKeys(titles)) list.append(make("dt", {}, make("kbd", {}, key)), make("dd", {}, what));
-    this.element.replaceChildren(make("h2", {}, "Keyboard shortcuts"), list);
+    const words = make("dl", { class: "shortcuts-list shortcuts-words" });
+    for (const [word, meaning] of GLOSSARY) words.append(make("dt", {}, word), make("dd", {}, meaning));
+    this.element.replaceChildren(make("h2", {}, "Keyboard shortcuts"), list, make("h2", {}, "Words used here"), words);
     this.element.hidden = false;
   }
 

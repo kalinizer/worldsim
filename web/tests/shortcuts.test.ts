@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { PAGE_KEYS, allKeys, nextMode, toolKey } from "../src/ui/shortcuts";
+import { GLOSSARY, PAGE_KEYS, allKeys, nextMode, toolKey } from "../src/ui/shortcuts";
 
 test("map modes cycle both ways and wrap round", () => {
   const modes = ["political", "terrain", "religion"];
@@ -20,4 +20,11 @@ test("tool buttons give their key, and each key is listed once", () => {
   ]);
   const keys = rows.map(([key]) => key);
   expect(new Set(keys).size).toBe(keys.length);
+});
+
+test("the glossary is alphabetical, each word once, each meaning a whole sentence", () => {
+  const words = GLOSSARY.map(([word]) => word);
+  expect([...words].sort((a, b) => a.localeCompare(b))).toEqual(words);
+  expect(new Set(words).size).toBe(words.length);
+  for (const [, meaning] of GLOSSARY) expect(meaning).toMatch(/^[A-Z].*\.$/);
 });

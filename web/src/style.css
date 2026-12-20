@@ -1341,6 +1341,16 @@ body.shot #error {
   color: var(--text-secondary);
 }
 
+/* 0941: the words list sits under the keys, with the word on the left in plain type. */
+.shortcuts-list + h2 {
+  margin-top: 18px;
+}
+
+.shortcuts-words dt {
+  color: var(--text-primary);
+  text-align: left;
+}
+
 /* Copy one chronicle line, shown on hover or focus. */
 .log-item {
   position: relative;
