@@ -114,6 +114,8 @@ pub struct Civ {
     pub golden_until: i32,
     /// Population once per decade, newest last.
     pub record: Vec<u32>,
+    /// 0675: war weariness once per decade, 0 to 100, the same length as `record`.
+    pub weary_record: Vec<u8>,
     /// Importance and id of notable events, oldest first.
     pub notable: Vec<(u8, u32)>,
 }
@@ -509,8 +511,11 @@ impl History {
             if decade {
                 if civ.record.len() == 61 {
                     civ.record.remove(0);
+                    civ.weary_record.remove(0);
                 }
                 civ.record.push(civ.population as u32);
+                let weary = (civ.weariness * 100.0).round().clamp(0.0, 100.0) as u8;
+                civ.weary_record.push(weary);
             }
             self.furthest = self.furthest.max(self.civs[id as usize].age);
         }
@@ -1040,6 +1045,7 @@ impl History {
             },
             growth_per_decade: (growth * 1000.0).round() / 1000.0,
             population_history: record.clone(),
+            weariness_history: civ.weary_record.clone(),
             settlement_count: settlements.len() as u32,
             walled_count: walled as u32,
             key_events: key,
@@ -1154,6 +1160,7 @@ impl History {
             for &count in &civ.record {
                 hasher.u32(count);
             }
+            hasher.bytes(&civ.weary_record);
             for &(weight, event) in &civ.notable {
                 hasher.bytes(&[weight]);
                 hasher.u32(event);
@@ -1259,6 +1266,7 @@ impl Civ {
             treasury: 0.0,
             golden_until: START_YEAR,
             record: Vec::new(),
+            weary_record: Vec::new(),
             notable: Vec::new(),
         }
     }

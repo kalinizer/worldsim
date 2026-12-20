@@ -51,7 +51,7 @@ export class CivPanel {
       civ.endedYear === null
         ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}${civ.golden ? " · Golden age" : ""}`
         : `Ended ${formatYear(civ.endedYear)}`;
-    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
+    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
   }
 
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
@@ -179,6 +179,26 @@ export class CivPanel {
     ];
   }
 
+  /** 0675: how tired of war the realm has been, once per decade. Left out for a realm that never fought. */
+  #weariness(civ: Civ, { wearinessHistory }: CivDetail): HTMLElement[] {
+    const values = wearinessHistory ?? [];
+    if (values.length < 2 || !values.some((v) => v > 0)) return [];
+    const years = (values.length - 1) * 10;
+    const peak = Math.max(...values);
+    const last = values.at(-1)!;
+    const label = `War weariness over the last ${years} years, at most ${peak} in 100, now ${last}`;
+    return [
+      heading(`War weariness, last ${years} years`, make("span", { class: "caption brass" }, wearyWord(last))),
+      make(
+        "div",
+        { class: "chart" },
+        sparkline(values, label),
+        make("span", { class: "caption" }, `Worst ${wearyWord(peak).toLowerCase()}`),
+        make("span", { class: "caption" }, `${civ.endedYear !== null ? "At the end" : "Now"} ${wearyWord(last).toLowerCase()}`),
+      ),
+    ];
+  }
+
   #events(civ: Civ, detail: CivDetail): HTMLElement[] {
     const events = detail.keyEvents.flatMap((id) => this.#store.event(id) ?? []);
     const all = make("button", { type: "button", class: "link", "data-key": "history" }, "Full history");
@@ -229,4 +249,9 @@ export class CivPanel {
 
 function heading(title: string, side: HTMLElement): HTMLElement {
   return make("div", { class: "heading" }, make("h3", { class: "label" }, title), side);
+}
+
+/** 0675: war weariness, 0 to 100, in a word. */
+export function wearyWord(weariness: number): string {
+  return weariness < 10 ? "Rested" : weariness < 30 ? "Strained" : weariness < 50 ? "Tired" : weariness < 70 ? "Weary" : "Exhausted";
 }

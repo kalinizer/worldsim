@@ -27,7 +27,9 @@ fn collapses(seed: u32) -> usize {
             let id = civ["id"].as_u64().unwrap();
             // A tribe that never became a realm does not count as a collapse.
             let was_realm = civ["stage"].as_u64().unwrap() > 0
-                || civs.get(&id).is_some_and(|c| c["stage"].as_u64().unwrap() > 0);
+                || civs
+                    .get(&id)
+                    .is_some_and(|c| c["stage"].as_u64().unwrap() > 0);
             if was_realm && left.is_none() {
                 left = Some(YEARS);
             }

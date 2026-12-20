@@ -547,6 +547,8 @@ pub struct CivDetail {
     pub trend: &'static str,
     pub growth_per_decade: f64,
     pub population_history: Vec<u32>,
+    /// 0675: war weariness once per decade, 0 to 100, the same length as `population_history`.
+    pub weariness_history: Vec<u8>,
     pub settlement_count: u32,
     pub walled_count: u32,
     pub key_events: Vec<u32>,

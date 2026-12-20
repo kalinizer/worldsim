@@ -392,6 +392,8 @@ export interface CivDetail {
   trend: "rising" | "steady" | "falling";
   growthPerDecade: number;
   populationHistory: number[];
+  /** War weariness once per decade, 0 to 100, the same length as `populationHistory`. */
+  wearinessHistory: number[];
   settlementCount: number;
   walledCount: number;
   keyEvents: number[];
