@@ -1101,12 +1101,20 @@ impl History {
     fn tell_arrival(&mut self, index: usize, owner: u16, from: u16, how: &str) {
         let plague = &self.disasters.plagues[index];
         let (title, serial) = (capital(&plague.name), plague.serial);
+        // 0787: before anyone knows of germs, the carriers people see are rats and fleas.
+        let old = plague.kind != MODERN;
         let source = self.region_name(from).to_owned();
         let region = self.civ(owner).home;
         let variant = self.dice.disasters.below(3);
-        let told = self.report(&[owner], region, false, |names| match variant {
-            0 => format!("{title} reached {names}, and its towns filled with the sick."),
-            1 => format!("{names} caught {title}, and the dead went into the ground."),
+        let told = self.report(&[owner], region, false, |names| match (variant, how) {
+            (2, "by the sea road") if old => {
+                format!("{title} came ashore in {names} with the rats in the ships' holds.")
+            }
+            (2, "with trade goods" | "along the trade road") if old => {
+                format!("{title} reached {names} in the fleas of traders' bales and furs.")
+            }
+            (0, _) => format!("{title} reached {names}, and its towns filled with the sick."),
+            (1, _) => format!("{names} caught {title}, and the dead went into the ground."),
             _ => format!("{title} crossed into {names}."),
         });
         if told.is_some() {
