@@ -48,6 +48,8 @@ export interface RegionInfo {
   name: string;
   x: number;
   y: number;
+  /** How many people a unit of this land can feed: soil, water and climate together. Never changes. */
+  fertility: number;
 }
 
 export interface MapLabel {

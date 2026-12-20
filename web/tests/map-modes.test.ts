@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Civ, Faith, Lands, Plate } from "../src/contract";
 import { PULL, PUSH, SLIDE, meeting, paintPlates } from "../src/features/plates-paint";
-import { devStep, fillPaint, legendFor, populationStep, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
+import { devStep, FERTILITY_COLORS, fertilitySteps, fillPaint, legendFor, populationStep, shares, wealthStep, type Sources } from "../src/features/map-modes-data";
 import { makePaint, RegionPainter, type RegionPaint } from "../src/features/map-modes-paint";
 
 /** A strip 12 wide and 6 high: three land regions of 4 columns each. */
@@ -130,4 +130,24 @@ test("government, age and population modes (0552, 0376, 0181)", () => {
   expect([...p.group].slice(1)).toEqual([6, 5, 0]);
   expect(populationStep(0, 10)).toBe(0);
   expect(legendFor("age", s).rows).toHaveLength(8);
+});
+
+test("fertility splits the land into five steps by rank and leaves the sea empty", () => {
+  const regions = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((fertility, i) => ({ id: i + 1, fertility }));
+  const steps = fertilitySteps(regions, regions.length);
+  expect(steps[0]).toBe(0);
+  expect(steps[1]).toBe(0);
+  expect([...steps.slice(2)]).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  // Ties share a step.
+  const flat = fertilitySteps([1, 2, 3].map((id) => ({ id, fertility: 4 })), 3);
+  expect([...flat.slice(1)]).toEqual([1, 1, 1]);
+});
+
+test("the fertility mode paints only land that has a step", () => {
+  const paint = makePaint(3);
+  const lands = { owner: new Uint16Array(4), population: new Uint32Array(4), faith: new Uint16Array(4), folk: new Uint16Array(4), state: new Uint8Array(4), development: new Uint8Array(4) };
+  fillPaint("fertility", { lands, civs: new Map(), faiths: new Map(), folks: new Map(), year: 0, fertility: Uint8Array.from([0, 0, 1, 5]) }, paint);
+  expect([...paint.group]).toEqual([0, 0, 1, 5]);
+  expect(paint.color[3]).toBe(FERTILITY_COLORS[4]);
+  expect(legendFor("fertility", { lands, civs: new Map(), faiths: new Map(), folks: new Map(), year: 0 }).rows).toHaveLength(5);
 });

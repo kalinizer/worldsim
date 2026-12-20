@@ -99,6 +99,8 @@ pub struct RegionInfo {
     pub name: String,
     pub x: u16,
     pub y: u16,
+    /// How many people a unit of this land can feed: soil, water and climate together. 0 at sea.
+    pub fertility: f64,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]

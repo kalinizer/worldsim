@@ -99,7 +99,7 @@ test("bookmarks are kept per world and bad data is dropped", () => {
 });
 
 test("the nearest region goes the short way round the world", () => {
-  const regions: RegionInfo[] = [{ id: 1, name: "West Edge", x: 5, y: 100 }, { id: 2, name: "Middle", x: 480, y: 100 }];
+  const regions: RegionInfo[] = [{ id: 1, name: "West Edge", x: 5, y: 100, fertility: 1 }, { id: 2, name: "Middle", x: 480, y: 100, fertility: 1 }];
   expect(nearestRegion(regions, 955, 100, 960)!.name).toBe("West Edge");
   expect(nearestRegion(regions, 400, 90, 960)!.name).toBe("Middle");
   expect(nearestRegion([], 1, 1, 960)).toBeNull();

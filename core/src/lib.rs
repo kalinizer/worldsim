@@ -181,6 +181,8 @@ impl Sim {
                     name: region.name.clone(),
                     x: region.x,
                     y: region.y,
+                    // Rounded so the number on the page stays short; the core keeps the exact one.
+                    fertility: libm::round(region.fertility * 1000.0) / 1000.0,
                 })
                 .collect(),
             labels: world.labels.clone(),

@@ -3,7 +3,7 @@ import type { Feature, View, World } from "../feature";
 import { pixelTexture } from "../map/view";
 import { FIRST_LAND_BIOME } from "../map/palette";
 import { dot, make } from "../ui/dom";
-import { fillPaint, legendFor, MODE_LABEL, MODES, type Legend, type ModeName, type Sources } from "./map-modes-data";
+import { fertilitySteps, fillPaint, legendFor, MODE_LABEL, MODES, type Legend, type ModeName, type Sources } from "./map-modes-data";
 import { makePaint, RegionPainter } from "./map-modes-paint";
 import { paintPlates } from "./plates-paint";
 import "./map-modes.css";
@@ -17,6 +17,8 @@ export function setUp(world: World): Feature {
   const land = Uint8Array.from(world.cells.biome, (kind) => (kind >= FIRST_LAND_BIOME ? 1 : 0));
   const painter = new RegionPainter(width, land, world.cells.cellRegion, regionCount);
   const paint = makePaint(regionCount);
+  // The land's fertility never changes, so its steps are worked out once.
+  const fertility = fertilitySteps(world.info.regions, regionCount);
   const sprite = new Sprite(pixelTexture(painter.pixels, width, height, true));
   sprite.visible = false;
   // The plates never change, so they are painted once, when someone first asks.
@@ -83,6 +85,7 @@ export function setUp(world: World): Feature {
 
   const sources = (view: View): Sources => ({
     lands: view.lands, civs: view.moment.civs, faiths: world.store.faiths, folks: world.store.folks, year: view.moment.year,
+    fertility,
   });
 
   function place(): void {

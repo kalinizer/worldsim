@@ -3,11 +3,11 @@ import { CIV_COLORS } from "../map/palette";
 import { type RegionPaint } from "./map-modes-paint";
 import { EDGE_COLORS, PULL, PUSH, SLIDE } from "./plates-paint";
 
-export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "plates"] as const;
+export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "fertility", "plates"] as const;
 export type ModeName = (typeof MODES)[number];
 export const MODE_LABEL: Record<ModeName, string> = {
   religion: "Religion", peoples: "Peoples", wealth: "Wealth", development: "Development", population: "Population",
-  government: "Government", age: "Age", plates: "Plates",
+  government: "Government", age: "Age", fertility: "Fertility", plates: "Plates",
 };
 /** 0552: one civ color per government code, in `GOVERNMENTS` order. */
 export const GOVERNMENT_COLORS = [3, 1, 6, 11, 5, 2, 9].map((i) => parseInt(CIV_COLORS[i]![0].slice(1), 16));
@@ -35,6 +35,24 @@ const DEV_COLOR = pack(CIV_COLORS[5][0]);
 const SKY = pack(CIV_COLORS[7][0]);
 export const AGE_COLORS = AGE_NAMES.map((_, i) => mix(STONE, SKY, i / (AGE_NAMES.length - 1)));
 const CROWD_COLOR = pack(CIV_COLORS[1][0]);
+/** 0146: how well the land can feed people, from olive to jade. */
+export const FERTILITY_WORDS = ["Barren", "Poor", "Fair", "Good", "Rich"];
+export const FERTILITY_COLORS = FERTILITY_WORDS.map((_, i) => mix(pack(CIV_COLORS[3][0]), pack(CIV_COLORS[5][0]), i / (FERTILITY_WORDS.length - 1)));
+
+/**
+ * Fertility in 5 steps, 1 to 5, by rank among the land regions, so each step holds about a fifth of the land.
+ * 0 is the sea. Ties share a step, so a step can hold a little more.
+ */
+export function fertilitySteps(regions: readonly { id: number; fertility: number }[], regionCount: number): Uint8Array {
+  const steps = new Uint8Array(regionCount + 1);
+  const land = regions.filter((r) => r.fertility > 0).sort((a, b) => a.fertility - b.fertility || a.id - b.id);
+  let below = 0;
+  for (let i = 0; i < land.length; i++) {
+    if (i > 0 && land[i]!.fertility > land[i - 1]!.fertility) below = i;
+    steps[land[i]!.id] = 1 + Math.min(FERTILITY_WORDS.length - 1, Math.floor((below * FERTILITY_WORDS.length) / land.length));
+  }
+  return steps;
+}
 
 /** People in a region in 6 steps, each half of the next, from the most crowded region. */
 export function populationStep(people: number, most: number): number {
@@ -74,6 +92,8 @@ export interface Sources {
   faiths: ReadonlyMap<number, Faith>;
   folks: ReadonlyMap<number, Folk>;
   year: number;
+  /** One fertility step per region, from `fertilitySteps`. Only the fertility mode reads it. */
+  fertility?: Uint8Array;
 }
 
 const color = (index: number) => pack(CIV_COLORS[index % CIV_COLORS.length]![0]);
@@ -119,6 +139,9 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
     } else if (mode === "age") {
       const civ = civs(s, owner);
       if (civ) [group, base, alpha] = [civ.age + 1, AGE_COLORS[civ.age] ?? STONE, WEALTH_ALPHA];
+    } else if (mode === "fertility") {
+      const step = s.fertility?.[r] ?? 0;
+      if (step > 0) [group, base, alpha] = [step, FERTILITY_COLORS[step - 1]!, WEALTH_ALPHA];
     } else if (mode === "population") {
       const step = populationStep(lands.population[r] ?? 0, most);
       if (step > 0) [group, base, alpha] = [step + 1, CROWD_COLOR, DEV_ALPHA[step]!];
@@ -217,6 +240,10 @@ export function legendFor(mode: ModeName, s: Sources): Legend {
   if (mode === "age") {
     const rows = AGE_NAMES.map((label, i): LegendRow => ({ group: i + 1, label, color: hex(AGE_COLORS[i]!), share: null }));
     return { mode, title: "Age each realm has reached", rows, more: null, note: null };
+  }
+  if (mode === "fertility") {
+    const rows = FERTILITY_WORDS.map((label, i): LegendRow => ({ group: i + 1, label, color: hex(FERTILITY_COLORS[i]!), share: null }));
+    return { mode, title: "How well the land feeds people", rows, more: null, note: "Each step holds about a fifth of the land." };
   }
   if (mode === "population") {
     const rows = POPULATION_WORDS.slice(1).map((label, i): LegendRow => ({
