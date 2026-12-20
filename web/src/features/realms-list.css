@@ -1,0 +1,74 @@
+/* The realms list. Colors come from the variables in style.css. */
+#realms-panel {
+  width: min(560px, 100vw - 48px);
+}
+
+.civ-open:has(#realms-panel:not([hidden])) .map-tools {
+  right: calc(24px + min(560px, 100vw - 48px) + 12px);
+}
+
+.rl-filter {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.rl-count {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.rl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 13px var(--sans);
+}
+
+.rl-table th {
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.rl-table td {
+  padding: 4px 6px 4px 0;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.rl-sort,
+.rl-open {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rl-sort {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.rl-table th[aria-sort="ascending"] .rl-sort::after {
+  content: " ▲";
+}
+
+.rl-table th[aria-sort="descending"] .rl-sort::after {
+  content: " ▼";
+}
+
+.rl-open {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.rl-fallen td {
+  opacity: 0.55;
+}

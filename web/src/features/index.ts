@@ -6,12 +6,14 @@ import { setUp as faith } from "./faith";
 import { setUp as globe } from "./globe";
 import { setUp as god } from "./god";
 import { setUp as graphs } from "./graphs";
+import { setUp as idleMemory } from "./idle-memory";
 import { setUp as landState } from "./land-state";
 import { setUp as mapModes } from "./map-modes";
 import { setUp as music } from "./music";
 import { setUp as nightLights } from "./night-lights";
 import { setUp as pacing } from "./pacing";
 import { setUp as people } from "./people";
+import { setUp as realmsList } from "./realms-list";
 import { setUp as recap } from "./recap";
 import { setUp as routes } from "./routes";
 import { setUp as saga } from "./saga";
@@ -42,6 +44,8 @@ export const FEATURES: readonly SetUp[] = [
   alerts,
   god,
   recap,
+  realmsList,
+  idleMemory,
   story,
   saga,
   workshop,
