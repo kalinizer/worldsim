@@ -99,6 +99,8 @@ pub struct StoryState {
     moments: Vec<u32>,
 
     civs: BTreeMap<u16, CivTrack>,
+    /// 0618: royal houses that have had their motto told.
+    houses: BTreeSet<String>,
     /// 0877: towns that grew large: their most people and the year of it, by settlement.
     cities: BTreeMap<u16, (u32, i32)>,
     wars: BTreeMap<(u16, u16), WarTrack>,
@@ -336,6 +338,7 @@ impl History {
         self.story_gather();
         self.story_learning(&ranks);
         self.story_cities();
+        self.story_mottos(&ranks);
         if (self.year - START_YEAR) % 50 == 0 {
             self.story_census(&ranks);
         }
@@ -1558,6 +1561,30 @@ impl History {
         }
         let alive: BTreeSet<u16> = self.alive.iter().copied().collect();
         self.story.learning.retain(|civ, _| alive.contains(civ));
+    }
+
+    /// 0618: when a royal house first holds one of the great thrones, its motto is told.
+    fn story_mottos(&mut self, ranks: &[u16]) {
+        for &civ in ranks.iter().take(12) {
+            let Some(house) = self.house_of(civ).map(str::to_owned) else {
+                continue;
+            };
+            if !self.story.houses.insert(house.clone()) {
+                continue;
+            }
+            let (realm, home) = (self.civ(civ).name.clone(), self.civ(civ).home);
+            let motto = self.story_say(
+                "motto words",
+                "[Steel|Grain|Patience|The river|The old oath|Our blood|The hearth|The crown|The long road|Faith] [endures|provides|remembers|does not bend|waits for no one|keeps the gate|outlasts the storm|answers all]",
+            );
+            let text = self.story_say(
+                "motto",
+                &format!(
+                    "[The House of {house}, on the throne of *{realm}*, took the motto \"{motto}.\"|On the banners of the House of {house}, rulers of *{realm}*, the words read \"{motto}.\"]"
+                ),
+            );
+            self.story_note(note_kind::ARC, &[civ], home, &[], 0, 0, 20, text);
+        }
     }
 
     /// 0877: a great city gets a death notice when it is abandoned: when it was founded, when it

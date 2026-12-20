@@ -116,6 +116,14 @@ fn the_story_is_told_and_changes_no_history() {
             .any(|n| n["kind"] == 4 && !n["persons"].as_array().unwrap().is_empty()),
         "a general's victory is a legend"
     );
+    // 0618: royal houses on great thrones get a motto.
+    assert!(
+        notes.iter().any(|n| {
+            let text = n["text"].as_str().unwrap();
+            text.contains("House of") && (text.contains("motto") || text.contains("the words read"))
+        }),
+        "a royal house has a motto"
+    );
     // 0877: great cities get a death notice: founded, greatest, ended.
     assert!(
         notes.iter().any(|n| {
