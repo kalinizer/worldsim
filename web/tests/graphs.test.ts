@@ -4,7 +4,7 @@ import { areaPath, ageRuns, centuryStart, keyFigures, linePath, logScale, logTic
 import { describe } from "../src/features/graphs";
 import { centuryOf } from "../src/year";
 
-const stat = (year: number, extra: Partial<Stat> = {}): Stat => ({ year, population: 100, civs: 1, settlements: 1, wars: 0, richest: 2, poorest: 1, temperature: 0, furthestAge: 0, laggingAge: 0, ...extra });
+const stat = (year: number, extra: Partial<Stat> = {}): Stat => ({ year, population: 100, civs: 1, settlements: 1, wars: 0, richest: 2, poorest: 1, temperature: 0, furthestAge: 0, laggingAge: 0, plagueDead: 0, ...extra });
 
 test("nice ticks use round numbers and cover the data", () => {
   expect(niceTicks(0, 97).ticks).toEqual([0, 50, 100]);

@@ -546,6 +546,7 @@ impl History {
 
     /// One line of world statistics per decade.
     fn take_stock(&mut self) {
+        let plague_dead = std::mem::take(&mut self.disasters.decade_dead) as u32;
         let realms = self.realms();
         let wealth = |pick: fn(f64, f64) -> f64| {
             let each = realms.iter().map(|&id| self.civ(id).wealth);
@@ -570,6 +571,7 @@ impl History {
             poorest: wealth(f64::min),
             temperature: self.climate.temperature,
             furthest_age: self.furthest,
+            plague_dead,
             lagging_age: realms
                 .iter()
                 .map(|&id| self.civ(id).age)

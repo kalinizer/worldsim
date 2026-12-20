@@ -499,6 +499,8 @@ pub struct Stat {
     /// 0400: the age of the realm furthest behind. The gap to `furthest_age` is the world's
     /// technology gap.
     pub lagging_age: u8,
+    /// 0774: people killed by sickness in the ten years up to this line.
+    pub plague_dead: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]

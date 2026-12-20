@@ -278,6 +278,7 @@ export function setUp(world: World): Feature {
   const charts = {
     population: new Chart("gr-pop", "World population"),
     wars: new Chart("gr-war", "Wars per century"),
+    plague: new Chart("gr-plague", "Deaths from sickness, per decade"),
     gap: new Chart("gr-gap", "Wealth per head: richest and poorest civilization"),
     civs: new Chart("gr-civs", "Number of civilizations"),
     settlements: new Chart("gr-set", "Number of settlements"),
@@ -291,6 +292,9 @@ export function setUp(world: World): Feature {
   charts.population.series.append(popLine);
   const warBars = s("path", { class: "gr-bars" });
   charts.wars.series.append(warBars);
+  // 0774: plague dead, one bar per decade.
+  const plagueBars = s("path", { class: "gr-bars gr-plague" });
+  charts.plague.series.append(plagueBars);
   const gapFill = s("path", { class: "gr-fill" });
   const richLine = s("path", { class: "gr-line gr-rich" });
   const poorLine = s("path", { class: "gr-line gr-poor" });
@@ -444,6 +448,22 @@ export function setUp(world: World): Feature {
         plain,
       ),
     );
+
+    // Deaths from sickness
+    const plagueChart = charts.plague;
+    const dead = (stat: Stat) => stat.plagueDead ?? 0;
+    let deadMax = 0;
+    for (const stat of stats) deadMax = Math.max(deadMax, dead(stat));
+    const deadY = plagueChart.begin(context, years, 0, Math.max(deadMax, 10), false, compact);
+    let deadBars = "";
+    for (let i = 0; i < n; i++) {
+      const value = dead(stats[i]!);
+      if (value > 0) deadBars += `M${(x(i) - 1).toFixed(1)} ${deadY(0)}V${deadY(value).toFixed(1)}h2V${deadY(0)}z`;
+    }
+    plagueBars.setAttribute("d", deadBars);
+    plagueChart.note.textContent = deadMax > 0 ? "People killed by sickness in each decade." : "No sickness has killed anyone yet.";
+    plagueChart.hideLabels(0);
+    plagueChart.describe(describe(yearList, stats.map(dead), formatPeople));
 
     // Gap
     const gapChart = charts.gap;
@@ -617,6 +637,7 @@ export function setUp(world: World): Feature {
     }
     charts.population.value.textContent = `${formatPeople(at.population)} people`;
     charts.wars.value.textContent = `${windowOfCentury(centuryOf(at.year))} in the ${formatCentury(centuryOf(at.year))}`;
+    charts.plague.value.textContent = `${formatPeople(at.plagueDead ?? 0)} died of sickness that decade`;
     charts.gap.value.textContent = `richest ${plain(at.richest)} · poorest ${plain(at.poorest)}`;
     charts.civs.value.textContent = String(at.civs);
     charts.settlements.value.textContent = String(at.settlements);

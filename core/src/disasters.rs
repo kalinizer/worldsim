@@ -71,6 +71,9 @@ struct Plague {
 
 #[derive(Default)]
 pub struct DisasterState {
+    /// 0774: plague dead since the last decade's statistics. Reporting only, like the stats it
+    /// feeds, so it is not hashed.
+    pub decade_dead: f64,
     volcanoes: Vec<(u16, u16)>,
     next_wake: i32,
     /// Year and ash radius of the great eruptions still to come.
@@ -1221,6 +1224,7 @@ impl History {
             let passed = toll < 0.7 * plague.peak && !plague.worst_told && plague.peak > 0.0;
             plague.peak = plague.peak.max(toll);
             plague.year_dead = 0.0;
+            self.disasters.decade_dead += toll;
             if kind != SMALL && passed {
                 plague.worst_told = true;
                 self.tell_worst(index);

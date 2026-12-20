@@ -16,7 +16,7 @@ const person = (id: number, over: Partial<Person> = {}): Person => ({
 const event = (id: number, over: Partial<HistoryEvent> = {}): HistoryEvent => ({
   id, year: 100 + id, type: 1, civs: [1], region: 1, major: false, epoch: false, importance: 20, text: `*Civ1* did thing ${id}.`, ...over,
 });
-const stat = (year: number, wars: number, civs = 10): Stat => ({ year, population: 1, civs, settlements: 1, wars, richest: 0, poorest: 0, temperature: 0, furthestAge: 1, laggingAge: 1 });
+const stat = (year: number, wars: number, civs = 10): Stat => ({ year, population: 1, civs, settlements: 1, wars, richest: 0, poorest: 0, temperature: 0, furthestAge: 1, laggingAge: 1, plagueDead: 0 });
 const lands = (owner: number[], faith: number[] = [], population: number[] = []): Lands => ({
   owner: Uint16Array.from(owner),
   population: Uint32Array.from(population.length ? population : owner.map(() => 100)),

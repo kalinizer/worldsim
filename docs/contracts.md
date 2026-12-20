@@ -390,6 +390,8 @@ interface Stat {
   furthestAge: number;
   /** The age of the realm furthest behind. The gap to `furthestAge` is the world's technology gap. */
   laggingAge: number;
+  /** People killed by sickness in the ten years up to this line. */
+  plagueDead: number;
 }
 
 interface Climate {
