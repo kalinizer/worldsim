@@ -1393,7 +1393,7 @@ impl History {
             let text = words.fill(GOLDEN_START[(first + step) % GOLDEN_START.len()], true);
             if let Some(event) = self.genius_say(event::CULTURE, &[id], region, Weight::Major, text)
             {
-                self.set_why(0, "peace at home, full granaries and a wise court");
+                self.set_why(event, 0, "peace at home, full granaries and a wise court");
                 self.mark_key(id, event);
                 self.civ_mut(id).golden_until = year + length;
                 self.genius.golden.push(Golden {

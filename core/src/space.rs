@@ -143,19 +143,23 @@ pub struct SpaceState {
 
 impl SpaceState {
     pub fn hash(&self, hasher: &mut StateHasher) {
+        hasher.u32(self.pads.len() as u32);
         for (&civ, &site) in &self.pads {
             hasher.u16(civ);
             hasher.u16(site);
         }
+        hasher.u32(self.series.len() as u32);
         for (&civ, (name, count)) in &self.series {
             hasher.u16(civ);
             hasher.str(name);
             hasher.u32(*count);
         }
+        hasher.u32(self.expiry.len() as u32);
         for (&site, &year) in &self.expiry {
             hasher.u16(site);
             hasher.i32(year);
         }
+        hasher.u32(self.dishes.len() as u32);
         for (&civ, &count) in &self.dishes {
             hasher.u16(civ);
             hasher.u32(count);
@@ -175,10 +179,12 @@ impl SpaceState {
             hasher.u32(u32::from(p.step));
             hasher.u16(p.lead);
             hasher.u16(p.rival);
+            hasher.u32(p.partners.len() as u32);
             p.partners.iter().for_each(|&c| hasher.u16(c));
             hasher.i32(p.ready);
             hasher.u32(u32::from(p.setbacks));
         }
+        hasher.u32(self.colonies.len() as u32);
         for c in &self.colonies {
             hasher.u16(c.site);
             hasher.u32(u32::from(c.moon) + 2 * u32::from(c.free));
@@ -190,6 +196,7 @@ impl SpaceState {
         if let Some(m) = &self.movement {
             hasher.str(&m.name);
             hasher.u32(u32::from(m.logged));
+            hasher.u32(m.coming.len() as u32);
             for &(civ, year) in &m.coming {
                 hasher.u16(civ);
                 hasher.i32(year);
@@ -197,15 +204,18 @@ impl SpaceState {
         }
         hasher.i32(self.next_movement);
         hasher.u32(self.movements);
+        hasher.u32(self.moods.len() as u32);
         for (&civ, &(until, amount)) in &self.moods {
             hasher.u16(civ);
             hasher.i32(until);
             hasher.f64(amount);
         }
+        hasher.u32(self.miners.len() as u32);
         for (&civ, &year) in &self.miners {
             hasher.u16(civ);
             hasher.i32(year);
         }
+        hasher.u32(self.solar.len() as u32);
         for (&civ, &year) in &self.solar {
             hasher.u16(civ);
             hasher.i32(year);
@@ -484,7 +494,7 @@ impl History {
     /// Knowledge, with size and wealth to break ties between realms.
     fn space_rank(&self, id: u16) -> f64 {
         let civ = self.civ(id);
-        civ.knowledge + 0.03 * (1.0 + civ.population * civ.wealth).ln()
+        civ.knowledge + 0.03 * libm::log(1.0 + civ.population * civ.wealth)
     }
 
     fn run_race(&mut self) {
@@ -539,8 +549,8 @@ impl History {
             Vec::new()
         };
         let civ = self.civ(lead);
-        let size = (1.0 + civ.population * civ.wealth).ln();
-        let pace = (18.0 / size.max(1.0)).powf(0.4).clamp(0.7, 1.5);
+        let size = libm::log(1.0 + civ.population * civ.wealth);
+        let pace = libm::pow(18.0 / size.max(1.0), 0.4).clamp(0.7, 1.5);
         let years = (YEARS[step as usize] * pace) as i32 + self.dice.space.between(0, 4);
         let project = Project {
             step,

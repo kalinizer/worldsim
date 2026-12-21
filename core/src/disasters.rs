@@ -943,7 +943,7 @@ impl History {
         if let Some(event) = told {
             let serial = self.disasters.serial;
             self.trace_set(trace::PLAGUE, u32::from(serial), event);
-            self.set_why(0, "bad water and crowded towns");
+            self.set_why(event, 0, "bad water and crowded towns");
         }
     }
 
@@ -1081,10 +1081,10 @@ impl History {
             1 => format!("{names} caught {title}, and the dead went into the ground."),
             _ => format!("{title} crossed into {names}."),
         });
-        if told.is_some() {
+        if let Some(event) = told {
             let start = self.trace_of(trace::PLAGUE, u32::from(serial), 400);
             let why = crate::war::fit(&format!("it came {how} from "), &source);
-            self.set_why(start, &why);
+            self.set_why(event, start, &why);
         }
     }
 
@@ -1216,9 +1216,10 @@ impl History {
             1 => format!("The dead of {name} numbered {lost} by now, mostly in {names}."),
             _ => format!("Burial pits filled across {names} as {name} peaked."),
         });
-        if told.is_some() {
+        if let Some(event) = told {
             let start = self.trace_of(trace::PLAGUE, u32::from(serial), 400);
             self.set_why(
+                event,
                 start,
                 "the sickness spread faster than the dead were buried",
             );
@@ -1253,9 +1254,9 @@ impl History {
             1 => format!("{title} ended at last. {names} had lost {lost} in all."),
             _ => format!("After {lost} deaths, {name} faded, and {names} counted its graves."),
         });
-        if told.is_some() {
+        if let Some(event) = told {
             let start = self.trace_of(trace::PLAGUE, u32::from(plague.serial), 400);
-            self.set_why(start, "few were left to catch it");
+            self.set_why(event, start, "few were left to catch it");
         }
     }
 

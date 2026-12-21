@@ -202,7 +202,8 @@ pub struct History {
     // Indexed by id. Slot 0 is a placeholder that ended before history began.
     pub civs: Vec<Civ>,
     pub settlements: Vec<Settlement>,
-    /// Living civs and tribes, in id order.
+    /// Living civs and tribes, in id order. Kept in step with `civs`, whose `ended` is
+    /// hashed, so it is not hashed on its own.
     pub alive: Vec<u16>,
     /// Relations between pairs, lower id first.
     pub pacts: BTreeMap<(u16, u16), Pact>,
@@ -219,7 +220,8 @@ pub struct History {
 
     // Shared records, indexed by id. Slot 0 is a placeholder.
     pub persons: Vec<Person>,
-    /// Ids of living persons, in id order.
+    /// Ids of living persons, in id order. Kept in step with `persons`, whose `died_year`
+    /// is hashed, so it is not hashed on its own.
     pub living: Vec<u32>,
     /// Ids last words still has to read, in id order: `living` at the last reading,
     /// plus anyone who ended too late to be read then. Derived state, so it is not
@@ -794,18 +796,21 @@ impl History {
         why: &str,
     ) -> u32 {
         let id = self.log(kind, civs, region, major, text);
-        self.set_why(cause, why);
+        self.set_why(id, cause, why);
         id
     }
 
-    /// Adds a cause and a why to the event written last. Call it right after `log`.
-    pub fn set_why(&mut self, cause: u32, why: &str) {
+    /// Adds a cause and a why to the event with this id, and to no other. Call it with the
+    /// id `log` returned, so an event written in between cannot take the explanation.
+    pub fn set_why(&mut self, id: u32, cause: u32, why: &str) {
         debug_assert!(why.chars().count() <= 60, "why too long: {why}");
         debug_assert!(
             why.chars().next().is_none_or(|c| !c.is_uppercase()) && !why.ends_with('.'),
             "bad why: {why}"
         );
-        if let Some(event) = self.events.last_mut() {
+        let event = self.events.iter_mut().rev().find(|event| event.id == id);
+        debug_assert!(event.is_some(), "no event {id} to explain");
+        if let Some(event) = event {
             event.cause = cause;
             event.why = why.to_owned();
         }
@@ -1067,6 +1072,7 @@ impl History {
             hasher.bytes(&[self.state[region], self.development[region]]);
             hasher.f64(self.food[region]);
         }
+        hasher.u32(self.loose.len() as u32);
         for (&region, &(heir, year)) in &self.loose {
             hasher.u16(region);
             hasher.u16(heir);
@@ -1110,9 +1116,11 @@ impl History {
                 hasher.f64(value);
             }
             hasher.u32(civ.regions);
+            hasher.u32(civ.record.len() as u32);
             for &count in &civ.record {
                 hasher.u32(count);
             }
+            hasher.u32(civ.notable.len() as u32);
             for &(weight, event) in &civ.notable {
                 hasher.bytes(&[weight]);
                 hasher.u32(event);
@@ -1125,14 +1133,17 @@ impl History {
             hasher.bytes(&[settlement.size]);
             hasher.i32(settlement.founded);
             hasher.i32(settlement.ended.unwrap_or(i32::MAX));
+            hasher.u32(settlement.former_names.len() as u32);
             for name in &settlement.former_names {
                 hasher.str(name);
             }
+            hasher.u32(settlement.holders.len() as u32);
             for holder in &settlement.holders {
                 hasher.u16(holder.civ);
                 hasher.i32(holder.since_year);
             }
         }
+        hasher.u32(self.pacts.len() as u32);
         for (&(a, b), pact) in &self.pacts {
             hasher.u16(a);
             hasher.u16(b);
@@ -1142,6 +1153,7 @@ impl History {
             hasher.u16(count);
         }
         hasher.u32(self.event_count);
+        hasher.u32(self.traces.len() as u32);
         for (&(slot, key), &(event, year)) in &self.traces {
             hasher.bytes(&[slot]);
             hasher.u32(key);
@@ -1153,6 +1165,8 @@ impl History {
         hash_records(&self.sites, hasher);
         hasher.f64(self.climate.temperature);
         hasher.f64(self.climate.warming);
+        // The era has hysteresis of its own and drives nomads and the landscape.
+        hasher.bytes(&[self.climate.era]);
         self.weather.hash(hasher);
         self.faith.hash(hasher);
         self.politics.hash(hasher);
@@ -1262,5 +1276,33 @@ fn steady(sent: Option<u32>, now: f64) -> u32 {
     match sent {
         Some(old) if old.abs_diff(now) <= old / 100 => old,
         _ => now,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::World;
+
+    fn history(seed: u32) -> History {
+        let mut namer = Namer::new(Rng::new(seed, Stream::Names));
+        namer.world();
+        let world = World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer);
+        History::new(seed, world, namer)
+    }
+
+    fn hash(history: &History) -> String {
+        let mut hasher = StateHasher::new();
+        history.hash(&mut hasher);
+        hasher.finish_hex()
+    }
+
+    /// The era keeps hysteresis of its own, so it must be hashed like the temperature.
+    #[test]
+    fn the_climate_era_is_hashed() {
+        let mut history = history(42);
+        let before = hash(&history);
+        history.climate.era = history.climate.era.wrapping_add(1);
+        assert_ne!(before, hash(&history), "the climate era must be hashed");
     }
 }
