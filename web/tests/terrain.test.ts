@@ -31,3 +31,12 @@ test("each kind of cell gets the right palette color", () => {
   expect(at(2, 2)).toEqual([...high]);
   expect(at(3, 2)).toEqual([...low]);
 });
+
+test("river flow adds up downstream (0062)", async () => {
+  const { riverFlow } = await import("../src/map/terrain");
+  // One river running east across a 6x1 strip, downhill all the way.
+  const elevation = Uint8Array.from([60, 50, 40, 30, 20, 10]);
+  const flags = Uint8Array.from([1, 1, 1, 1, 1, 0]);
+  const flow = riverFlow(6, 1, elevation, flags);
+  expect([...flow]).toEqual([1, 2, 3, 4, 5, 0]);
+});
