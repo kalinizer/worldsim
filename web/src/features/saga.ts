@@ -11,7 +11,7 @@ import { rateText } from "../ui/speed";
 import { civColor, eventText, plainText } from "../ui/text";
 import { seedsText } from "../seed";
 import { formatYear } from "../year";
-import { Director, loadDirector, saveDirector, type DirectorSettings, type Seen } from "./director-logic";
+import { Director, loadDirector, newCentury, saveDirector, TOUR_STOP_MS, tourStops, type DirectorSettings, type Seen } from "./director-logic";
 import { ageOf } from "./people-logic";
 import {
   coverOf,
@@ -334,6 +334,7 @@ export function setUp(world: World): Feature {
       toggle("ages", "Slow down when an age begins", "The first year of a new age runs at watch speed."),
       toggle("calm", "Hurry through quiet years", "After fifty years with nothing big, one step faster."),
       toggle("cuts", "Let the camera cut to events", "At slow speeds, with a caption."),
+      toggle("tour", "Tour the great realms each century", "At slow speeds the camera visits the three biggest capitals."),
       make("label", { class: "saga-setting" }, make("span", {}, make("b", {}, "How big is big"), make("small", {}, "Importance an event needs, from 50 to 95.")), slider, sliderValue),
       make("p", { class: "caption" }, "Keys: J skips to the next big event, comma and period step the speed."),
     );
@@ -555,6 +556,25 @@ export function setUp(world: World): Feature {
     captionTimer = window.setTimeout(() => (caption.hidden = true), CAPTION_MS);
   }
 
+  let touring = 0;
+  function tour(): void {
+    const stops = tourStops(store.realms(), (id) => store.settlements.get(id)?.region);
+    if (stops.length === 0) return;
+    const run = ++touring;
+    lastCut = performance.now() + stops.length * TOUR_STOP_MS;
+    stops.forEach((region, n) => {
+      window.setTimeout(() => {
+        if (run !== touring) return;
+        world.jumpTo(region);
+        const civ = store.realms()[n];
+        caption.replaceChildren(make("small", {}, `${formatYear(store.year)}, a new century`), " ", civ ? `${civ.name}, the ${["greatest", "second", "third"][n]} realm` : "");
+        caption.hidden = false;
+        clearTimeout(captionTimer);
+        captionTimer = window.setTimeout(() => (caption.hidden = true), TOUR_STOP_MS);
+      }, n * TOUR_STOP_MS);
+    });
+  }
+
   // ---- The director's controls on the speed bar ----
 
   const skipButton = make("button", { type: "button", class: "saga-skip", title: "Skip to the next big event (J)", "aria-label": "Skip to the next big event" });
@@ -668,6 +688,8 @@ export function setUp(world: World): Feature {
         reason.textContent = decision.reason ? `${decision.reason} (${rateText(decision.speed)})` : "";
         const target = decision.cutTo ? store.event(decision.cutTo) : undefined;
         if (target && view.live) cutTo(target);
+        // 0924: a short tour of the greatest capitals as a century turns.
+        if (settings.tour && view.live && Math.abs(current) <= 1 && newCentury(store.year - 1, store.year)) tour();
       }
 
       // Pins and the narrator's lines.

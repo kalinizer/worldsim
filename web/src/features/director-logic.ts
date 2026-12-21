@@ -20,11 +20,13 @@ export interface DirectorSettings {
   calm: boolean;
   /** 0880: the camera cuts to big events at watch speed, with a caption. */
   cuts: boolean;
+  /** 0924: at the turn of each century the camera tours the greatest realms. */
+  tour: boolean;
   /** Importance an event needs to slow playback, 50 to 95. */
   threshold: number;
 }
 
-export const DEFAULT_DIRECTOR: DirectorSettings = { autoSlow: true, moments: false, ages: true, calm: true, cuts: true, threshold: 80 };
+export const DEFAULT_DIRECTOR: DirectorSettings = { autoSlow: true, moments: false, ages: true, calm: true, cuts: true, tour: false, threshold: 80 };
 
 /** What the director knows about one event of the year. */
 export interface Seen {
@@ -152,7 +154,7 @@ export function loadDirector(storage: Pick<Storage, "getItem"> | null = safeStor
     if (!saved || typeof saved !== "object") return { ...DEFAULT_DIRECTOR };
     const flag = (key: keyof DirectorSettings) => (typeof saved[key] === "boolean" ? saved[key] : DEFAULT_DIRECTOR[key]) as boolean;
     const threshold = typeof saved.threshold === "number" ? Math.min(95, Math.max(50, saved.threshold)) : DEFAULT_DIRECTOR.threshold;
-    return { autoSlow: flag("autoSlow"), moments: flag("moments"), ages: flag("ages"), calm: flag("calm"), cuts: flag("cuts"), threshold };
+    return { autoSlow: flag("autoSlow"), moments: flag("moments"), ages: flag("ages"), calm: flag("calm"), cuts: flag("cuts"), tour: flag("tour"), threshold };
   } catch {
     return { ...DEFAULT_DIRECTOR };
   }
@@ -172,4 +174,23 @@ function safeStorage(): Storage | null {
   } catch {
     return null;
   }
+}
+
+/** 0924: realms the century tour visits. */
+export const TOUR_STOPS = 3;
+/** Milliseconds the tour rests on each capital. */
+export const TOUR_STOP_MS = 2600;
+
+/** 0924: whether the years from `before` (exclusive) to `now` (inclusive) cross into a new century. */
+export const newCentury = (before: number, now: number): boolean => now > before && Math.floor(now / 100) > Math.floor(before / 100);
+
+/** 0924: the capitals of the biggest realms, as regions, biggest first, each region once. */
+export function tourStops(realms: readonly { capital: number }[], regionOf: (settlement: number) => number | undefined): number[] {
+  const out: number[] = [];
+  for (const realm of realms) {
+    const region = regionOf(realm.capital);
+    if (region && !out.includes(region)) out.push(region);
+    if (out.length === TOUR_STOPS) break;
+  }
+  return out;
 }
