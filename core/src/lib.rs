@@ -172,6 +172,12 @@ impl Sim {
         })
     }
 
+    /// A read-only score of the generated map, as its own JSON object and not part of the
+    /// contract: land share, rivers, biome spread, livable land, landmasses and regions.
+    pub fn quality_report(&self) -> String {
+        to_json(&self.history.world.quality())
+    }
+
     /// Everything that changed since the last call. Clears the list.
     pub fn take_changes_json(&mut self) -> String {
         to_json(&self.history.take_changes())

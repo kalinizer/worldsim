@@ -2,6 +2,8 @@
 
 use std::{cmp::Reverse, collections::BinaryHeap};
 
+use serde::Serialize;
+
 use crate::{
     contract::{CELLS, HEIGHT, LabelKind, MapLabel, WIDTH, WorldSettings, biome},
     names::{CULTURES, HOMELANDS, Namer, PER_WORLD},
@@ -128,6 +130,103 @@ impl World {
             .map(|r| f64::from(r.area))
             .sum()
     }
+
+    /// A read-only score of the finished map: land share, rivers, biome spread, livable
+    /// land, landmasses and regions, with an overall 0 to 100 score for the checks.
+    pub fn quality(&self) -> WorldQuality {
+        let mut land = 0usize;
+        let mut river_cells = 0usize;
+        let mut kinds = [0usize; biome::COUNT as usize];
+        for i in 0..CELLS {
+            let kind = self.biome[i];
+            if kind <= biome::OCEAN_SHALLOW {
+                continue;
+            }
+            land += 1;
+            kinds[usize::from(kind)] += 1;
+            if self.flags[i] & FLAG_RIVER != 0 {
+                river_cells += 1;
+            }
+        }
+        let land_share = land as f64 / CELLS as f64;
+        let biome_kinds = kinds.iter().filter(|&&n| n > 0).count() as u8;
+        let biggest_biome = kinds.iter().copied().max().unwrap_or(0);
+        // Higher means the land is spread more evenly across its biomes.
+        let biome_spread = if land == 0 {
+            0.0
+        } else {
+            1.0 - biggest_biome as f64 / land as f64
+        };
+        let river_regions = self.regions.iter().skip(1).filter(|r| r.river).count();
+        let livable_share = self.livable() / CELLS as f64;
+        let regions = self.regions.len() - 1;
+        let pieces = self.regions.iter().map(|r| r.landmass).max().unwrap_or(0);
+        let mut piece_area = vec![0u32; usize::from(pieces) + 1];
+        for region in self.regions.iter().skip(1) {
+            piece_area[usize::from(region.landmass)] += region.area;
+        }
+        let landmasses = piece_area.iter().skip(1).filter(|&&a| a > 0).count();
+        let land_area: u32 = piece_area.iter().sum();
+        let largest_landmass_share = if land_area == 0 {
+            0.0
+        } else {
+            f64::from(piece_area.iter().copied().max().unwrap_or(0)) / f64::from(land_area)
+        };
+
+        // Each part is capped where a healthy map needs no more of it, so one excess
+        // cannot hide another shortage. The parts add up to one.
+        let land_score = (land_share / 0.30).min(1.0);
+        let river_score = (river_cells as f64 / 500.0).min(1.0);
+        let livable_score = (livable_share / 0.20).min(1.0);
+        let biome_score =
+            0.5 * (f64::from(biome_kinds) / 7.0).min(1.0) + 0.5 * (biome_spread / 0.65).min(1.0);
+        let region_score = (regions as f64 / 1200.0).min(1.0);
+        let score = 100.0
+            * (0.15 * land_score
+                + 0.15 * river_score
+                + 0.25 * livable_score
+                + 0.25 * biome_score
+                + 0.20 * region_score);
+        let round = |value: f64, scale: f64| (value * scale + 0.5).floor() / scale;
+
+        WorldQuality {
+            land_share: round(land_share, 1000.0),
+            river_cells,
+            river_regions,
+            biome_kinds,
+            biome_spread: round(biome_spread, 1000.0),
+            livable_share: round(livable_share, 1000.0),
+            landmasses,
+            largest_landmass_share: round(largest_landmass_share, 1000.0),
+            regions,
+            score: round(score, 10.0),
+        }
+    }
+}
+
+/// A read-only snapshot of how fit a generated map is to play on.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WorldQuality {
+    /// Share of all cells that are land.
+    pub land_share: f64,
+    /// Cells crossed by a river.
+    pub river_cells: usize,
+    /// Regions that hold a river.
+    pub river_regions: usize,
+    /// How many of the eight land biomes appear.
+    pub biome_kinds: u8,
+    /// One minus the share of land in its most common biome; higher is more varied.
+    pub biome_spread: f64,
+    /// Share of all cells in regions whose main biome is livable.
+    pub livable_share: f64,
+    /// Connected pieces of land that kept their regions.
+    pub landmasses: usize,
+    /// Share of all land on the largest landmass.
+    pub largest_landmass_share: f64,
+    /// Number of regions on the map.
+    pub regions: usize,
+    /// Overall score from 0 to 100, from the measures above.
+    pub score: f64,
 }
 
 /// The smallest share of the map that must be livable land.
