@@ -70,6 +70,13 @@ export class Chronicle {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
+    // 0858: reading mode: the log in large serif type in the middle, the map dimmed behind it.
+    const reading = element("reading-mode");
+    reading.addEventListener("click", () => {
+      const on = !document.body.classList.contains("reading");
+      document.body.classList.toggle("reading", on);
+      reading.setAttribute("aria-pressed", String(on));
+    });
     this.#scroll.addEventListener("scroll", () => {
       const { scrollTop, clientHeight, scrollHeight } = this.#scroll;
       if (scrollTop + clientHeight > scrollHeight - 600) this.#addPage();

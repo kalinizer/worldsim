@@ -1434,3 +1434,14 @@ body.shot #error {
 
 /* 0838: the voice a century of the chronicle is written in. */
 .log-voice { font-style: italic; }
+
+/* 0858: reading mode: the log in large serif type in the middle, the map dimmed behind it. */
+body.reading #chronicle {
+  left: 50%;
+  right: auto;
+  width: min(760px, 100vw - 32px);
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--canvas) 55%, transparent);
+}
+body.reading #chronicle .log-row { font: 19px/1.55 var(--chronicle-font, var(--serif)); }
+body.reading #chronicle h3 { font-size: 15px; }
