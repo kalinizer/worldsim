@@ -1,6 +1,9 @@
 //! Builds the land: continents, climate, rivers, biomes, regions and map labels.
 
-use std::{cmp::Reverse, collections::BinaryHeap};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeSet, BinaryHeap},
+};
 
 use serde::Serialize;
 
@@ -22,6 +25,8 @@ const SMALLEST_ISLAND: usize = 12;
 const PEOPLE_SCALE: f64 = 5.0;
 pub const FLAG_RIVER: u8 = 1;
 pub const FLAG_COAST: u8 = 2;
+/// Where a river ends: the sea is no cell at all.
+const SEA: u32 = u32::MAX;
 
 /// Everything about a region that never changes.
 #[derive(Clone, Debug)]
@@ -34,6 +39,10 @@ pub struct Region {
     /// People one cell can feed with the simplest tools.
     pub fertility: f64,
     pub river: bool,
+    /// The river's name, in the words of the people at its source.
+    pub river_name: String,
+    /// The region where that river rises, or 0. Its people chose the name.
+    pub river_source: u16,
     pub coast: bool,
     pub culture: u8,
     /// How fit the ground is for volcanoes, and how often it shakes, 0 to 1.
@@ -436,7 +445,7 @@ impl Shape {
                 }
             })
             .collect();
-        let river = carve_rivers(&bumpy, &moisture);
+        let rivers = carve_rivers(&bumpy, &moisture);
 
         let mut biomes = vec![biome::OCEAN_DEEP; CELLS];
         let mut elevation = vec![0u8; CELLS];
@@ -452,9 +461,9 @@ impl Shape {
                 continue;
             }
             elevation[i] = (100.0 + 155.0 * height[i]) as u8;
-            let wet = moisture[i] + if river[i] { 0.15 } else { 0.0 };
+            let wet = moisture[i] + if rivers.wet[i] { 0.15 } else { 0.0 };
             biomes[i] = pick_biome(height[i], temperature[i], wet);
-            if river[i] {
+            if rivers.wet[i] {
                 flags[i] |= FLAG_RIVER;
             }
             if neighbors4(i).any(|n| !is_land(n)) {
@@ -462,7 +471,7 @@ impl Shape {
             }
         }
 
-        let cell_region = grow_regions(rng, &height, &landmass, &river);
+        let cell_region = grow_regions(rng, &height, &landmass, &rivers.wet);
         let mut regions = describe_regions(&cell_region, &biomes, &flags, &landmass);
         link_coasts(&mut regions, &landmass);
         assign_cultures(rng, &mut regions);
@@ -479,6 +488,7 @@ impl Shape {
         for region in regions.iter_mut().skip(1) {
             region.name = namer.place(region.culture);
         }
+        name_rivers(&mut regions, &cell_region, &rivers, namer);
         let labels = place_labels(&regions, &to_land, &to_water, &landmass, namer);
 
         World {
@@ -737,9 +747,16 @@ fn distance_from(marked: &[bool]) -> Vec<f64> {
     distance
 }
 
+/// The water a world is born with.
+struct Rivers {
+    /// Cells that carry a river.
+    wet: Vec<bool>,
+    /// The cell each one drains to, or `SEA` for a mouth.
+    downhill: Vec<u32>,
+}
+
 /// Finds a downhill path to the sea for every cell, then marks the ones that collect enough rain.
-fn carve_rivers(height: &[f64], moisture: &[f64]) -> Vec<bool> {
-    const SEA: u32 = u32::MAX;
+fn carve_rivers(height: &[f64], moisture: &[f64]) -> Rivers {
     let level = |i: usize| (height[i] * 1_000_000.0) as u32;
     let mut downhill = vec![SEA; CELLS];
     let mut seen = vec![false; CELLS];
@@ -772,7 +789,57 @@ fn carve_rivers(height: &[f64], moisture: &[f64]) -> Vec<bool> {
             water[downhill[i] as usize] += water[i];
         }
     }
-    river
+    Rivers {
+        wet: river,
+        downhill,
+    }
+}
+
+/// Names every river in the words of the people who first settled its source.
+/// A culture chooses one river name and keeps it, so all its rivers share it.
+fn name_rivers(regions: &mut [Region], cell_region: &[u16], rivers: &Rivers, namer: &mut Namer) {
+    // A source is a river cell that no other river cell drains into.
+    let mut fed = vec![false; CELLS];
+    for (cell, &wet) in rivers.wet.iter().enumerate() {
+        let down = rivers.downhill[cell];
+        if wet && down != SEA {
+            fed[down as usize] = true;
+        }
+    }
+    // Walk each river down from its source. Sources go in cell order, so where
+    // two rivers meet the lower one names the joined water.
+    let mut source = vec![SEA; CELLS];
+    let mut region_source = vec![SEA; regions.len()];
+    for start in (0..CELLS).filter(|&cell| rivers.wet[cell] && !fed[cell]) {
+        let mut cell = start as u32;
+        while cell != SEA && rivers.wet[cell as usize] && source[cell as usize] == SEA {
+            source[cell as usize] = start as u32;
+            let region = cell_region[cell as usize] as usize;
+            if region != 0 && region_source[region] == SEA {
+                region_source[region] = start as u32;
+            }
+            cell = rivers.downhill[cell as usize];
+        }
+    }
+    // A people chooses its river name at its first settlement, and keeps it.
+    let mut chosen = [false; CULTURES as usize];
+    for region in regions.iter().skip(1) {
+        let culture = region.culture as usize;
+        if !chosen[culture] {
+            chosen[culture] = true;
+            namer.river(region.culture);
+        }
+    }
+    for region in 1..regions.len() {
+        let start = region_source[region];
+        if start == SEA {
+            continue;
+        }
+        let at = cell_region[start as usize];
+        let culture = regions[at as usize].culture;
+        regions[region].river_name = namer.river(culture);
+        regions[region].river_source = at;
+    }
 }
 
 fn pick_biome(height: f64, temperature: f64, moisture: f64) -> u8 {
@@ -944,6 +1011,8 @@ fn describe_regions(
                 biome: main as u8,
                 fertility: food / area * bonus * PEOPLE_SCALE,
                 river,
+                river_name: String::new(),
+                river_source: 0,
                 coast,
                 culture: 0,
                 fire: 0.0,
@@ -1106,6 +1175,23 @@ fn place_labels(
                 angle: 0,
             });
         }
+    }
+
+    // Rivers: one label per culture's river name, put where that river rises.
+    // A river is a water feature, so it takes the sea label's look.
+    let mut named = BTreeSet::new();
+    for region in regions.iter().skip(1) {
+        if region.river_name.is_empty() || !named.insert(region.river_name.clone()) {
+            continue;
+        }
+        let source = &regions[region.river_source as usize];
+        labels.push(MapLabel {
+            text: format!("{} River", region.river_name),
+            kind: LabelKind::Sea,
+            x: source.x,
+            y: source.y,
+            angle: 0,
+        });
     }
 
     for (kind, wanted, smallest, most) in [
@@ -1706,5 +1792,26 @@ mod tests {
         }
         assert!((0..CELLS).filter(|&i| is_river(i)).count() > 300);
         assert!((0..CELLS).all(|i| !is_river(i) || reached[i]));
+    }
+
+    #[test]
+    fn rivers_take_the_name_of_their_source() {
+        let mut namer = Namer::new(Rng::new(42, Stream::Names));
+        let world = World::generate(&mut Rng::new(42, Stream::Terrain), &mut namer);
+        let mut named = 0;
+        for region in world.regions.iter().skip(1) {
+            if region.river {
+                named += 1;
+                assert!(!region.river_name.is_empty(), "a river has no name");
+            }
+            if region.river_name.is_empty() {
+                assert_eq!(region.river_source, 0, "an unnamed river has a source");
+                continue;
+            }
+            assert_ne!(region.river_source, 0, "a river has no source");
+            let source = &world.regions[region.river_source as usize];
+            assert_eq!(region.river_name, namer.river(source.culture));
+        }
+        assert!(named > 0, "no river regions");
     }
 }

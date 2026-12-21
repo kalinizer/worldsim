@@ -245,12 +245,15 @@ const DESERT_ENDS: &[&str] = &["Waste", "Sands", "Expanse", "Reach", "Barrens", 
 pub struct Namer {
     rng: Rng,
     used: BTreeSet<String>,
+    /// Each culture's name for its rivers, made once and kept.
+    rivers: Vec<Option<String>>,
 }
 
 impl Namer {
     pub fn new(rng: Rng) -> Self {
         Self {
             rng,
+            rivers: vec![None; CULTURES as usize],
             // Ordinary words that the word parts happen to spell.
             used: [
                 "Area",
@@ -379,6 +382,52 @@ impl Namer {
             )
         })
     }
+
+    /// A culture's name for its rivers, in its own words. Made once and kept:
+    /// the first settlement of a people chooses it, and later rivers bear it.
+    ///
+    /// The words are walked in a fixed order rather than rolled. A people's
+    /// word for water belongs to its tongue, not to the year it is born, and
+    /// this leaves every name the world already had exactly as it was.
+    pub fn river(&mut self, culture: u8) -> String {
+        let slot = culture as usize;
+        if let Some(name) = &self.rivers[slot] {
+            return name.clone();
+        }
+        let (starts, middles, ends) = (TABLE[slot].starts, TABLE[slot].middles, RIVER_ENDS[slot]);
+        let mut base = String::new();
+        for end in ends {
+            for middle in middles {
+                for start in starts {
+                    let name = join_keeping_end(&join(start, middle, ""), end);
+                    if !is_pronounceable(&name) {
+                        continue;
+                    }
+                    if base.is_empty() {
+                        base = name.clone();
+                    }
+                    // Rivers keep their own names, apart from the pool the
+                    // rest of the world draws on, so naming them takes no
+                    // name away from anyone and changes no later roll.
+                    let other_river = self.rivers.iter().flatten().any(|other| other == &name);
+                    if !self.used.contains(&name) && !other_river {
+                        self.rivers[slot] = Some(name.clone());
+                        return name;
+                    }
+                }
+            }
+        }
+        // Every word is taken, so number the first clear one.
+        let name = (2u32..)
+            .map(|number| format!("{base} {}", roman(number)))
+            .find(|name| {
+                !self.used.contains(name)
+                    && !self.rivers.iter().flatten().any(|other| other == name)
+            })
+            .expect("there is always a higher number");
+        self.rivers[slot] = Some(name.clone());
+        name
+    }
 }
 
 const PERSON_ENDS: [&[&str]; CULTURES as usize] = [
@@ -400,6 +449,29 @@ const PERSON_ENDS: [&[&str]; CULTURES as usize] = [
     &["bat", "jin", "gerel", "dei", "sukh", "tai"],
     &["is", "hotep", "mose", "ankh", "et", "ra"],
     &["wa", "yan", "ha", "kah", "lo", "nita"],
+];
+
+/// The river word at the end of each culture's river names, in the same order
+/// as `TABLE`. Every one begins with a consonant, so it survives the seam.
+const RIVER_ENDS: [&[&str]; CULTURES as usize] = [
+    &["va", "ka", "nica", "slava", "dava"],
+    &["ra", "na", "lia", "tora", "vina"],
+    &["darya", "rud", "su", "kar", "tal"],
+    &["fors", "strom", "bekk", "dal", "vik"],
+    &["wen", "dwr", "nant", "mor", "wyn"],
+    &["wai", "vai", "kai", "mota", "lani"],
+    &["he", "jiang", "shui", "chuan", "xi"],
+    &["gawa", "kawa", "sawa", "mizu", "se"],
+    &["nadi", "ganga", "sindhu", "vati", "kulya"],
+    &["nahr", "wadi", "bahr", "sabil", "seil"],
+    &["ba", "gol", "kuru", "dji", "nya"],
+    &["zi", "nzi", "mbwa", "kwa", "toro"],
+    &["ha", "ja", "nab", "cal", "mul"],
+    &["mayu", "yaku", "pampa", "cocha", "ri"],
+    &["khong", "nam", "menam", "chan", "thip"],
+    &["gol", "muren", "kher", "nuur", "tos"],
+    &["hapi", "mer", "khet", "set", "neter"],
+    &["wakpa", "hanna", "sipu", "tah", "pa"],
 ];
 
 /// The lands each culture feels at home in, as biome codes.
@@ -463,6 +535,19 @@ fn join(start: &str, middle: &str, end: &str) -> String {
         let skip = last == next || (is_vowel(last) && is_vowel(next) && part.len() > 1);
         name.push_str(if skip { &part[1..] } else { part });
     }
+    name
+}
+
+/// Joins a stem and an ending, shortening the stem rather than the ending at
+/// the seam, so a river name always ends in its culture's river word.
+fn join_keeping_end(stem: &str, end: &str) -> String {
+    let mut name = stem.to_owned();
+    if let (Some(last), Some(next)) = (name.chars().last(), end.chars().next())
+        && (last == next || (is_vowel(last) && is_vowel(next)))
+    {
+        name.pop();
+    }
+    name.push_str(end);
     name
 }
 
@@ -532,6 +617,39 @@ mod tests {
             assert!(!name.contains('*'), "{name}");
             assert!(seen.insert(name.clone()), "{name} came up twice");
         }
+    }
+
+    #[test]
+    fn river_names_are_one_per_culture() {
+        let mut namer = Namer::new(Rng::new(42, Stream::Names));
+        let mut seen = BTreeSet::new();
+        let mut first = String::new();
+        for culture in 0..CULTURES {
+            let name = namer.river(culture);
+            if culture == 0 {
+                first = name.clone();
+            }
+            assert!(name.len() >= 3, "{name}");
+            assert!(name.starts_with(|c: char| c.is_ascii_uppercase()), "{name}");
+            assert!(
+                name.chars().skip(1).all(|c| c.is_ascii_lowercase()),
+                "{name}"
+            );
+            assert!(is_pronounceable(&name), "{name}");
+            assert!(
+                RIVER_ENDS[culture as usize]
+                    .iter()
+                    .any(|end| name.ends_with(end)),
+                "{name} has no river word of culture {culture}"
+            );
+            assert_eq!(
+                name,
+                namer.river(culture),
+                "culture {culture} changed its river name"
+            );
+            assert!(seen.insert(name), "culture {culture} reused a river name");
+        }
+        assert_eq!(namer.river(0), first);
     }
 
     /// `cargo test names_to_read -- --ignored --nocapture` prints some of every culture.
