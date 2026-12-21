@@ -24,7 +24,7 @@ import {
 import { chronicleFileName, chronicleHtml, chronicleMarkdown } from "./chronicle-markdown";
 import { compareByIds, suggestPair } from "./compare-civs";
 import { eventHeatmaps, HEAT_KINDS, HEAT_TITLE, type HeatKind } from "./event-heatmaps";
-import { buildLanguageTree, languageFamilies } from "./language-tree";
+import { buildLanguageTree, languageFamilies, lifeSpan } from "./language-tree";
 import { seedShareLink } from "./seed-share";
 import { civsCsv, statsCsv } from "./stats-csv";
 import { addNote, loadNotes, removeNote, saveNotes } from "./watch-notes";
@@ -278,7 +278,7 @@ export function setUp(world: World): Feature {
   function renderLanguages(into: HTMLElement): void {
     const tree = buildLanguageTree(store.folks);
     const families = languageFamilies(tree, store.year);
-    into.append(make("p", { class: "caption" }, "Peoples grouped by the language they came from. Indented names split off from the one above."));
+    into.append(make("p", { class: "caption" }, `Peoples grouped by the language they came from. Indented names split off from the one above. The bars show when each lived, from ${formatYear(info.startYear)} to now.`));
     if (families.length === 0) into.append(make("p", { class: "caption" }, "No peoples yet."));
     for (const family of families.slice(0, 20)) {
       const list = make("ul", { class: "family" });
@@ -286,7 +286,12 @@ export function setUp(world: World): Feature {
         const node = tree.nodes.get(id);
         if (!node || depth > 8) return;
         const gone = node.endedYear !== null && node.endedYear <= store.year;
-        const item = make("li", {}, `${node.language} (${node.name})`, gone ? make("span", { class: "caption" }, " gone") : "");
+        // 0464: a bar under each name shows when that people lived, on the world's own time line.
+        const span = lifeSpan(node.foundedYear, node.endedYear, info.startYear, store.year);
+        const bar = make("span", { class: "life-bar", title: `${formatYear(node.foundedYear)} to ${gone ? formatYear(node.endedYear!) : "now"}` });
+        bar.style.setProperty("--left", `${span.left.toFixed(1)}%`);
+        bar.style.setProperty("--width", `${span.width.toFixed(1)}%`);
+        const item = make("li", {}, `${node.language} (${node.name})`, gone ? make("span", { class: "caption" }, " gone") : "", bar);
         item.style.marginLeft = `${depth * 12}px`;
         list.append(item);
         for (const child of node.children) walk(child, depth + 1);

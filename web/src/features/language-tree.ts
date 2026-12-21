@@ -351,3 +351,12 @@ export function layoutLanguageTree(tree: LanguageTree, options: LanguageLayoutOp
   const height = round2(padding * 2 + Math.max(0, leafRow - 1) * rowHeight);
   return { width, height, minYear, maxYear, boxes, byId, edges };
 }
+
+/** 0464: where a people's life sits on the world's time line, as left and width percentages. */
+export function lifeSpan(founded: number, ended: number | null, start: number, now: number): { left: number; width: number } {
+  const total = Math.max(1, now - start);
+  const from = Math.min(Math.max(founded, start), now);
+  const to = Math.min(ended ?? now, now);
+  const left = ((from - start) / total) * 100;
+  return { left, width: Math.max(0.5, ((to - from) / total) * 100) };
+}

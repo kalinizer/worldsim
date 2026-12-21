@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import type { Folk } from "../src/contract";
 import {
   buildLanguageTree,
@@ -268,4 +268,13 @@ test("the layout handles fixed years, a single year and an empty tree", () => {
   expect(empty.minYear).toBe(0);
   expect(empty.maxYear).toBe(0);
   expect(empty.height).toBe(24);
+});
+
+describe("peoples on a time line (0464)", () => {
+  it("places a people's life between the world's start and now", async () => {
+    const { lifeSpan } = await import("../src/features/language-tree");
+    expect(lifeSpan(-2000, -1000, -3000, 0)).toEqual({ left: (1000 / 3000) * 100, width: (1000 / 3000) * 100 });
+    expect(lifeSpan(-3500, null, -3000, 0).left).toBe(0);
+    expect(lifeSpan(0, null, -3000, 0).width).toBe(0.5);
+  });
 });
