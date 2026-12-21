@@ -22,6 +22,8 @@ export interface Mood {
   war: number;
   golden: boolean;
   disaster: boolean;
+  /** 0439: the culture of the greatest realm, from TRADITIONS, which colors the scale of calm times. */
+  culture?: number;
 }
 
 export const CALM: Mood = { war: 0, golden: false, disaster: false };
@@ -119,11 +121,42 @@ function brightOf(mood: Mood): boolean {
   return mood.golden && !darkOf(mood);
 }
 
+const MAJOR_PENTA = [0, 2, 4, 7, 9];
+const MINOR_PENTA = [0, 3, 5, 7, 10];
+const HIJAZ = [0, 1, 4, 5, 7, 8, 10];
+/**
+ * 0439: the scale each culture plays in calm times, in TRADITIONS order (map/deep/traditions.ts). Wars,
+ * disasters and golden ages still bring the age's own dark and bright scales. Made up for color.
+ */
+export const CULTURE_SCALES: readonly (readonly number[])[] = [
+  [0, 2, 3, 5, 7, 8, 11], // birch and onion domes: harmonic minor
+  DORIAN, // columns and red tiles
+  HIJAZ, // blue domes and wind towers
+  AEOLIAN, // long halls and dragon gables
+  [0, 2, 4, 5, 7, 9, 10], // round houses and standing stones: mixolydian
+  MAJOR_PENTA, // sweeping roofs on posts
+  MAJOR_PENTA, // upturned eaves and red columns
+  [0, 1, 5, 7, 8], // dark tiles and white paper: in scale
+  [0, 1, 4, 5, 7, 8, 11], // carved stone and roof pavilions: double harmonic
+  HIJAZ, // arches around shady courts
+  MINOR_PENTA, // mud towers and toron beams
+  MAJOR_PENTA, // round walls and painted bands
+  MINOR_PENTA, // steps and stone crests
+  MINOR_PENTA, // fitted stone on terraces
+  MAJOR_PENTA, // stacked gables on stilts
+  MINOR_PENTA, // white felt and wide skies
+  HIJAZ, // pylons and painted columns
+  MINOR_PENTA, // pueblos, lodges and mounds
+];
+
 /** The tonic is chosen once per world and age, so a change of mood keeps the key. */
 export function scaleOf(age: number, mood: Mood, seed: number): Scale {
   const a = clampAge(age);
   const modes = nth(SPECS, a).modes;
-  const steps = darkOf(mood) ? modes.dark : brightOf(mood) ? modes.bright : modes.base;
+  const calm = !darkOf(mood) && !brightOf(mood);
+  // Tribal music and the later ages keep their own sound; the culture shows from the first cities to the age of sail.
+  const own = calm && a >= 1 && a <= 3 && mood.culture !== undefined ? CULTURE_SCALES[mood.culture] : undefined;
+  const steps = own ? [...own] : darkOf(mood) ? modes.dark : brightOf(mood) ? modes.bright : modes.base;
   return { tonic: 50 + (hash(seed, a, 1) % 12), steps };
 }
 

@@ -69,7 +69,9 @@ export function setUp(world: World): Feature {
   function listen(): void {
     const store = world.store;
     const golden = store.realms().some((civ) => civ.golden);
-    const mood = moodOf(store.stats[store.stats.length - 1], golden, store.year, lastDisaster);
+    const top = store.realms()[0];
+    const culture = top ? store.folks.get(top.folk)?.culture : undefined;
+    const mood = { ...moodOf(store.stats[store.stats.length - 1], golden, store.year, lastDisaster), ...(culture === undefined ? {} : { culture }) };
     player.listen(ageOf(store.furthestAge), mood, world.speed() === 0);
   }
 
