@@ -2,6 +2,7 @@ import type { HistoryEvent } from "../contract";
 import { EVENT_COLORS } from "../map/palette";
 import type { Store } from "../store";
 import { centuryOf, formatCentury, formatYear } from "../year";
+import { centuryStart, voiceOf } from "./chronicle-voice";
 import { BIG_EVENTS, matches, type Filter } from "./chronicle-filter";
 import { dot, element, make, refill } from "./dom";
 import { eventIcon, pinIcon } from "./icons";
@@ -173,7 +174,8 @@ export class Chronicle {
     if (!century) {
       const count = make("span", { class: "caption" });
       const list = make("ul");
-      const section = make("section", {}, make("h3", {}, formatCentury(number), " ", count), list);
+      const voice = make("span", { class: "caption log-voice" }, voiceOf(this.#store.stats, centuryStart(number)));
+      const section = make("section", {}, make("h3", {}, formatCentury(number), " ", count, " ", voice), list);
       century = { section, list, count };
       this.#centuries.set(number, century);
       if (side === "top") this.#scroll.prepend(section);
