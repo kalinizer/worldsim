@@ -40,6 +40,13 @@ export function paintTerrain({ width, height, biome, elevation, flags }: Terrain
         if (rise >= SLOPE) color = shades[2];
         else if (rise <= -SLOPE) color = shades[0];
       }
+      // 0068: where two land biomes meet, every other cell along the edge takes the neighbor's
+      // color, so the border reads as a soft dither in palette colors only.
+      if (!plain && isLand(i) && !(flags[i]! & RIVER_FLAG) && (x + y) % 2 === 0) {
+        const east = x + 1 < width ? i + 1 : i + 1 - width;
+        const other = biome[east]!;
+        if (isLand(east) && other !== biome[i]! && !(flags[east]! & RIVER_FLAG)) color = TERRAIN[other]![1];
+      }
       pixels[i * 4] = color[0];
       pixels[i * 4 + 1] = color[1];
       pixels[i * 4 + 2] = color[2];

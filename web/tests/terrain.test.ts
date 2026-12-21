@@ -40,3 +40,16 @@ test("river flow adds up downstream (0062)", async () => {
   const flow = riverFlow(6, 1, elevation, flags);
   expect([...flow]).toEqual([1, 2, 3, 4, 5, 0]);
 });
+
+test("biome edges dither in palette colors (0068)", async () => {
+  const { paintTerrain } = await import("../src/map/terrain");
+  const { TERRAIN } = await import("../src/map/palette");
+  // Two land biomes side by side on a 4x2 map: columns 0-1 biome 2, columns 2-3 biome 4.
+  const biome = Uint8Array.from([2, 2, 4, 4, 2, 2, 4, 4]);
+  const pixels = paintTerrain({ width: 4, height: 2, biome, elevation: new Uint8Array(8), flags: new Uint8Array(8) });
+  const at = (i: number) => [pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]];
+  // Cell 5 (x 1, y 1) sits where x+y is even beside biome 4, so it takes biome 4's color; cell 1
+  // (x 1, y 0) keeps its own.
+  expect(at(1)).toEqual([...TERRAIN[2]![1]]);
+  expect(at(5)).toEqual([...TERRAIN[4]![1]]);
+});
