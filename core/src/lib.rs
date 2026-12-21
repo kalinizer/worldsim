@@ -193,6 +193,11 @@ impl Sim {
         to_json(&self.history.city_detail(id))
     }
 
+    /// A realm's rulers as plain text, oldest first. Empty when it never had one.
+    pub fn genealogy_text(&self, civ: u16) -> String {
+        self.history.genealogy_text(civ)
+    }
+
     // ---- The god game. Nothing here changes a world that nobody plays god in. ----
 
     /// Domains, gifts and flaws to choose from before the game starts.

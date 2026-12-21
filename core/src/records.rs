@@ -210,4 +210,43 @@ impl History {
             .iter()
             .filter(move |site| site.kind == kind && site.ended_year.is_none())
     }
+
+    /// A realm's rulers as plain text, oldest first, with years and family links.
+    /// Empty when the realm never had a ruler.
+    pub fn genealogy_text(&self, civ: u16) -> String {
+        let Some(record) = self.civs.get(civ as usize).filter(|_| civ != 0) else {
+            return String::new();
+        };
+        let reigns = self.dynasty.reigns_of(civ);
+        if reigns.is_empty() {
+            return String::new();
+        }
+        let mut text = format!("Genealogy of {}\n", record.name);
+        for (index, reign) in reigns.iter().enumerate() {
+            let person = self.person(reign.person);
+            let years = if reign.ended == 0 {
+                format!("ruling since {}", reign.crowned)
+            } else {
+                format!("ruled {} to {}", reign.crowned, reign.ended)
+            };
+            let link = if person.parent == 0 {
+                if index == 0 {
+                    "First of the line.".to_owned()
+                } else {
+                    "Founder of a new line.".to_owned()
+                }
+            } else if index > 0 && reigns[index - 1].person == person.parent {
+                format!("Child and heir of {}.", self.full_name(person.parent))
+            } else {
+                format!("Child of {}.", self.full_name(person.parent))
+            };
+            text.push_str(&format!(
+                "{}. {}, born {}, {years}. {link}\n",
+                index + 1,
+                self.full_name(reign.person),
+                person.born_year
+            ));
+        }
+        text
+    }
 }
