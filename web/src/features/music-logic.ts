@@ -7,6 +7,11 @@ export const VOLUME_KEY = "world-history.music-volume";
 export const DEFAULT_VOLUME = 0.7;
 /** Event type code for a disaster, from docs/contracts.md. */
 export const DISASTER = 6;
+/** Event types for a collapse and for religion, in the contract's order. */
+export const COLLAPSE = 4;
+export const RELIGION = 5;
+/** Seconds of silence after a great collapse (1023). */
+export const HUSH_SECONDS = 4;
 /** Years a disaster darkens the music. */
 export const DISASTER_YEARS = 15;
 /** Seconds hidden before the sound stops. */

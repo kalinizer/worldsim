@@ -1,7 +1,7 @@
 import type { Feature, World } from "../feature";
 import { make } from "../ui/dom";
 import { renderOffline } from "./music-engine";
-import { ageOf, DISASTER, HIDDEN_SECONDS, loadVolume, moodOf, saveVolume } from "./music-logic";
+import { ageOf, COLLAPSE, DISASTER, HIDDEN_SECONDS, HUSH_SECONDS, loadVolume, moodOf, RELIGION, saveVolume } from "./music-logic";
 import { Player } from "./music-player";
 import "./music.css";
 
@@ -78,7 +78,11 @@ export function setUp(world: World): Feature {
       if (!on || !changes) return;
       for (const event of changes.events) {
         if (event.type === DISASTER) lastDisaster = event.year;
-        if (event.epoch && now.live) player.bell();
+        if (!now.live) continue;
+        // 1023: a great collapse is met with silence; 1039: a new faith with a swell of voices.
+        if (event.epoch && event.type === COLLAPSE) player.hush(HUSH_SECONDS);
+        else if (event.epoch) player.bell();
+        if (event.type === RELIGION && event.text.startsWith("A new faith")) player.choir();
       }
       const time = performance.now();
       if (time - lastLook < LOOK_MS) return;

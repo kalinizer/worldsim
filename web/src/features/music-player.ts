@@ -4,6 +4,9 @@ import { buildMaster, LEVEL, type Master, Mixer } from "./music-engine";
 import { type Mood } from "./music-score";
 
 /** Plays music for one world. Nothing exists, not even the audio context, before `start`. */
+/** A major chord around middle C, in hertz: C4, E4, G4, C5. */
+const CHOIR_CHORD = [261.63, 329.63, 392.0, 523.25] as const;
+
 export class Player {
   #ctx: AudioContext | null = null;
   #master: Master | null = null;
@@ -59,6 +62,37 @@ export class Player {
     this.#wanted = { age, mood };
     this.#thin = thin;
     this.#apply();
+  }
+
+  /** 1023: the music falls silent for a few seconds after a great collapse, then comes back. */
+  hush(seconds: number): void {
+    const ctx = this.#ctx;
+    const level = this.#master?.level.gain;
+    if (!ctx || !level || !this.#timer) return;
+    const now = ctx.currentTime;
+    level.cancelScheduledValues(now);
+    level.setTargetAtTime(0, now, 0.15);
+    level.setTargetAtTime(this.#volume * LEVEL, now + seconds, 0.8);
+  }
+
+  /** 1039: a soft swell of voices, a major chord sung up and let go, when a new faith is born. */
+  choir(): void {
+    const ctx = this.#ctx;
+    if (!ctx || !this.#master || !this.#timer) return;
+    const now = ctx.currentTime;
+    for (const [i, freq] of CHOIR_CHORD.entries()) {
+      const voice = ctx.createOscillator();
+      voice.type = "triangle";
+      voice.frequency.value = freq;
+      voice.detune.value = (i - 1) * 6;
+      const swell = ctx.createGain();
+      swell.gain.value = 0;
+      swell.gain.setTargetAtTime(0.06, now, 0.9);
+      swell.gain.setTargetAtTime(0, now + 2.6, 0.9);
+      voice.connect(swell).connect(this.#master.input);
+      voice.start(now);
+      voice.stop(now + 6);
+    }
   }
 
   bell(): void {
