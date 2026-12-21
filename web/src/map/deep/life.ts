@@ -40,6 +40,7 @@ export function addLife(things: Things, towns: Iterable<{ look: TownLook; near: 
     homes.push([look.x, look.y, near?.radius ?? 5]);
     if (!near || scale < 10) continue;
     const { id, size, group, color } = look;
+    const dress = dressColor(look.folk[0] ?? "", color, group);
     const roll = (n: number) => scatter(id * 53 + 11, n);
     if (scale >= 14) {
       for (let n = 0; n < FOLK[size]!; n++) {
@@ -72,7 +73,7 @@ export function addLife(things: Things, towns: Iterable<{ look: TownLook; near: 
           y += Math.sin(angle) * 1.2;
           turn = angle + (phase > 0.5 ? Math.PI / 2 : -Math.PI / 2);
         }
-        if (dry(x, y)) put(things, "person", { x, y, turn, lift: time ? Math.abs(Math.sin(time * 5 + phase * 20)) * 0.03 : 0, size: 0.95, color, seed: phase });
+        if (dry(x, y)) put(things, "person", { x, y, turn, lift: time ? Math.abs(Math.sin(time * 5 + phase * 20)) * 0.03 : 0, size: 0.95, color: dress, seed: phase });
       }
     }
     const tame = TAME[look.biome];
@@ -145,4 +146,18 @@ function graze(things: Things, beast: string, x: number, y: number, reach: numbe
   const [a, b] = [time * pace + angle, time * pace * 0.7 + angle * 2];
   const [ax, ay] = [x + Math.cos(angle) * away + Math.cos(a) * 0.5, y + Math.sin(angle) * away + Math.sin(b) * 0.5];
   if (dry(ax, ay)) put(things, beast, { x: ax, y: ay, turn: Math.atan2(Math.cos(b) * 0.7, -Math.sin(a)), size: 0.9 + 0.25 * scatter(seed, 94), seed: scatter(seed, 95) });
+}
+
+/** Civ color slots people's clothes may take. */
+const DRESS_SLOTS = 12;
+
+/**
+ * 0438: until the industrial ages people wear their culture's colors, the same for one people everywhere;
+ * from then on they wear the realm's. `folk` is the people's building style code from styles.ts.
+ */
+export function dressColor(folk: string, realm: number, group: number): number {
+  if (group > 0 || folk === "") return realm;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < folk.length; i++) h = Math.imul(h ^ folk.charCodeAt(i), 0x01000193);
+  return (h >>> 0) % DRESS_SLOTS;
 }
