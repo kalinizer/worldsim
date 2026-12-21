@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { worksBeingBuilt } from "../src/features/sites-logic";
+import { straitsOf, worksBeingBuilt } from "../src/features/sites-logic";
 
 
 describe("works being built (0025)", () => {
@@ -16,5 +16,20 @@ describe("works being built (0025)", () => {
 
   it("a work started and due in the same year counts as done", () => {
     expect(worksBeingBuilt([project("Shrine", 50, 50)], 50)[0]!.done).toBe(1);
+  });
+});
+
+describe("straits as choke points (0302)", () => {
+  it("lists straits with the region they are named for", () => {
+    const labels = [
+      { text: "Strait of Ura", kind: "sea" as const, x: 10, y: 4, angle: 0 },
+      { text: "Bay of Ura", kind: "sea" as const, x: 2, y: 2, angle: 0 },
+      { text: "Strait of Kel", kind: "sea" as const, x: 5, y: 9, angle: 0 },
+    ];
+    const regions = [{ id: 7, name: "Ura", x: 0, y: 0, fertility: 1 }];
+    expect(straitsOf(labels, regions)).toEqual([
+      { name: "Strait of Kel", x: 5, y: 9, region: 0 },
+      { name: "Strait of Ura", x: 10, y: 4, region: 7 },
+    ]);
   });
 });

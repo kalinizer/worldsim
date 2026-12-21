@@ -1,4 +1,4 @@
-import { type BuildProject, SITE, type Site } from "../contract";
+import { type BuildProject, type MapLabel, type RegionInfo, SITE, type Site } from "../contract";
 import { WONDER_LOOKS } from "./sites-art";
 import { across, unrolled, wrap } from "../map/round";
 
@@ -237,4 +237,22 @@ export function worksBeingBuilt(projects: readonly BuildProject[], year: number)
       soon: p.finishYear <= decadeEnd,
     }))
     .sort((a, b) => a.due - b.due || a.name.localeCompare(b.name));
+}
+
+/** A strait from the map labels, with the land it is named for. */
+export interface Strait {
+  name: string;
+  x: number;
+  y: number;
+  /** The region the strait is named for, which stands on one of its shores; 0 if not found. */
+  region: number;
+}
+
+/** 0302: the straits worldgen named, the choke points of the sea, in name order. */
+export function straitsOf(labels: readonly MapLabel[], regions: readonly RegionInfo[]): Strait[] {
+  const byName = new Map(regions.map((r) => [r.name, r.id]));
+  return labels
+    .filter((label) => label.text.startsWith("Strait of "))
+    .map((label) => ({ name: label.text, x: label.x, y: label.y, region: byName.get(label.text.slice("Strait of ".length)) ?? 0 }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

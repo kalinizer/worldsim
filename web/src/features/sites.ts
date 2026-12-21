@@ -10,7 +10,7 @@ import { paintSprite } from "../sprites/paint";
 import { make, refill } from "../ui/dom";
 import { formatYear } from "../year";
 import { LOOKS, VOLCANO_FRAMES } from "./sites-art";
-import { anchorOf, builtBy, chooseShown, isLine, isStanding, KIND_NAMES, lineGrid, lookOf, type Placed, worksBeingBuilt } from "./sites-logic";
+import { anchorOf, builtBy, chooseShown, isLine, isStanding, KIND_NAMES, lineGrid, lookOf, type Placed, straitsOf, worksBeingBuilt } from "./sites-logic";
 import "./sites.css";
 
 const ICON = "M3 15h12M4.5 15V8M9 15V8M13.5 15V8M3 8h12L9 3z";
@@ -254,6 +254,7 @@ export function setUp(world: World): Feature {
   // ---- The list ----
 
   const { panel, body } = world.panels.make("sites-panel", "Wonders and ruins");
+  const straits = straitsOf(world.info.labels, world.info.regions);
   const toggle = () => (open ? world.panels.close() : show());
   const tool = world.addTool("Wonders and ruins", "d", ICON, toggle);
   let open = false;
@@ -275,7 +276,8 @@ export function setUp(world: World): Feature {
       .filter((site) => (site.kind === SITE.wonder || site.kind === SITE.ruin) && isStanding(site, view.year))
       .sort((a, b) => b.builtYear - a.builtYear || b.id - a.id);
     const works = view.live ? worksBeingBuilt(store.projects, view.year) : [];
-    const key = `${standing.map((site) => site.id).join(",")}|${works.map((w) => `${w.name}:${Math.round(w.done * 10)}`).join(",")}`;
+    const holders = straits.map((strait) => view.lands?.owner[strait.region] ?? 0);
+    const key = `${standing.map((site) => site.id).join(",")}|${works.map((w) => `${w.name}:${Math.round(w.done * 10)}`).join(",")}|${holders.join(",")}`;
     if (key === listKey) return;
     listKey = key;
     const group = (title: string, kind: number) => {
@@ -298,7 +300,15 @@ export function setUp(world: World): Feature {
     }
     const soon = works.filter((w) => w.soon).length;
     const worksPart = works.length ? [make("h3", {}, `Being built (${works.length}${soon ? `, ${soon} due this decade` : ""})`), building] : [];
-    refill(body, make("div", { class: "sites-list" }, ...worksPart, ...group("Wonders", SITE.wonder), ...group("Ruins", SITE.ruin)));
+    const straitList = make("ul", {});
+    straits.forEach((strait, at) => {
+      const holder = holders[at] ? view.moment.civs.get(holders[at]!)?.name : undefined;
+      const button = make("button", { type: "button" }, make("span", {}, strait.name), make("small", {}, holder ? `held by ${holder}` : "no realm on its shore"));
+      button.addEventListener("click", () => world.map.camera.lookAt({ x: strait.x, y: strait.y }));
+      straitList.append(make("li", {}, button));
+    });
+    const straitPart = straits.length ? [make("h3", {}, `Straits (${straits.length})`), straitList] : [];
+    refill(body, make("div", { class: "sites-list" }, ...worksPart, ...group("Wonders", SITE.wonder), ...group("Ruins", SITE.ruin), ...straitPart));
   }
 
   return {
