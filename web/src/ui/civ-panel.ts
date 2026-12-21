@@ -12,6 +12,7 @@ import { banner, sparkline } from "./icons";
 import { whyLine } from "./why";
 import { topThree } from "./civ-mix";
 import { proverbOf } from "./proverbs";
+import { bannerPattern } from "./culture-flags";
 import { PHASE_TEXT, phaseOf } from "./civ-phase";
 import { relationHistory, spanShares } from "./relation-history";
 import { AGES, BLOC_KINDS, GOVERNMENTS, PATHS, RELATIONS, STAGES, civColor, eventText, formatPeople, paletteColor, plural } from "./text";
@@ -52,7 +53,7 @@ export class CivPanel {
 
   show(civ: Civ, detail: CivDetail): void {
     const color = civColor(civ);
-    refill(element("civ-banner"), banner(color, civ.emblem, civ.flag));
+    refill(element("civ-banner"), banner(color, civ.emblem, bannerPattern(this.#store.folks.get(civ.folk)?.culture, civ.flag)));
     element("civ-rank").textContent = `${STAGES[civ.stage] ?? "Realm"} of`;
     element("civ-name").textContent = civ.name;
     element("civ-state").textContent =
