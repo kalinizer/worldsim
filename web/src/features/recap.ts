@@ -136,6 +136,7 @@ export function setUp(world: World): Feature {
         ),
       );
     }
+    parts.push(section("Story score", make("div", { class: "rc-peace" }, make("span", { class: "rc-score" }, String(now.story.score)), make("span", {}, make("strong", {}, now.story.word), make("br"), make("span", { class: "rc-peace-line" }, "Turning points, great events, falls, battles and faiths, out of 100.")))));
     if (now.firsts.length > 0) {
       const rows = now.firsts.map((first) => {
         const open = make("button", { type: "button", class: "rc-first" }, make("span", { class: "rc-first-year" }, formatYear(first.year)), first.text);

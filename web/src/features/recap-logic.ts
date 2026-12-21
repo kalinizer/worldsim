@@ -170,6 +170,8 @@ export interface Recap {
   leads: Lead[];
   turning: { text: string; target: Target } | null;
   peace: Peace | null;
+  /** 0869: how much story the world has told, to pick seeds worth sharing. */
+  story: { score: number; word: string };
   facts: string[];
   /** 0378: the hall of fame of discoveries: who first knew each thing, oldest first. */
   firsts: First[];
@@ -672,6 +674,20 @@ export function summaryLines(records: Records, awards: readonly Award[], peace: 
   return lines;
 }
 
+/** 0869: how much story a world has told, 0 to 100, to help pick seeds worth sharing: turning
+ * points, great events, realms that rose and fell, named battles and new faiths, each capped so no
+ * one kind fills the score. */
+export function storyScore(records: Pick<Records, "events" | "civs" | "faiths">): { score: number; word: string } {
+  const epochs = records.events.filter((e) => e.epoch).length;
+  const major = records.events.filter((e) => e.major).length;
+  const fallen = [...records.civs.values()].filter((c) => c.endedYear !== null && c.stage > 0).length;
+  const battles = records.events.filter((e) => /Battle of|Siege of|Fall of/.test(e.text)).length;
+  const faiths = records.faiths.size;
+  const score = Math.round(Math.min(25, epochs * 2) + Math.min(25, major / 4) + Math.min(20, fallen * 2) + Math.min(15, battles / 2) + Math.min(15, faiths * 1.5));
+  const word = score >= 80 ? "An epic" : score >= 60 ? "A rich tale" : score >= 35 ? "A good story" : score >= 15 ? "A quiet world" : "Barely begun";
+  return { score, word };
+}
+
 export function recap(records: Records): Recap {
   const ended = records.year >= END_YEAR;
   const awards = [mightiest, almost, dynasty, oldestCity, contested, famous, worstRuler, shortestReign, luckiest, grudge, firsts, biggestFaith]
@@ -686,6 +702,7 @@ export function recap(records: Records): Recap {
     leads,
     turning: turningPoint(leads, records),
     peace,
+    story: storyScore(records),
     facts: strangeFacts(records),
     firsts: hallOfFirsts(records),
     shame: hallOfShame(records),
