@@ -21,7 +21,10 @@ fn proud_realms_call_their_enemies_barbarians() {
         }
     }
     eprintln!("{} barbarian lines, first: {:?}", told.len(), told.first());
-    assert!(!told.is_empty(), "no realm looked down on another in two worlds");
+    assert!(
+        !told.is_empty(),
+        "no realm looked down on another in two worlds"
+    );
     let unique: std::collections::BTreeSet<_> = told.iter().collect();
     assert_eq!(unique.len(), told.len(), "the same line twice");
 }

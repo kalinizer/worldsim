@@ -28,6 +28,28 @@ pub const STORM: f64 = 0.6;
 const CALM: f64 = 0.45;
 /// Years between two omens about the same realm or pair.
 const OMEN_GAP: i32 = 25;
+
+/// 0810: the sign each culture saw in a realm's trouble, in the order of the cultures (contract Folk.culture).
+const OMEN_SIGNS: [&str; 18] = [
+    "Its priests saw the great bell crack on a feast day.",
+    "Its augurs saw it in birds that flew to the left.",
+    "Its astrologers read it in a red star over the citadel.",
+    "Its seers saw ravens fly south out of season.",
+    "Its druids found the sacred spring gone muddy.",
+    "Its monks said the temple bees had swarmed away.",
+    "Its diviners read it in cracked oracle bones.",
+    "Its shrine keepers saw the cherry trees bloom in autumn.",
+    "Its sages saw a comet with two tails.",
+    "Its learned men read it in an eclipse at the new moon.",
+    "Its griots sang of a lion seen in the market.",
+    "Its elders dreamed of the rain bird falling silent.",
+    "Its priests saw the sun eaten at noon.",
+    "Its seers found the signs wrong in the offerings.",
+    "Its navigators saw the stars wrong in the sky.",
+    "Its shamans heard the drum split in the cold.",
+    "Its priests saw the river rise too little.",
+    "Its elders saw the elk herds turn away from the valley.",
+];
 /// Importance from which an event joins the arcs it touches.
 const ARC_WORTHY: u8 = 45;
 /// Wars between the same pair before they count as a feud.
@@ -1608,6 +1630,7 @@ impl History {
             {
                 let name = civ.name.clone();
                 let ruler = civ.ruler;
+                let civ_folk = civ.folk;
                 let key = parts.first().map_or("unstable", |p| p.1);
                 let trouble = parts.first().map_or_else(String::new, |p| p.2.clone());
                 let ruler_name = self
@@ -1647,6 +1670,16 @@ impl History {
                     ),
                 };
                 let text = self.story_say("omen", &template);
+                // 0810: each culture reads its own signs into the same trouble.
+                let culture = self
+                    .folk
+                    .folks
+                    .get(civ_folk as usize)
+                    .map_or(usize::MAX, |f| usize::from(f.culture));
+                let text = match OMEN_SIGNS.get(culture) {
+                    Some(sign) => format!("{text} {sign}"),
+                    None => text,
+                };
                 let persons: Vec<u32> = if ruler != 0 { vec![ruler] } else { Vec::new() };
                 self.story_note(note_kind::OMEN, &[id], home, &persons, 0, 0, 45, text);
                 if let Some(t) = self.story.civs.get_mut(&id) {
