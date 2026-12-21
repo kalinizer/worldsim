@@ -469,5 +469,5 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
-setUpWorldBadge(seed, settings);
+setUpWorldBadge({ seed, settings });
 send(loaded ? { kind: "init", seed, settings, past: { year: loaded.year, acts: loaded.acts } } : { kind: "init", seed, settings });
