@@ -496,6 +496,11 @@ impl RouteState {
             hasher.u16(t.into());
         }
     }
+
+    /// How many open routes this realm has to other realms.
+    pub fn foreign_routes(&self, civ: u16) -> u8 {
+        self.civs.get(civ as usize).map_or(0, |c| c.foreign)
+    }
 }
 
 /// The first variant that fits in an event, starting from `pick`.
