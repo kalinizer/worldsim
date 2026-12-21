@@ -94,6 +94,8 @@ impl History {
         }
         let year = self.year;
         let effect = self.effect(id);
+        // A coin nobody trusts is its own kind of trouble.
+        let debased = self.debasement(id);
         let civ = self.civ_mut(id);
         civ.fortune = (civ.fortune * 0.985 + swing).clamp(-0.6, 0.6);
         let room = governable(civ.knowledge, civ.vigor) * effect.governs;
@@ -105,6 +107,7 @@ impl History {
             - 0.30 * dry / total
             - 0.14 * foreign / total
             - old_age.min(0.28)
+            - 0.12 * debased
             + effect.stability;
         civ.stability = (civ.stability + 0.07 * (aim - civ.stability)).clamp(0.0, 1.0);
     }
