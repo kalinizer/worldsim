@@ -1,9 +1,17 @@
 import type { Folk } from "../contract";
+import type { World } from "../feature";
+import { dot, make, refill } from "../ui/dom";
+import { paletteColor, plural } from "../ui/text";
+import { formatYear } from "../year";
+import "./language-tree.css";
 
 /**
  * Pure helpers for the language family tree: turns the peoples in `store.folks`
  * into a cycle-safe forest and lays it out with time on the horizontal axis.
  */
+
+/** Shown when the store has no peoples yet. */
+export const NO_LANGUAGES_YET = "No tongue has yet been named.";
 
 /** A plain list of peoples, or the store's own map. */
 export type FolkSource = Iterable<Folk> | ReadonlyMap<number, Folk>;
@@ -350,4 +358,163 @@ export function layoutLanguageTree(tree: LanguageTree, options: LanguageLayoutOp
 
   const height = round2(padding * 2 + Math.max(0, leafRow - 1) * rowHeight);
   return { width, height, minYear, maxYear, boxes, byId, edges };
+}
+
+/** One language in a family view. */
+export interface LanguageMember {
+  readonly id: number;
+  readonly language: string;
+  readonly year: number;
+  readonly parent: string | null;
+  readonly living: boolean;
+}
+
+/** A root family and every language in it, depth first. */
+export interface LanguageFamilyView {
+  readonly family: LanguageFamily;
+  readonly members: readonly LanguageMember[];
+}
+
+/** The root families of `tree`, each with its languages in the tree's depth-first order, dead branches kept for context. */
+export function languageFamilyViews(tree: LanguageTree, year?: number): LanguageFamilyView[] {
+  const views: LanguageFamilyView[] = [];
+  for (const family of languageFamilies(tree, year)) {
+    const members: LanguageMember[] = [];
+    const stack = [family.root];
+    while (stack.length > 0) {
+      const node = tree.nodes.get(stack.pop()!);
+      if (!node) continue;
+      const parent = node.parent === null ? undefined : tree.nodes.get(node.parent);
+      members.push({
+        id: node.id,
+        language: node.language,
+        year: node.foundedYear,
+        parent: parent ? parent.language : null,
+        living: year === undefined ? node.endedYear === null : isSpokenAt(node, year),
+      });
+      for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]!);
+    }
+    views.push({ family, members });
+  }
+  return views;
+}
+
+const NS = "http://www.w3.org/2000/svg";
+const ROW = 24;
+let panelCount = 0;
+
+function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string> = {}): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(NS, tag);
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+  return node;
+}
+
+/**
+ * A collapsible "Language families" section for a side panel: the tree drawn
+ * with time across, and one list per family beneath it. Reads the store only.
+ */
+export function languageSection(world: World, title = "Language families"): { element: HTMLDetailsElement; update(): void } {
+  const { store } = world;
+  const id = `language-tree-${++panelCount}`;
+  const count = make("span", { class: "language-count" });
+  const asOf = make("p", { class: "language-as-of caption" });
+  const frame = make("div", { class: "language-frame" });
+  const keys = make(
+    "p",
+    { class: "language-keys caption" },
+    make("span", {}, make("i", { class: "language-key living", "aria-hidden": "true" }), "Still spoken"),
+    make("span", {}, make("i", { class: "language-key dead", "aria-hidden": "true" }), "No longer spoken"),
+  );
+  const parts = make("div", { class: "language-parts" });
+  const caption = make("p", { class: "language-caption caption" }, "Each line is a tongue. A split is a tongue that grew out of its parent.");
+  const empty = make("p", { class: "language-empty" }, NO_LANGUAGES_YET);
+  const element = make("details", { class: "language-section", "data-key": "languages" }, make("summary", {}, title, count), asOf, empty, frame, keys, parts, caption);
+
+  function draw(full: LanguageTree, year: number): void {
+    const tree = treeAt(full, year);
+    const width = Math.max(260, Math.floor(Math.min(frame.clientWidth || 260, 320)));
+    const layout = layoutLanguageTree(tree, { width, rowHeight: ROW });
+    const chart = svg("svg", {
+      id: `${id}-chart`,
+      class: "language-svg",
+      width: String(layout.width),
+      height: String(layout.height),
+      viewBox: `0 0 ${layout.width} ${layout.height}`,
+      role: "img",
+      "aria-label": `Languages by year of first split, as of ${formatYear(year)}`,
+    });
+    for (const edge of layout.edges) chart.append(svg("path", { class: "language-edge", d: edge.path }));
+    for (const nodeId of tree.order) {
+      const node = tree.nodes.get(nodeId);
+      const point = layout.byId.get(nodeId);
+      if (!node || !point) continue;
+      const alive = isSpokenAt(node, year);
+      const mark = svg("circle", { cx: String(point.x), cy: String(point.y), r: "3", class: alive ? "language-mark" : "language-mark dead" });
+      mark.style.setProperty("--color", paletteColor(node.folk.color));
+      chart.append(mark);
+    }
+    refill(frame, chart);
+  }
+
+  function apply(tree: LanguageTree, year: number): void {
+    const views = languageFamilyViews(tree, year);
+    count.textContent = views.length ? ` ${views.length}` : "";
+    asOf.hidden = !views.length;
+    empty.hidden = views.length > 0;
+    frame.hidden = !views.length;
+    keys.hidden = !views.length;
+    if (!views.length) {
+      refill(parts);
+      return;
+    }
+    asOf.textContent = `As of ${formatYear(year)}`;
+    refill(
+      parts,
+      ...views.map(({ family, members }) => {
+        const color = paletteColor(family.color);
+        const row = make("div", { class: "language-family", "data-family": `f${family.root}` });
+        row.style.setProperty("--color", color);
+        row.append(
+          make(
+            "div",
+            { class: "language-head" },
+            dot(color, "language-dot"),
+            make("b", { class: "language-root" }, family.language),
+            make("span", { class: "caption language-stat" }, `${plural(family.languages, "language")} · ${family.living} spoken`),
+          ),
+        );
+        for (const member of members) {
+          const item = make(
+            "p",
+            { class: member.living ? "language-row" : "language-row dead", "data-language": `l${member.id}` },
+            make("span", { class: "language-name" }, member.language),
+            member.parent ? make("span", { class: "caption language-from" }, `from ${member.parent}`) : null,
+            make("span", { class: "caption language-year" }, `${formatYear(member.year)}${member.living ? "" : " · gone"}`),
+          );
+          row.append(item);
+        }
+        return row;
+      }),
+    );
+  }
+
+  function update(): void {
+    const year = store.year;
+    const tree = buildLanguageTree(store.folks);
+    apply(tree, year);
+    if (element.open) draw(tree, year);
+  }
+
+  element.addEventListener("toggle", () => {
+    if (element.open) draw(buildLanguageTree(store.folks), store.year);
+    else refill(frame);
+  });
+  if ("ResizeObserver" in window) {
+    // The side panel can change width at 700 px; redraw the chart to fit it.
+    new ResizeObserver(() => {
+      if (element.open) draw(buildLanguageTree(store.folks), store.year);
+    }).observe(frame);
+  }
+  update();
+  return { element, update };
 }
