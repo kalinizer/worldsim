@@ -9,6 +9,7 @@ import { paintSprite } from "../sprites/paint";
 import { formatYear } from "../year";
 import "./routes.css";
 import {
+  decayingRoutes,
   KIND_NAMES,
   lineKey,
   nearest,
@@ -103,7 +104,9 @@ export function setUp(world: World): Feature {
     );
     lines.texture.destroy(true);
     const river = (x: number, y: number): boolean => ((world.cells.flags[y * info.width + (((x % info.width) + info.width) % info.width)] ?? 0) & 1) !== 0;
-    lines.texture = pixelTexture(paintLines(open, new Map(open.map((r) => [r.id, pathOf(r)])), info.width, info.height, river), info.width, info.height);
+    const fading = view ? decayingRoutes(store.routes.values(), view.year) : [];
+    const paths = new Map([...open, ...fading.map((f) => f.route)].map((r) => [r.id, pathOf(r)]));
+    lines.texture = pixelTexture(paintLines(open, paths, info.width, info.height, river, fading), info.width, info.height);
   }
 
   function rebuild(): void {
@@ -188,12 +191,13 @@ export function setUp(world: World): Feature {
     view = now;
     const zoomedOut = map.camera.zoom === 1;
     open = openRoutes(store.routes.values(), now.year);
-    const key = lineKey(open);
+    // Fading roads are painted again each decade, as they thin out.
+    const key = `${lineKey(open)}|${Math.floor(now.year / 10)}`;
     if (key !== lineSignature) {
       lineSignature = key;
       repaint();
     }
-    const signature = `${key}|${open.map((r) => `${r.traffic}.${age(r)}.${owner(r)[0]}`).join(",")}|${zoomedOut}`;
+    const signature = `${lineKey(open)}|${open.map((r) => `${r.traffic}.${age(r)}.${owner(r)[0]}`).join(",")}|${zoomedOut}`;
     if (signature !== vehicleSignature) {
       vehicleSignature = signature;
       low = zoomedOut;

@@ -66,6 +66,21 @@ export function openRoutes(routes: Iterable<Route>, year: number): Route[] {
   return [...routes].filter((route) => isOpen(route, year)).sort((a, b) => a.id - b.id);
 }
 
+/** Years an abandoned land road stays visible as it fades. */
+export const DECAY_YEARS = 100;
+
+/** 0288: land roads closed less than `DECAY_YEARS` ago, with how much of them still shows (1 just
+ * closed, near 0 almost gone). Roads left without upkeep fade from the map over a century. */
+export function decayingRoutes(routes: Iterable<Route>, year: number): { route: Route; left: number }[] {
+  const out: { route: Route; left: number }[] = [];
+  for (const route of routes) {
+    if (route.closedYear === null || route.closedYear > year || route.kind === 1 || route.kind === 4) continue;
+    const age = year - route.closedYear;
+    if (age < DECAY_YEARS) out.push({ route, left: 1 - age / DECAY_YEARS });
+  }
+  return out.sort((a, b) => a.route.id - b.route.id);
+}
+
 /** Changes whenever the lines have to be painted again. */
 export function lineKey(routes: readonly Route[]): string {
   return routes.map((route) => `${route.id}.${route.kind}.${route.points.length}`).join(",");
@@ -97,8 +112,25 @@ export function waystations(path: readonly Cell[], traffic: number): Cell[] {
   return out;
 }
 
-export function paintLines(routes: readonly Route[], paths: ReadonlyMap<number, Cell[]>, width: number, height: number, river?: (x: number, y: number) => boolean) {
+export function paintLines(
+  routes: readonly Route[],
+  paths: ReadonlyMap<number, Cell[]>,
+  width: number,
+  height: number,
+  river?: (x: number, y: number) => boolean,
+  decaying: readonly { route: Route; left: number }[] = [],
+) {
   const pixels = new Uint8Array(width * height * 4);
+  // 0288: old roads first, so living ones paint over them: broken dots that thin out as they fade.
+  for (const { route, left } of decaying) {
+    const path = paths.get(route.id) ?? [];
+    const every = left > 0.66 ? 2 : left > 0.33 ? 3 : 5;
+    const alpha = Math.round(70 + 110 * left);
+    path.forEach(([x, y], i) => {
+      if (i % every !== 0 || y < 0 || y >= height) return;
+      pixels.set([...THATCH, alpha], (y * width + wrap(x, width)) * 4);
+    });
+  }
   const put = (x: number, y: number, color: readonly number[]): void => {
     if (y < 0 || y >= height) return;
     pixels.set([...color, 255], (y * width + wrap(x, width)) * 4);

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Route } from "../src/contract";
-import { bridgeCells, paintLines, waystations, type Cell } from "../src/features/routes-paths";
+import { bridgeCells, decayingRoutes, paintLines, waystations, type Cell } from "../src/features/routes-paths";
 
 test("bridges stand where a land route crosses a river", () => {
   const path: Cell[] = [[0, 2], [1, 2], [2, 2], [3, 2]];
@@ -26,4 +26,16 @@ test("waystations a day apart on busy roads only", () => {
   expect(waystations(path, 2)).toEqual([]);
   expect(waystations(path, 3)).toEqual([[14, 0], [28, 0]]);
   expect(waystations(path.slice(0, 18), 5)).toEqual([]);
+});
+
+test("closed land roads fade over a century, sea and air routes vanish at once", () => {
+  const route = (id: number, kind: number, closedYear: number | null) => ({ id, kind, from: 1, to: 2, points: [], traffic: 1, openedYear: 0, closedYear }) as Route;
+  const list = decayingRoutes([route(1, 0, 901), route(2, 1, 950), route(3, 2, 850), route(4, 0, null), route(5, 3, 990)], 1000);
+  expect(list.map((d) => d.route.id)).toEqual([1, 5]);
+  expect(list[0]!.left).toBeCloseTo(0.01);
+  expect(list[1]!.left).toBeCloseTo(0.9);
+  const paths = new Map<number, Cell[]>([[5, [[0, 0], [1, 0], [2, 0]]]]);
+  const pixels = paintLines([], paths, 4, 1, undefined, [list[1]!]);
+  expect(pixels[3]).toBeGreaterThan(0);
+  expect(pixels[3]).toBeLessThan(255);
 });
