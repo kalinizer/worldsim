@@ -65,4 +65,6 @@ npx vitest run
 npx playwright test e2e/<feature>.spec.ts --workers=1     # if you wrote one; use port from PORT, see playwright.config.ts
 ```
 
+New sprite grids go into `web/src/gallery-logic.ts` too, so they can be looked over at `/gallery.html` on the dev server.
+
 Write `web/tests/<feature>.test.ts` for the logic. Keep logic in plain functions that need no browser. Take screenshots with Playwright into `test-results/` and look at them before you finish.
