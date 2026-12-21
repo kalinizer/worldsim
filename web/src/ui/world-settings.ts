@@ -35,7 +35,36 @@ export class WorldSettingsSection {
     const random = make("button", { type: "button", class: "settings-reset" }, "Random settings");
     random.addEventListener("click", () => this.#fill(randomSettings(Math.random)));
     const rows = ROWS.map((row) => this.#row(row));
-    this.element = make("details", { class: "world-settings" }, make("summary", { class: "caption" }, "World settings"), ...rows, make("div", { class: "settings-buttons" }, reset, random));
+    // 1095: settings kept under a name, to use again.
+    const presets = make("div", { class: "settings-buttons settings-presets" });
+    const name = make("input", { type: "text", placeholder: "Name these settings", "aria-label": "Name for these settings", maxlength: "32" }) as HTMLInputElement;
+    const keep = make("button", { type: "button", class: "settings-reset" }, "Keep");
+    const drawPresets = () => {
+      presets.replaceChildren(
+        ...readPresets().map((preset) => {
+          const use = make("button", { type: "button", class: "settings-reset", title: "Use these settings" }, preset.name);
+          use.addEventListener("click", () => this.#fill(preset.settings));
+          return use;
+        }),
+      );
+    };
+    keep.addEventListener("click", () => {
+      const label = name.value.trim();
+      if (!label) return name.focus();
+      writePresets(addPreset(readPresets(), label, this.value()));
+      name.value = "";
+      drawPresets();
+    });
+    drawPresets();
+    this.element = make(
+      "details",
+      { class: "world-settings" },
+      make("summary", { class: "caption" }, "World settings"),
+      ...rows,
+      make("div", { class: "settings-buttons" }, reset, random),
+      make("div", { class: "settings-buttons" }, name, keep),
+      presets,
+    );
     this.element.open = Object.keys(settings).length > 0;
     this.#fill(settings);
   }
@@ -89,4 +118,48 @@ export function randomSettings(rand: () => number): WorldSettings {
     raw[row.name] = Number((min + Math.min(steps, Math.floor(rand() * (steps + 1))) * step).toFixed(6));
   }
   return cleanSettings(raw);
+}
+
+export interface Preset {
+  name: string;
+  settings: WorldSettings;
+}
+
+const PRESET_KEY = "worldsim.presets";
+/** Presets kept at most; the oldest goes first. */
+export const MOST_PRESETS = 8;
+
+/** 1095: adds or replaces a preset by name, newest last. */
+export function addPreset(presets: readonly Preset[], name: string, settings: WorldSettings): Preset[] {
+  const rest = presets.filter((p) => p.name !== name);
+  return [...rest, { name, settings: cleanSettings(settings) }].slice(-MOST_PRESETS);
+}
+
+export function readPresets(storage: Pick<Storage, "getItem"> | null = safe()): Preset[] {
+  try {
+    const raw = JSON.parse(storage?.getItem(PRESET_KEY) ?? "[]") as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((p): p is { name: string; settings: unknown } => typeof p === "object" && p !== null && typeof (p as { name?: unknown }).name === "string")
+      .slice(-MOST_PRESETS)
+      .map((p) => ({ name: p.name.slice(0, 32), settings: cleanSettings((p.settings ?? {}) as Record<string, number>) }));
+  } catch {
+    return [];
+  }
+}
+
+export function writePresets(presets: readonly Preset[], storage: Pick<Storage, "setItem"> | null = safe()): void {
+  try {
+    storage?.setItem(PRESET_KEY, JSON.stringify(presets));
+  } catch {
+    // Storage blocked: the presets last until the page closes.
+  }
+}
+
+function safe(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
 }

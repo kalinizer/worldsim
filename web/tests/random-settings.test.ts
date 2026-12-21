@@ -23,3 +23,21 @@ describe("random settings (1104) and seed of the day (1108)", () => {
     expect(Number.isInteger(a) && a >= 0 && a <= 0xffffffff).toBe(true);
   });
 });
+
+describe("named presets (1095)", () => {
+  it("adds, replaces by name, caps the list and survives bad storage", async () => {
+    const { addPreset, readPresets, writePresets, MOST_PRESETS } = await import("../src/ui/world-settings");
+    let list = addPreset([], "Wet", { rain: 0.5 });
+    list = addPreset(list, "Cold", { temperature: -0.5 });
+    list = addPreset(list, "Wet", { rain: 1 });
+    expect(list.map((p) => p.name)).toEqual(["Cold", "Wet"]);
+    expect(list[1]!.settings.rain).toBe(1);
+    for (let i = 0; i < 20; i++) list = addPreset(list, `P${i}`, {});
+    expect(list.length).toBe(MOST_PRESETS);
+    const box = new Map<string, string>();
+    writePresets(list, { setItem: (k, v) => void box.set(k, v) });
+    expect(readPresets({ getItem: (k) => box.get(k) ?? null }).length).toBe(MOST_PRESETS);
+    expect(readPresets({ getItem: () => "{oops" })).toEqual([]);
+    expect(readPresets({ getItem: () => JSON.stringify([{ name: 3 }, { name: "Ok", settings: { land: 9 } }]) })).toEqual([{ name: "Ok", settings: { land: 0.6 } }]);
+  });
+});
