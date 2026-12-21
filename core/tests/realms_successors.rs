@@ -76,9 +76,15 @@ fn scan(seed: u32) -> usize {
                 .into_iter()
                 .find_map(|prefix| new_name.strip_prefix(prefix))
                 .unwrap_or_else(|| panic!("{at}: {new_name:?} is not a derived name"));
+            // Heirs of heirs take the parent's root name, without earlier prefixes or numbers.
+            let root = root_of(parent_name);
             assert!(
-                rest == parent_name || rest.starts_with(&format!("{parent_name} ")),
+                rest == root || rest.starts_with(&format!("{root} ")),
                 "{at}: {new_name:?} is not named after *{parent_name}*"
+            );
+            assert!(
+                !new_name.contains("New New"),
+                "{at}: {new_name:?} piles up prefixes"
             );
             assert!(text.contains(&format!("*{parent_name}*")), "{at}: {text}");
             assert!(
@@ -113,5 +119,29 @@ fn successor_names_are_deterministic() {
         a.take_changes_json();
         b.take_changes_json();
         assert_eq!(a.state_hash(), b.state_hash());
+    }
+}
+
+/// "New Western Hesker II" gives "Hesker", as the core names heirs of heirs.
+fn root_of(name: &str) -> &str {
+    let mut rest = name;
+    while let Some(next) = ["New ", "Northern ", "Southern ", "Eastern ", "Western "]
+        .iter()
+        .find_map(|p| rest.strip_prefix(p))
+    {
+        if next.is_empty() {
+            break;
+        }
+        rest = next;
+    }
+    match rest.rsplit_once(' ') {
+        Some((head, tail))
+            if !head.is_empty()
+                && !tail.is_empty()
+                && tail.chars().all(|c| matches!(c, 'I' | 'V' | 'X' | 'L')) =>
+        {
+            head
+        }
+        _ => rest,
     }
 }

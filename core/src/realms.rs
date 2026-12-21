@@ -179,7 +179,8 @@ impl History {
             let seat = self.civ(child).home;
             let place = self.region_name(seat).to_owned();
             let prefix = self.direction_prefix(old_home, seat);
-            let new_name = self.free_name(format!("{prefix} {old_name}"));
+            // Heirs of heirs take the old root name, so names never pile up as "New New Western X".
+            let new_name = self.free_name(format!("{prefix} {}", root_name(&old_name)));
             self.civ_mut(child).name = new_name.clone();
             let text = match self.dice.realms.below(3) {
                 0 => format!(
@@ -510,5 +511,42 @@ impl History {
         let why = format!("it now held {regions} regions");
         let event = self.log_why(event::FOUNDING, &[id], home, true, text, 0, &why);
         self.mark_key(id, event);
+    }
+}
+
+/// A successor's name without the words earlier successors put in front and the number behind:
+/// "New Western Hesker II" gives "Hesker".
+pub(crate) fn root_name(name: &str) -> &str {
+    const PREFIXES: [&str; 5] = ["New ", "Northern ", "Southern ", "Eastern ", "Western "];
+    let mut rest = name;
+    while let Some(next) = PREFIXES.iter().find_map(|p| rest.strip_prefix(p)) {
+        if next.is_empty() {
+            break;
+        }
+        rest = next;
+    }
+    match rest.rsplit_once(' ') {
+        Some((head, tail))
+            if !head.is_empty()
+                && !tail.is_empty()
+                && tail.chars().all(|c| matches!(c, 'I' | 'V' | 'X' | 'L')) =>
+        {
+            head
+        }
+        _ => rest,
+    }
+}
+
+#[cfg(test)]
+mod root_name_tests {
+    use super::root_name;
+
+    #[test]
+    fn successor_prefixes_and_numbers_come_off() {
+        assert_eq!(root_name("New New Western Hesker"), "Hesker");
+        assert_eq!(root_name("Northern Ash II"), "Ash");
+        assert_eq!(root_name("Hesker"), "Hesker");
+        assert_eq!(root_name("New"), "New");
+        assert_eq!(root_name("Sea of Vix"), "Sea of Vix");
     }
 }
