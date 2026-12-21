@@ -56,3 +56,6 @@
 @media (prefers-reduced-motion: reduce) { .city-picture { transition: none; } }
 /* 0155: the good's 8x8 icon, drawn at twice its size with crisp pixels. */
 .city-goods .good-icon { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; image-rendering: pixelated; }
+/* 0928: the town's owners as one strip of colors over time. */
+.city-strip { display: flex; height: 8px; margin: 2px 0 8px; border-radius: 4px; overflow: hidden; background: var(--border); }
+.city-strip > span { min-width: 2px; }

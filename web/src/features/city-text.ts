@@ -97,3 +97,11 @@ export function disastersAt(events: readonly HistoryEvent[], region: number, mos
   }
   return found;
 }
+
+/** 0928: the town's owners as a strip of shares over its whole life, oldest first. */
+export function ownerStrip(holdings: readonly Holding[], now: number): { civ: number; share: number }[] {
+  const spans = holdings.map((h) => ({ civ: h.civ, years: Math.max(0, (h.to ?? now) - h.from) }));
+  const total = spans.reduce((sum, s) => sum + s.years, 0);
+  if (total <= 0) return [];
+  return spans.filter((s) => s.years > 0).map((s) => ({ civ: s.civ, share: s.years / total }));
+}

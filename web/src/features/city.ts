@@ -12,7 +12,7 @@ import "./city.css";
 import { paintTown, type TownColors } from "./city-paint";
 import { H, planTown, W, type Plan } from "./city-plan";
 import { lifeView } from "./city-life";
-import { abandonedText, builtThisCentury, builtYearText, disastersAt, drawnAge, formerNamesText, holdings, lookKey, yearsText } from "./city-text";
+import { abandonedText, builtThisCentury, builtYearText, disastersAt, drawnAge, formerNamesText, holdings, lookKey, ownerStrip, yearsText } from "./city-text";
 
 /** One settlement up close, with its streets and its story. */
 export function setUp(world: World): Feature {
@@ -107,6 +107,16 @@ export function setUp(world: World): Feature {
           )
         : null,
       owners.length > 0 ? make("h3", {}, owners.length === 1 ? "Held by" : "Held by, newest first") : null,
+      owners.length > 1
+        ? make(
+            "div",
+            { class: "city-strip", role: "img", "aria-label": "Who held the town over time, oldest on the left" },
+            ...ownerStrip(owners.slice().reverse(), world.store.year).map((part) => {
+              const holder = world.store.civs.get(part.civ);
+              return make("span", { style: `flex: ${part.share.toFixed(4)}; background: ${CIV_COLORS[holder?.color ?? 0]?.[0] ?? CIV_COLORS[0]![0]}`, title: holder?.name ?? "Unknown" });
+            }),
+          )
+        : null,
       owners.length > 0
         ? make(
             "ul",
