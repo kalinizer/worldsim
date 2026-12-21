@@ -1,5 +1,5 @@
 import type { WorldSettings } from "../contract";
-import { parseSeed } from "../seed";
+import { freshHistorySeed, parseSeed } from "../seed";
 import { seedWords } from "../seed-words";
 import { settingsSearch } from "../settings";
 import type { Store } from "../store";
@@ -22,7 +22,12 @@ export function setUpWorldBadge(seed: number, settings: WorldSettings): void {
     input.value = String(seedOfTheDay(new Date()));
     input.focus();
   });
-  form.append(daily, section.element);
+  // 1113: the same land and first peoples, played out again with another history seed.
+  const mirror = make("button", { type: "button", class: "settings-reset", title: "Same map, a new history to compare" }, "Same map, new history");
+  mirror.addEventListener("click", () => {
+    location.search = mirrorSearch(seed, settings, freshHistorySeed());
+  });
+  form.append(daily, mirror, section.element);
   form.append(make("p", { class: "caption run-estimate" }, runEstimate(5, "Chronicle"), " ", runEstimate(100, "Centuries")));
 
   const open = (show: boolean) => {
@@ -60,4 +65,9 @@ export function showClimate(store: Store): void {
   note.title = era === 0 ? "" : `Temperature ${temperature >= 0 ? "+" : "−"}${Math.abs(temperature).toFixed(1)}`;
   note.hidden = era === 0;
   note.classList.toggle("hot", era === 1 || era === 4);
+}
+
+/** 1113: the address of the same map with its settings, under another history seed. */
+export function mirrorSearch(seed: number, settings: WorldSettings, history: number): string {
+  return `?seed=${seed}${settingsSearch({ ...settings, history })}`;
 }
