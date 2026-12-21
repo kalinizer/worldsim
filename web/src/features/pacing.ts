@@ -3,7 +3,7 @@ import type { Feature, World } from "../feature";
 import { seasonAngleAt, seasonName } from "../map/season";
 import { make } from "../ui/dom";
 import { splitYear } from "../year";
-import { budgetText, GENERATION, generationSince, milestonePassed, PRESETS, roman, SPEED_KEYS } from "./pacing-logic";
+import { budgetText, GENERATION, harvestLine, generationSince, milestonePassed, PRESETS, roman, SPEED_KEYS } from "./pacing-logic";
 import "./pacing.css";
 
 /** Slow-time lens key: hold it to watch at one year every ten seconds. */
@@ -52,6 +52,7 @@ export function setUp(world: World): Feature {
   function showSeason(): void {
     const name = seasonName(seasonAngleAt(performance.now() / 1000));
     for (const item of strip.children) item.classList.toggle("now", (item as HTMLElement).dataset.season === name);
+    if ((SEASONS as readonly string[]).includes(name)) strip.title = harvestLine(name as (typeof SEASONS)[number]);
   }
   window.setInterval(showSeason, 1_000);
   showSeason();

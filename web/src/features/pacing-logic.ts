@@ -54,3 +54,20 @@ export function generationSince(firstCity: number | null, year: number): number 
 export function milestonePassed(before: number, after: number): number | null {
   return MILESTONES.find((m) => before < m && after >= m) ?? null;
 }
+
+/** 0110: when each land gathers its harvest, by season, for the season strip. Biome names as the
+ * map shows them. Steppe herders count the summer fattening of the herds as their harvest. */
+export const HARVESTS: Readonly<Record<"Spring" | "Summer" | "Autumn" | "Winter", readonly string[]>> = {
+  Spring: ["jungle gardens"],
+  Summer: ["steppe herds", "tundra berries", "jungle gardens"],
+  Autumn: ["grassland grain", "forest farms", "desert dates"],
+  Winter: ["jungle gardens", "desert oases"],
+};
+
+/** The season strip's hover line: what is gathered now and what is next. */
+export function harvestLine(season: keyof typeof HARVESTS): string {
+  const order = ["Spring", "Summer", "Autumn", "Winter"] as const;
+  const next = order[(order.indexOf(season) + 1) % 4]!;
+  const list = (items: readonly string[]) => (items.length <= 1 ? (items[0] ?? "nothing") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+  return `${season}: harvest of ${list(HARVESTS[season])}. Next, in ${next.toLowerCase()}: ${list(HARVESTS[next])}.`;
+}
