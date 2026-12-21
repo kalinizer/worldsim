@@ -9,15 +9,40 @@ use world_sim_core::Sim;
 const SEEDS: [u32; 3] = [7, 42, 9_127];
 const YEARS: usize = 5_500;
 
+/// Words only a named battle uses. A general's name may also be a civ's, so the
+/// text has to be about fighting as well as starred.
+fn battle_words(text: &str) -> bool {
+    text.contains("Battle of")
+        || text.contains("held the field")
+        || text.contains("kept the field")
+        || text.contains("threw back")
+        || (text.contains("led ") && text.contains(" broke."))
+        || (text.contains("host of") && text.contains("fell back"))
+}
+
+/// Words only a general's death in battle uses.
+fn death_words(text: &str) -> bool {
+    text.contains("fell at the Battle")
+        || text.contains("died of wounds")
+        || (text.contains("killed") && text.contains("led the armies"))
+}
+
+/// Words only a general's greatest fame uses.
+fn fame_words(text: &str) -> bool {
+    text.contains("greatest captain")
+        || text.contains("name armies feared")
+        || text.contains("asked no further questions")
+}
+
 #[derive(Default)]
 struct Run {
     /// Full name of every general seen, by person id.
     generals: BTreeMap<u64, String>,
-    /// Events that name a general, as (year, text).
+    /// Battle events that name a general, as (year, text).
     named: Vec<(i32, String)>,
     /// Generals killed in a battle, as (year, name).
     fallen: Vec<(i32, String)>,
-    /// Generals the world called great.
+    /// Events that call a general great.
     famed: usize,
     hash: String,
 }
@@ -82,16 +107,15 @@ fn run(seed: u32, years: usize) -> Run {
                 .values()
                 .find(|name| text.contains(&format!("*{name}*")));
             if let Some(name) = who {
-                run.named.push((year, text.to_owned()));
-                let died_in_battle = ["fell at the Battle", "killed", "died of wounds"]
-                    .iter()
-                    .any(|words| text.contains(words));
-                if died_in_battle && died.contains(name) {
+                if battle_words(text) {
+                    run.named.push((year, text.to_owned()));
+                }
+                if death_words(text) && died.contains(name) {
                     run.fallen.push((year, name.clone()));
                 }
-            }
-            if text.contains("greatest captain") || text.contains("name armies feared") {
-                run.famed += 1;
+                if fame_words(text) {
+                    run.famed += 1;
+                }
             }
         }
     }
@@ -106,7 +130,7 @@ fn generals_win_named_battles() {
     for seed in SEEDS {
         let run = run(seed, YEARS);
         println!(
-            "seed {seed}: {} generals, {} named events, {} fallen, {} famed",
+            "seed {seed}: {} generals, {} named battles, {} fallen, {} famed",
             run.generals.len(),
             run.named.len(),
             run.fallen.len(),
@@ -118,8 +142,9 @@ fn generals_win_named_battles() {
             run.generals.len()
         );
         assert!(
-            !run.named.is_empty(),
-            "seed {seed}: no battle named a general"
+            run.named.len() >= 3,
+            "seed {seed}: only {} battles named a general",
+            run.named.len()
         );
         assert!(run.famed > 0, "seed {seed}: no general was called great");
         battles += run.named.len();

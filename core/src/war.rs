@@ -10,6 +10,7 @@ use crate::{
 impl History {
     pub fn fight_wars(&mut self) {
         self.lead_the_war();
+        self.keep_capitals();
         for id in self.realms() {
             let civ = self.civ_mut(id);
             civ.weariness = (civ.weariness - 0.025).max(0.0);
@@ -403,6 +404,19 @@ impl History {
         let left = self.regions_of(loser).len();
         if self.settlements_of(loser).is_empty() || left <= 2 {
             self.conquer(winner, loser, region);
+        }
+    }
+
+    /// Moves the court of any realm whose capital town now belongs to someone else.
+    /// A town can leave a realm by a lease or a bought tract, not only by war, and the
+    /// court must not sit in a foreign town.
+    fn keep_capitals(&mut self) {
+        for id in self.alive.clone() {
+            let capital = self.civ(id).capital;
+            if capital == 0 || self.settlements[capital as usize].civ == id {
+                continue;
+            }
+            self.move_capital(id);
         }
     }
 

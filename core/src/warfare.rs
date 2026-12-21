@@ -22,10 +22,10 @@ const UNSET: u8 = 255;
 const GENERAL_NOTE: &str = "general of ";
 /// Battles won before the world calls a general great.
 const FAMOUS_WINS: u16 = 20;
-/// Years between two battle stories about one realm.
-const STORY_GAP: i32 = 110;
-/// Odds that a battle won by a general is told, when the years allow it.
-const STORY_ODDS: f64 = 0.18;
+/// Battles won before a general's first battle is told by name.
+const FIRST_STORY_WINS: u16 = 5;
+/// Odds that a general's first telling happens at all.
+const STORY_ODDS: f64 = 0.5;
 /// Odds that a beaten general falls in a battle.
 const FALL_ODDS: f64 = 0.008;
 /// Most renown that counts towards a general's edge in battle.
@@ -81,8 +81,6 @@ pub struct WarfareState {
     captains: BTreeMap<u16, u32>,
     /// What each general has done, by person id.
     records: BTreeMap<u32, Record>,
-    /// Year each realm last had a battle story told.
-    told: BTreeMap<u16, i32>,
 }
 
 /// A general's battles and the name he made from them.
@@ -116,10 +114,6 @@ impl WarfareState {
             hasher.u16(record.lost);
             hasher.u16(record.renown);
             hasher.bytes(&[u8::from(record.famed)]);
-        }
-        for (&civ, &year) in &self.told {
-            hasher.u16(civ);
-            hasher.i32(year);
         }
     }
 }
@@ -426,16 +420,6 @@ impl History {
                 self.warfare.records.remove(&person);
             }
         }
-        let forgotten: Vec<u16> = self
-            .warfare
-            .told
-            .keys()
-            .copied()
-            .filter(|&civ| !self.is_alive(civ))
-            .collect();
-        for civ in forgotten {
-            self.warfare.told.remove(&civ);
-        }
         for civ in self.realms() {
             if self.warfare.captains.contains_key(&civ) {
                 continue;
@@ -528,29 +512,19 @@ impl History {
             }
         }
         if let Some(person) = champion {
-            let famed = self
+            let (won, famed) = self
                 .warfare
                 .records
                 .get(&person)
-                .is_some_and(|record| !record.famed && record.won >= FAMOUS_WINS);
-            if famed {
+                .map_or((0, false), |record| (record.won, record.famed));
+            if won == FAMOUS_WINS && !famed {
                 self.fame_of(person, winner);
                 if let Some(record) = self.warfare.records.get_mut(&person) {
                     record.famed = true;
                 }
+            } else if won == FIRST_STORY_WINS && self.dice.warfare.chance(STORY_ODDS) {
+                self.tell_battle(person, winner, loser, region, taken);
             }
-        }
-        let due = self
-            .warfare
-            .told
-            .get(&winner)
-            .is_none_or(|&year| self.year - year >= STORY_GAP);
-        if let Some(person) = champion
-            && due
-            && self.dice.warfare.chance(STORY_ODDS)
-        {
-            self.warfare.told.insert(winner, self.year);
-            self.tell_battle(person, winner, loser, region, taken);
         }
     }
 
