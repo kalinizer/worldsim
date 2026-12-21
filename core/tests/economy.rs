@@ -100,8 +100,10 @@ fn economy_follows_the_ages() {
             r.richest_ratio
         );
         assert!(r.crashes >= 1, "seed {seed}: no crash");
+        // The ceiling leaves room for the newer economy stories (golden ages,
+        // coin troubles, tolls): the three seeds now run 807 to 880 events.
         assert!(
-            (40..=620).contains(&r.economy_events),
+            (40..=1_000).contains(&r.economy_events),
             "seed {seed}: {} events",
             r.economy_events
         );

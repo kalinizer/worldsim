@@ -34,15 +34,19 @@ fn pronounced(name: &str) -> bool {
 }
 
 fn check(name: &str, at: &str) {
-    assert!(
-        name.starts_with(|c: char| c.is_ascii_uppercase()),
-        "{at}: {name} has no capital"
-    );
-    assert!(
-        name.chars().skip(1).all(|c| c.is_ascii_lowercase()),
-        "{at}: {name} is not title case"
-    );
-    assert!(pronounced(name), "{at}: {name} is hard to say");
+    // Successor realms take names like "Eastern Vael", so every word is
+    // checked on its own rather than the whole name as one word.
+    for word in name.split_whitespace() {
+        assert!(
+            word.starts_with(|c: char| c.is_ascii_uppercase()),
+            "{at}: {name} has a word with no capital"
+        );
+        assert!(
+            word.chars().skip(1).all(|c| c.is_ascii_lowercase()),
+            "{at}: {name} is not title case"
+        );
+        assert!(pronounced(word), "{at}: {name} is hard to say");
+    }
 }
 
 fn check_seed(seed: u32) {
