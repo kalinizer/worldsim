@@ -96,6 +96,15 @@ const FACTORY: u8 = 8;
 /// Marks on a region: a find was already told.
 const FOUND: u8 = 1;
 
+/// No year yet, for records that start empty.
+const NONE: i32 = i32::MIN;
+/// Years before the same realm dares to debase its coin again.
+const DEBASE_GAP: i32 = 120;
+/// Share of the debasement that wears off each year as good coin returns.
+const COIN_RECOVERS: f64 = 0.994;
+/// Years between one telling of rising prices or lost trust and the next.
+const COIN_TROUBLE_GAP: i32 = 80;
+
 #[derive(Clone)]
 struct Books {
     /// Multiplies the wealth a civ aims for. Below 1 after a crash, above in a boom.
@@ -113,6 +122,17 @@ struct Books {
     insured: bool,
     /// Year of the last logged insurance claim, or 0 for none.
     claim_year: i32,
+    /// Share of base metal in the coin, 0 for sound money. Prices are read from it too:
+    /// they rise with it and fall again as it wears off.
+    debase: f64,
+    /// Year of the last debasement, or NONE.
+    debased_year: i32,
+    /// The event of the last debasement, so later troubles can name their cause.
+    coin_event: u32,
+    /// Year prices were last told to be rising, or NONE.
+    prices_told: i32,
+    /// Year merchants were last told to have lost trust in the coin, or NONE.
+    trust_told: i32,
 }
 
 impl Default for Books {
@@ -129,6 +149,11 @@ impl Default for Books {
             rel: 1.0,
             insured: false,
             claim_year: 0,
+            debase: 0.0,
+            debased_year: NONE,
+            coin_event: 0,
+            prices_told: NONE,
+            trust_told: NONE,
         }
     }
 }
@@ -165,6 +190,11 @@ impl EconomyState {
             hasher.bytes(&[b.money, b.deeds, b.partners, b.wars, u8::from(b.seen)]);
             hasher.bytes(&[u8::from(b.insured)]);
             hasher.i32(b.claim_year);
+            hasher.f64(b.debase);
+            hasher.i32(b.debased_year);
+            hasher.u32(b.coin_event);
+            hasher.i32(b.prices_told);
+            hasher.i32(b.trust_told);
         }
         hasher.i32(self.next_crash);
         hasher.u16(self.bubble);
@@ -474,6 +504,7 @@ impl History {
         self.settle_accounts();
         self.insure_cargo();
         self.invent_money();
+        self.debase_coins();
         self.run_bubbles();
         self.do_deeds();
         self.develop_regions();
@@ -523,21 +554,29 @@ impl History {
             let usual = typical(k);
             let books = &self.economy.books[id as usize];
             let insured = books.insured;
+            let debase = books.debase;
+            // Merchants turn away from a coin nobody trusts, losing one partner's worth.
+            let partners = if debase >= 0.3 {
+                books.partners.saturating_sub(1)
+            } else {
+                books.partners
+            };
             let mut target = usual * libm::pow(vigor, 1.2);
             if !tribe {
                 let average = goods[id as usize] / regions;
-                target *= (1.0 + 0.05 * f64::from(books.partners.min(5)))
+                target *= (1.0 + 0.05 * f64::from(partners.min(5)))
                     * (1.0 + 0.4 * average.min(1.5))
                     * (0.7 + 0.5 * stability)
                     * (1.0 + 0.05 * f64::from(books.money.count_ones()))
                     * (1.0 + 0.04 * libm::log(regions))
                     / (1.0 + 0.4 * weariness);
             }
-            if books.partners > 0 {
+            if partners > 0 {
                 // Trade with richer lands lifts laggards.
                 target = target.max(0.06 * leader);
             }
-            target *= self.effect(id).wealth * books.dip;
+            // Debasement raises prices, so the same coin buys less: real wealth falls.
+            target *= self.effect(id).wealth * books.dip / (1.0 + 0.5 * debase);
             let fresh = !books.seen;
             let civ = &mut self.civs[id as usize];
             if fresh {
@@ -647,6 +686,170 @@ impl History {
             text.replace("the first coins", "its own coins")
                 .replace("the first", "a")
                 .replace("The first", "A")
+        }
+    }
+
+    /// How debased a realm's coin is, 0 for sound money. Read by unrest and customs.
+    pub fn debasement(&self, civ: u16) -> f64 {
+        self.economy
+            .books
+            .get(civ as usize)
+            .map_or(0.0, |b| b.debase)
+    }
+
+    /// Broke rulers put base metal in the coin. It fills the treasury for a while, then
+    /// prices rise and real wealth falls. Good money returns slowly, or at once by reform.
+    fn debase_coins(&mut self) {
+        for id in self.realms() {
+            self.wear_coin(id);
+            self.maybe_debase(id);
+            self.tell_coin_troubles(id);
+        }
+    }
+
+    /// Bad coin wears out of use over generations. A treasury in surplus may call it in sooner.
+    fn wear_coin(&mut self, id: u16) {
+        let year = self.year;
+        let treasury = self.civs[id as usize].treasury;
+        let now = self.economy.books[id as usize].debase;
+        if now <= 0.0 {
+            return;
+        }
+        let left = if now < 0.01 { 0.0 } else { now * COIN_RECOVERS };
+        self.economy.books[id as usize].debase = left;
+        let debased = self.economy.books[id as usize].debased_year;
+        let ready = left > 0.15 && treasury > 0.1 && (debased == NONE || year >= debased + 15);
+        if !ready || !self.dice.economy.chance(0.025) {
+            return;
+        }
+        self.economy.books[id as usize].debase = 0.0;
+        let (name, home) = (
+            self.civs[id as usize].name.clone(),
+            self.civs[id as usize].home,
+        );
+        let text = match self.dice.economy.below(3) {
+            0 => format!("The rulers of *{name}* called in the bad coin and struck it true again."),
+            1 => format!("*{name}* recoined its money, and merchants took it at its weight."),
+            _ => format!("Good silver returned to the mints of *{name}*, and prices fell."),
+        };
+        self.log(event::ECONOMY, &[id], home, false, text);
+    }
+
+    /// A ruler deep in debt may stretch the coin rather than default.
+    fn maybe_debase(&mut self, id: u16) {
+        let year = self.year;
+        let (treasury, home) = {
+            let civ = &self.civs[id as usize];
+            (civ.treasury, civ.home)
+        };
+        let b = &self.economy.books[id as usize];
+        let ready = treasury < -0.35
+            && b.money & COINS != 0
+            && b.debase < 0.7
+            && (b.debased_year == NONE || year >= b.debased_year + DEBASE_GAP);
+        if !ready || !self.dice.economy.chance(0.02) {
+            return;
+        }
+        let step = self.dice.economy.range(0.12, 0.28);
+        let text = {
+            let name = self.civs[id as usize].name.clone();
+            match self.dice.economy.below(3) {
+                0 => {
+                    format!(
+                        "*{name}*'s ruler debased the coin, mixing base metal into every stamp."
+                    )
+                }
+                1 => {
+                    format!("Short of money, the rulers of *{name}* put less silver in each coin.")
+                }
+                _ => {
+                    format!("The mint of *{name}* struck thin coins, and the treasury was filled.")
+                }
+            }
+        };
+        {
+            let b = &mut self.economy.books[id as usize];
+            b.debase = (b.debase + step).min(1.0);
+            b.debased_year = year;
+        }
+        self.civs[id as usize].treasury = (treasury + 0.9).clamp(-3.0, 6.0);
+        let event = self.log_why(
+            event::ECONOMY,
+            &[id],
+            home,
+            false,
+            text,
+            0,
+            "a treasury that could not pay",
+        );
+        self.economy.books[id as usize].coin_event = event;
+    }
+
+    /// Rising prices and merchants' mistrust follow a debasement, some years later.
+    fn tell_coin_troubles(&mut self, id: u16) {
+        let year = self.year;
+        let (home, name) = {
+            let civ = &self.civs[id as usize];
+            (civ.home, civ.name.clone())
+        };
+        let b = &self.economy.books[id as usize];
+        let (debase, coin_event, debased, prices, trust) = (
+            b.debase,
+            b.coin_event,
+            b.debased_year,
+            b.prices_told,
+            b.trust_told,
+        );
+        if debase < 0.2 || coin_event == 0 {
+            return;
+        }
+        let quiet = |told: i32| told == NONE || year - told >= COIN_TROUBLE_GAP;
+        if debased != NONE && year >= debased + 8 && quiet(prices) && self.dice.economy.chance(0.05)
+        {
+            self.economy.books[id as usize].prices_told = year;
+            let text = match self.dice.economy.below(3) {
+                0 => {
+                    format!("Prices rose across *{name}* as debased coin passed from hand to hand.")
+                }
+                1 => format!("In *{name}*, bread and cloth grew dear, and the coin bought less."),
+                _ => {
+                    format!("Merchants in *{name}* raised their prices, blaming the thin new coin.")
+                }
+            };
+            self.log_why(
+                event::ECONOMY,
+                &[id],
+                home,
+                false,
+                text,
+                coin_event,
+                "debased coin bought less",
+            );
+            return;
+        }
+        if debase >= 0.3 && quiet(trust) && self.dice.economy.chance(0.05) {
+            self.economy.books[id as usize].trust_told = year;
+            let town = self.capital_of(id).0;
+            let text = match self.dice.economy.below(3) {
+                0 => format!(
+                    "Merchants of *{town}* would not take the coin of *{name}*, and trade fell off."
+                ),
+                1 => {
+                    format!("Few traders would take the coin of *{name}*, and its markets quieted.")
+                }
+                _ => format!(
+                    "The coin of *{name}* was refused in *{town}*, and goods were sold for grain."
+                ),
+            };
+            self.log_why(
+                event::ECONOMY,
+                &[id],
+                home,
+                false,
+                text,
+                coin_event,
+                "merchants would not take the coin",
+            );
         }
     }
 
