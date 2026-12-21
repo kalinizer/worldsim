@@ -1,6 +1,7 @@
 import type { FromWorker, HistoryEvent, Lands, Settlement, ToWorker, WorldInfo } from "./contract";
 import { SidePanels, type Feature, type Place, type View, type World } from "./feature";
 import { FEATURES } from "./features";
+import { isAccessibilityShortcut } from "./features/accessibility-settings";
 import { loadMapFonts } from "./fonts";
 import { GodLink } from "./god-link";
 import { takeLoad } from "./god-saves";
@@ -19,6 +20,7 @@ import { plural } from "./ui/text";
 import { Ticker } from "./ui/ticker";
 import { Tooltip } from "./ui/tooltip";
 import { setUpWorldBadge, showClimate } from "./ui/world-badge";
+import { showAccessibilitySettings } from "./ui/world-settings";
 import { splitYear } from "./year";
 
 type Ready = Extract<FromWorker, { kind: "ready" }>;
@@ -446,8 +448,13 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-m
 }
 
 window.addEventListener("keydown", (event) => {
-  if (event.ctrlKey || event.altKey || event.metaKey) return;
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+  if (!typing && isAccessibilityShortcut(event)) {
+    event.preventDefault();
+    showAccessibilitySettings();
+    return;
+  }
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === "Escape") {
     if (event.defaultPrevented) return;
     if (picking) picking(null);
