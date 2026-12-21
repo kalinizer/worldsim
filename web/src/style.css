@@ -1502,3 +1502,8 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
 
 /* 0233: the story a town tells about its founding. */
 .city-legend { font: italic 400 15px/21px var(--serif); color: var(--text-secondary); margin: 4px 0 10px; }
+
+/* 0820: the chain of causes under a picked event. */
+.why-chain { list-style: none; margin: 4px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--border); display: grid; gap: 4px; }
+.why-card { display: grid; gap: 1px; width: 100%; text-align: left; padding: 4px 8px; background: var(--surface-raised); border: 1px solid var(--border); border-radius: 4px; color: var(--text-secondary); font-size: 13px; }
+.why-card small { color: var(--text-muted); }

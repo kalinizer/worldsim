@@ -216,7 +216,7 @@ export class Chronicle {
       mark.setAttribute("aria-pressed", String(on));
       mark.textContent = on ? "★" : "☆";
     });
-    const item = make("li", { class: "log-item" }, row, mark, copy, whyLine(event, this.#store, (earlier) => this.#pick(earlier, true)));
+    const item = make("li", { class: "log-item" }, row, mark, copy, whyLine(event, this.#store, (earlier) => this.#pick(earlier, true), event.id === this.#picked));
     if (side === "top") century.list.prepend(item);
     else century.list.append(item);
   }
