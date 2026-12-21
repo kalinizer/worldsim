@@ -1513,3 +1513,6 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
 :root[data-big-cursor="true"] * {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 20 20'%3E%3Cpath d='M2 1l13 10-6 1 4 6-2 1-4-6-5 4z' fill='%23f3ecdd' stroke='%2311100e' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2, auto;
 }
+
+/* 1104: reset and random side by side. */
+.settings-buttons { display: flex; gap: 8px; flex-wrap: wrap; }

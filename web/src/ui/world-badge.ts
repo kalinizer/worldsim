@@ -7,6 +7,7 @@ import { element, make } from "./dom";
 import { WorldSettingsSection } from "./world-settings";
 import { CLIMATE_ERAS } from "./text";
 import { runEstimate } from "./run-estimate";
+import { seedOfTheDay } from "./seed-of-the-day";
 
 /** World name and seed. Clicking it opens a small form to visit another seed. */
 export function setUpWorldBadge(seed: number, settings: WorldSettings): void {
@@ -15,7 +16,13 @@ export function setUpWorldBadge(seed: number, settings: WorldSettings): void {
   const input = element<HTMLInputElement>("seed-input");
 
   const section = new WorldSettingsSection(settings);
-  form.append(section.element);
+  // 1108: the same seed for everyone on the same day.
+  const daily = make("button", { type: "button", class: "settings-reset", title: "Everyone gets the same world today" }, "Seed of the day");
+  daily.addEventListener("click", () => {
+    input.value = String(seedOfTheDay(new Date()));
+    input.focus();
+  });
+  form.append(daily, section.element);
   form.append(make("p", { class: "caption run-estimate" }, runEstimate(5, "Chronicle"), " ", runEstimate(100, "Centuries")));
 
   const open = (show: boolean) => {

@@ -31,8 +31,11 @@ export class WorldSettingsSection {
   constructor(settings: WorldSettings) {
     const reset = make("button", { type: "button", class: "settings-reset" }, "Reset to defaults");
     reset.addEventListener("click", () => this.#fill({}));
+    // 1104: a surprise: every slider somewhere random within its range.
+    const random = make("button", { type: "button", class: "settings-reset" }, "Random settings");
+    random.addEventListener("click", () => this.#fill(randomSettings(Math.random)));
     const rows = ROWS.map((row) => this.#row(row));
-    this.element = make("details", { class: "world-settings" }, make("summary", { class: "caption" }, "World settings"), ...rows, reset);
+    this.element = make("details", { class: "world-settings" }, make("summary", { class: "caption" }, "World settings"), ...rows, make("div", { class: "settings-buttons" }, reset, random));
     this.element.open = Object.keys(settings).length > 0;
     this.#fill(settings);
   }
@@ -75,4 +78,15 @@ export class WorldSettingsSection {
     for (const [name, input] of this.#inputs) if (!this.#unset.has(name)) raw[name] = Number(input.value);
     return cleanSettings(raw);
   }
+}
+
+/** 1104: each setting at a random point of its range, on its own step. `rand` gives numbers from 0 to 1. */
+export function randomSettings(rand: () => number): WorldSettings {
+  const raw: Partial<Record<SettingName, number>> = {};
+  for (const row of ROWS) {
+    const { min, max, step } = LIMITS[row.name];
+    const steps = Math.round((max - min) / step);
+    raw[row.name] = Number((min + Math.min(steps, Math.floor(rand() * (steps + 1))) * step).toFixed(6));
+  }
+  return cleanSettings(raw);
 }
