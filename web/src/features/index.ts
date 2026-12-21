@@ -27,6 +27,7 @@ import { setUp as workshop } from "./workshop";
 import { setUp as away } from "./away";
 import { setUp as armies } from "./armies";
 import { setUp as collapse } from "./collapse";
+import { setUp as hamlets } from "./hamlets";
 import { setUp as battlefields } from "./battlefields";
 import { setUp as spotlight } from "./spotlight";
 import { setUp as quakeShake } from "./quake-shake";
@@ -57,6 +58,7 @@ export const FEATURES: readonly SetUp[] = [
   away,
   armies,
   collapse,
+  hamlets,
   minimap,
   spotlight,
   quakeShake,
