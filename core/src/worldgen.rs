@@ -114,6 +114,36 @@ impl World {
         None
     }
 
+    /// 0061: a one-line score of the map after generation: land share, rivers, how many land
+    /// biomes appear and the livable share. For tools and the console, not for the sim.
+    pub fn quality(&self) -> String {
+        let land = self
+            .biome
+            .iter()
+            .filter(|&&b| b > biome::OCEAN_SHALLOW)
+            .count();
+        let river_cells = self.flags.iter().filter(|&&f| f & FLAG_RIVER != 0).count();
+        let river_regions = self.regions.iter().skip(1).filter(|r| r.river).count();
+        let mut seen = [false; biome::COUNT as usize];
+        for &b in &self.biome {
+            if let Some(slot) = seen.get_mut(usize::from(b)) {
+                *slot = true;
+            }
+        }
+        let kinds = seen.iter().skip(2).filter(|&&s| s).count();
+        let share = |n: f64| libm::round(100.0 * n / CELLS as f64);
+        format!(
+            "land {}%, livable {}%, {} regions, rivers {} cells in {} regions, {} of {} land biomes",
+            share(land as f64),
+            share(self.livable()),
+            self.regions.len() - 1,
+            river_cells,
+            river_regions,
+            kinds,
+            biome::COUNT - 2
+        )
+    }
+
     /// Cells of the regions that grass, forest or jungle cover, which people can farm or herd.
     pub fn livable(&self) -> f64 {
         self.regions

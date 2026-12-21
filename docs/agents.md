@@ -37,6 +37,7 @@ cargo fmt
 CARGO_BUILD_JOBS=2 cargo run --release --example chronicle -- 42 5500 --major   # read the story
 CARGO_BUILD_JOBS=2 cargo run --release --example batch -- 10 1                  # worlds must stay healthy
 CARGO_BUILD_JOBS=2 cargo run --release --example diff_runs -- 42 5500               # find the first year two runs of a seed differ
+CARGO_BUILD_JOBS=2 cargo run --release --example mapscore -- 1 2 3                 # land, rivers and biome spread per map seed
 ```
 
 Write `core/tests/<system>.rs` with a few tests that drive `Sim` through its public interface (`tick`, `take_changes_json`, `land`, `owners`) over 2 or 3 seeds, and check what your job promises. Read the actual events your system writes, in at least 3 seeds, and fix what reads badly or repeats.

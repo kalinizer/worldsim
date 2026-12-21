@@ -162,6 +162,11 @@ impl Sim {
         hasher.finish_hex()
     }
 
+    /// A one-line score of the map: land share, rivers and biome spread (0061).
+    pub fn map_quality(&self) -> String {
+        self.history.world.quality()
+    }
+
     pub fn world_json(&self) -> String {
         let world = &self.history.world;
         to_json(&WorldInfo {
