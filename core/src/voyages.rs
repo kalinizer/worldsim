@@ -175,6 +175,16 @@ fn bit(land: u16) -> u64 {
     if land < 64 { 1 << land } else { 0 }
 }
 
+/// Distance as ships feel it: shorter with the current, longer against it. `toward` is the
+/// way they go, in map cells (east, south).
+fn sailed(distance: f64, current: (f64, f64), toward: (f64, f64)) -> f64 {
+    let ((east, north), (dx, dy)) = (current, toward);
+    let span = (dx * dx + dy * dy).sqrt().max(1.0);
+    // Map rows run south, so a step north is a negative dy.
+    let along = (dx * east - dy * north) / span;
+    distance * (1.0 - 0.25 * along)
+}
+
 impl History {
     /// Runs once, when the world is made.
     pub fn begin_voyages(&mut self) {}
@@ -280,13 +290,27 @@ impl History {
             if !self.world.regions[region as usize].coast {
                 continue;
             }
-            let away = self.distance(from, region);
+            let away = self.sailing_distance(from, region);
             let entry = shores.entry(self.land_of(region)).or_insert((away, region));
             if away < entry.0 {
                 *entry = (away, region);
             }
         }
         shores
+    }
+
+    /// Distance as ships feel it: shorter with the current, longer against it.
+    fn sailing_distance(&self, from: u16, to: u16) -> f64 {
+        let (a, b) = (
+            &self.world.regions[from as usize],
+            &self.world.regions[to as usize],
+        );
+        let toward = (
+            crate::plates::across(f64::from(a.x), f64::from(b.x)),
+            f64::from(a.y) - f64::from(b.y),
+        );
+        let current = crate::worldgen::current(f64::from(a.x), f64::from(a.y));
+        sailed(self.distance(from, to), current, toward)
     }
 
     fn send_ships(&mut self, id: u16) {
@@ -1296,5 +1320,22 @@ impl History {
                 self.set_status(key, status::TRADE);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sailed;
+
+    #[test]
+    fn ships_feel_the_current() {
+        let east = (1.0, 0.0);
+        assert!(sailed(100.0, east, (10.0, 0.0)) < 100.0);
+        assert!(sailed(100.0, east, (-10.0, 0.0)) > 100.0);
+        assert_eq!(sailed(100.0, east, (0.0, 10.0)), 100.0);
+        let north = (0.0, 1.0);
+        // North is up the map, so a step north is a negative dy.
+        assert!(sailed(100.0, north, (0.0, -10.0)) < 100.0);
+        assert!(sailed(100.0, north, (0.0, 10.0)) > 100.0);
     }
 }

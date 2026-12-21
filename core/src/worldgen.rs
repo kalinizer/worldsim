@@ -528,6 +528,39 @@ pub fn latitude(y: f64) -> f64 {
     (y / H as f64 - 0.5).abs() * 2.0
 }
 
+/// How much the wind comes from the west at this latitude: 0 from the east, 1 from the west.
+/// It blows from the east by the equator and the poles, and from the west in between.
+fn from_west(latitude: f64) -> f64 {
+    smooth_step(0.25, 0.41, latitude) * (1.0 - smooth_step(0.59, 0.75, latitude))
+}
+
+/// The surface current at a spot of the map, as the way the water flows: (east, north),
+/// each -1 to 1.
+///
+/// Water follows the prevailing wind, so it runs west by the equator and the poles and
+/// east in between. It also turns towards the pole on one side of each ocean and towards
+/// the equator on the other, which is what makes some coasts warm and some cold. Plain
+/// arithmetic only, so every machine gets the same current.
+pub fn current(x: f64, y: f64) -> (f64, f64) {
+    let latitude = latitude(y);
+    let east = 2.0 * from_west(latitude) - 1.0;
+    // One slow gyre per ocean basin, turning clockwise in the north and the other way
+    // in the south.
+    let turn = if y < H as f64 * 0.5 { 1.0 } else { -1.0 };
+    let gyre = libm::sin(std::f64::consts::TAU * x / W as f64);
+    let north = turn * 0.55 * gyre * (1.0 - latitude);
+    (east, north)
+}
+
+/// How warm the water off a coast is: positive where the current comes from the equator,
+/// negative where it comes from the pole, and near zero where it runs along the coast.
+/// -1 to 1.
+pub fn current_warmth(x: f64, y: f64) -> f64 {
+    let (_, north) = current(x, y);
+    // South of the equator, flowing south is flowing towards the pole.
+    if y < H as f64 * 0.5 { north } else { -north }
+}
+
 /// What the wind does to the rain everywhere. It spreads a little to the north and south, or the
 /// dry land behind a mountain would end in a straight line.
 fn rain_shadows(height: &[f64]) -> Vec<f64> {
@@ -554,7 +587,7 @@ fn rain_shadows(height: &[f64]) -> Vec<f64> {
 /// rain on the near side, and the far side stays dry. It blows from the east near the
 /// equator and the poles, and from the west between them, and turns slowly from one to the other.
 fn rain_shadow(heights: &[f64], latitude: f64) -> Vec<f64> {
-    let west = smooth_step(0.25, 0.41, latitude) * (1.0 - smooth_step(0.59, 0.75, latitude));
+    let west = from_west(latitude);
     let blow = |from_west| one_wind(heights, from_west);
     match west {
         w if w <= 0.0 => blow(false),
@@ -1769,6 +1802,35 @@ mod tests {
         assert!(over_land > 0, "no land runs over the edge");
         assert!(over_sea > 0, "no boats can cross the edge");
         println!("{over_land} rows of land, {over_sea} sea links over the edge");
+    }
+
+    #[test]
+    fn currents_follow_the_wind_bands_and_close_over_the_edge() {
+        for y in [0.0, 90.0, 270.0, 400.0, 539.0] {
+            for x in [0.0, 240.0, 480.0, 719.0] {
+                assert_eq!(current(x, y), current(x, y));
+                // The map is round, so the field closes over the east edge.
+                let (here, round) = (current(x, y), current(x + W as f64, y));
+                assert!((here.0 - round.0).abs() < 1e-12, "{x},{y}");
+                assert!((here.1 - round.1).abs() < 1e-12, "{x},{y}");
+            }
+        }
+        // Westward by the equator, eastward in mid latitudes, westward at the poles.
+        assert!(current(480.0, 270.0).0 < -0.9);
+        assert!(current(480.0, 135.0).0 > 0.9);
+        assert!(current(480.0, 10.0).0 < -0.6);
+    }
+
+    #[test]
+    fn currents_from_the_equator_are_warmer_than_from_the_pole() {
+        let warm = current_warmth(240.0, 150.0);
+        let cold = current_warmth(720.0, 150.0);
+        assert!(warm > 0.2, "{warm}");
+        assert!(cold < -0.2, "{cold}");
+        assert!(warm - cold > 0.4);
+        // South of the equator the turning is the other way round.
+        assert!(current_warmth(240.0, 390.0) > 0.2);
+        assert!(current_warmth(720.0, 390.0) < -0.2);
     }
 
     #[test]
