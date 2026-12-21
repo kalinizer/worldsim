@@ -32,6 +32,7 @@ import { setUp as towers } from "./towers";
 import { setUp as tombs } from "./tombs";
 import { setUp as ghostBorders } from "./ghost-borders";
 import { setUp as famine } from "./famine";
+import { setUp as fog } from "./fog";
 import { setUp as sailChart } from "./sail-chart";
 import { setUp as offscreen } from "./offscreen";
 import { setUp as battlefields } from "./battlefields";
@@ -69,6 +70,7 @@ export const FEATURES: readonly SetUp[] = [
   tombs,
   ghostBorders,
   famine,
+  fog,
   sailChart,
   offscreen,
   minimap,
