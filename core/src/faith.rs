@@ -6,10 +6,10 @@
 //! relations of neighbors. From the industrial age on, secular ideologies join.
 
 use crate::{
-    contract::{Faith, age, biome, event, faith_kind, person_kind, stage, status},
+    contract::{Faith, age, biome, event, faith_kind, person_kind, size, stage, status},
     effects::Effect,
     hash::StateHasher,
-    history::{History, trace},
+    history::{History, pair_key, trace},
     names::CULTURES,
     plates::across,
     records::hash_records,
@@ -29,6 +29,27 @@ const MOST_SECTS: usize = 11;
 const SECT_GAP: i32 = 130;
 /// Base chance that a region takes up a faith when the pull is 1.
 const SPREAD_RATE: f64 = 0.1;
+/// Years between two pilgrim stories for one holy city.
+const PILGRIM_QUIET: i32 = 120;
+/// Years between pilgrim stories in the whole world.
+const PILGRIM_GAP: i32 = 50;
+/// Pilgrim stories told in all, so they stay worth reading.
+const MOST_PILGRIM_TALES: u8 = 90;
+
+/// A faith's chief holy city, where its pilgrims go.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HolyCity {
+    /// Settlement id, or 0 while the faith has no city.
+    settlement: u16,
+    /// The year the city became holy.
+    since: i32,
+    /// The civ that held it when it was last seen, to tell a conquest.
+    holder: u16,
+    /// Pilgrims counted so far.
+    pilgrims: u32,
+    /// The year its pilgrims were last told of.
+    told: i32,
+}
 
 pub struct FaithState {
     /// Indexed by id. Slot 0 is a placeholder.
@@ -42,6 +63,12 @@ pub struct FaithState {
     ideologies: u8,
     /// Per civ: how well the realm and its regions agree on faith, 0 to 1.
     agreement: Vec<f64>,
+    /// Chief holy city per faith, indexed by id. Slot 0 is a placeholder.
+    holy: Vec<HolyCity>,
+    /// Pilgrim stories told so far, against `MOST_PILGRIM_TALES`.
+    pilgrim_tales: u8,
+    /// The year of the last pilgrim story, so they spread over history.
+    last_pilgrim: i32,
     // Counted again at the start of every year, so not part of the state.
     /// Regions per faith.
     counts: Vec<u32>,
@@ -72,6 +99,9 @@ impl Default for FaithState {
             next_holy_war: 0,
             ideologies: 0,
             agreement: Vec::new(),
+            holy: vec![HolyCity::default()],
+            pilgrim_tales: 0,
+            last_pilgrim: i32::MIN,
             counts: Vec::new(),
             tally: Vec::new(),
             stride: 0,
@@ -92,6 +122,15 @@ impl FaithState {
         for &value in &self.agreement {
             hasher.f64(value);
         }
+        for city in &self.holy {
+            hasher.u16(city.settlement);
+            hasher.i32(city.since);
+            hasher.u16(city.holder);
+            hasher.u32(city.pilgrims);
+            hasher.i32(city.told);
+        }
+        hasher.u16(self.pilgrim_tales.into());
+        hasher.i32(self.last_pilgrim);
     }
 
     fn get(&self, id: u16) -> &Faith {
@@ -562,6 +601,7 @@ impl History {
             self.declare_holy_causes();
         }
         self.end_dead_faiths();
+        self.keep_holy_cities();
     }
 
     /// Counts regions per faith and per realm, and how well realms agree with their land.
@@ -921,9 +961,10 @@ impl History {
             return;
         }
         let partners = self.partner_faiths();
+        let holy = self.holy_towns();
         let turn = self.year.rem_euclid(4) as usize;
         for region in (1..self.owner.len()).skip(turn).step_by(4) {
-            let Some(to) = self.convert(region as u16, &partners) else {
+            let Some(to) = self.convert(region as u16, &partners, &holy) else {
                 continue;
             };
             let from = self.faith_of[region] as usize;
@@ -934,7 +975,7 @@ impl History {
     }
 
     /// The faith a region takes up this year, if any.
-    fn convert(&mut self, region: u16, partners: &[Vec<u16>]) -> Option<u16> {
+    fn convert(&mut self, region: u16, partners: &[Vec<u16>], holy: &[u16]) -> Option<u16> {
         let current = self.faith_of[region as usize];
         let land = &self.world.regions[region as usize];
         let owner = self.owner[region as usize];
@@ -959,6 +1000,20 @@ impl History {
                 pull *= 2.5;
             }
             add_pull(&mut pulls, faith, pull);
+            // A holy city draws the land around it.
+            let shrine = holy
+                .get(self.settled[n as usize] as usize)
+                .copied()
+                .unwrap_or(0);
+            if shrine != 0 && shrine != current && self.may_enter(shrine, owner) {
+                add_pull(&mut pulls, shrine, 0.4 * strength);
+            }
+        }
+        // The holy city itself holds to its faith.
+        let here = self.settled[region as usize];
+        let shrine = holy.get(here as usize).copied().unwrap_or(0);
+        if shrine != 0 && shrine != current && self.may_enter(shrine, owner) {
+            add_pull(&mut pulls, shrine, 1.2);
         }
         if owner != 0 {
             let civ = self.civ(owner);
@@ -1250,6 +1305,17 @@ impl History {
 
     /// Realms with unlike state faiths grow cooler towards each other every year.
     fn push_holy_wars(&mut self) {
+        // A holy city in the wrong hands is the bitterest quarrel of all.
+        let contested: Vec<(u16, u16)> = self
+            .pacts
+            .keys()
+            .copied()
+            .filter(|&(a, b)| {
+                let (fa, fb) = (self.civ(a).faith, self.civ(b).faith);
+                (fa != 0 && self.holy_city_held_by(fa, b) != 0)
+                    || (fb != 0 && self.holy_city_held_by(fb, a) != 0)
+            })
+            .collect();
         let state = &self.faith;
         for (&(a, b), pact) in self.pacts.iter_mut() {
             if pact.border == 0 || pact.status == status::WAR {
@@ -1260,6 +1326,9 @@ impl History {
                 continue;
             }
             pact.warmth = (pact.warmth - state.friction(fa, fb)).max(-1.0);
+            if contested.contains(&(a, b)) {
+                pact.warmth = (pact.warmth - 0.01).max(-1.0);
+            }
         }
     }
 
@@ -1277,8 +1346,11 @@ impl History {
                 && pact.warmth < 0.0;
             let faiths = fa != 0 && fb != 0 && fa != fb;
             if open && faiths && self.faith.friction(fa, fb) >= 0.006 {
-                // A schism is the bitterest quarrel.
-                options.push((key, self.faith.friction(fa, fb) * 100.0));
+                // A schism is the bitterest quarrel, and a captive holy city worse.
+                let contested = self.holy_city_held_by(fa, key.1) != 0
+                    || self.holy_city_held_by(fb, key.0) != 0;
+                let zeal = if contested { 3.0 } else { 1.0 };
+                options.push((key, self.faith.friction(fa, fb) * 100.0 * zeal));
             }
         }
         for (key, odds) in options {
@@ -1299,22 +1371,40 @@ impl History {
             self.faith.next_holy_war = self.year + self.dice.faith.between(60, 160);
             let (z, t) = (self.civ(zealot).name.clone(), self.civ(target).name.clone());
             let f = faith_ref(self.faith.get(self.civ(zealot).faith));
-            let text = fit(vec![
-                match self.dice.faith.below(3) {
-                    0 => format!(
-                        "*{z}* called a holy war on the unbelievers of *{t}* in the name of {f}."
+            let shrine = self.holy_city_held_by(self.civ(zealot).faith, target);
+            let text = if shrine != 0 {
+                let place = self.settlements[shrine as usize].name.clone();
+                fit(vec![
+                    format!(
+                        "*{z}* called a holy war to win back *{place}*, holy city of {f}, from *{t}*."
                     ),
-                    1 => format!(
-                        "Priests of {f} preached a holy cause against *{t}*, and *{z}* took it up."
-                    ),
-                    _ => {
-                        format!("*{z}* proclaimed a holy cause against *{t}* for the sake of {f}.")
-                    }
-                },
-                format!("*{z}* proclaimed a holy cause against *{t}*."),
-            ]);
+                    format!("For *{place}*, holy city of {f}, *{z}* declared war on *{t}*."),
+                    format!("*{z}* went to war with *{t}* for *{place}*, holiest city of {f}."),
+                ])
+            } else {
+                fit(vec![
+                    match self.dice.faith.below(3) {
+                        0 => format!(
+                            "*{z}* called a holy war on the unbelievers of *{t}* in the name of {f}."
+                        ),
+                        1 => format!(
+                            "Priests of {f} preached a holy cause against *{t}*, and *{z}* took it up."
+                        ),
+                        _ => {
+                            format!(
+                                "*{z}* proclaimed a holy cause against *{t}* for the sake of {f}."
+                            )
+                        }
+                    },
+                    format!("*{z}* proclaimed a holy cause against *{t}*."),
+                ])
+            };
             let major = self.major_for(zealot) && self.major_for(target);
-            let why = "unlike faiths on a shared border";
+            let why = if shrine != 0 {
+                "a holy city held by another faith"
+            } else {
+                "unlike faiths on a shared border"
+            };
             self.log_why(
                 event::RELIGION,
                 &[zealot, target],
@@ -1371,6 +1461,281 @@ impl History {
         }
     }
 
+    // ---- Holy cities ----
+
+    /// Keeps each living faith's holy city, its pilgrims and its fortunes.
+    fn keep_holy_cities(&mut self) {
+        let faiths = self.faith.faiths.len();
+        self.faith.holy.resize(faiths, HolyCity::default());
+        let traffic = self.pilgrim_traffic();
+        for faith in 1..faiths as u16 {
+            let kind = self.faith.get(faith).kind;
+            if !self.faith.alive(faith) || !matches!(kind, faith_kind::ORGANIZED | faith_kind::SECT)
+            {
+                continue;
+            }
+            let town = self.faith.holy[faith as usize].settlement;
+            if town == 0 || self.settlements[town as usize].ended.is_some() {
+                if let Some(town) = self.holiest_town(faith) {
+                    self.make_holy(faith, town);
+                }
+                continue;
+            }
+            self.watch_holy_city(faith, town, &traffic);
+        }
+    }
+
+    /// The town that best deserves to be a faith's holy city: where it was born,
+    /// then the largest town of its followers.
+    fn holiest_town(&self, faith: u16) -> Option<u16> {
+        let record = self.faith.get(faith);
+        for region in [record.holy_region, self.person(record.founder).region] {
+            let town = self.settled.get(region as usize).copied().unwrap_or(0);
+            if town != 0 && self.settlements[town as usize].ended.is_none() {
+                return Some(town);
+            }
+        }
+        (1..self.settlements.len() as u16)
+            .filter(|&id| {
+                let town = &self.settlements[id as usize];
+                town.ended.is_none() && self.faith_of[town.region as usize] == faith
+            })
+            .max_by_key(|&id| {
+                let town = &self.settlements[id as usize];
+                (
+                    town.size,
+                    self.people_rounded[town.region as usize],
+                    std::cmp::Reverse(id),
+                )
+            })
+    }
+
+    /// Makes a town a faith's holy city and tells of it.
+    fn make_holy(&mut self, faith: u16, town: u16) {
+        let region = self.settlements[town as usize].region;
+        let holder = self.settlements[town as usize].civ;
+        let old = self.faith.holy[faith as usize].settlement;
+        let slot = &mut self.faith.holy[faith as usize];
+        slot.settlement = town;
+        slot.since = self.year;
+        slot.holder = holder;
+        slot.told = self.year;
+        let civ = if holder != 0 {
+            holder
+        } else {
+            self.faith_civ(faith)
+        };
+        let name = self.civ(civ).name.clone();
+        let place = self.settlements[town as usize].name.clone();
+        let f = faith_ref(self.faith.get(faith));
+        let mut lines = if old != 0 && old != town {
+            let lost = self.settlements[old as usize].name.clone();
+            vec![
+                format!("The relic of {f} was carried to *{place}*, its new holy city."),
+                format!("With *{lost}* gone, *{place}* became the holy city of {f}."),
+                format!("The faithful carried {f} from *{lost}* to *{place}*, new holy city."),
+            ]
+        } else {
+            vec![
+                format!("*{place}* became the holy city of {f} in *{name}*."),
+                format!("In *{name}*, the people named *{place}* the holiest city of {f}."),
+                format!("The priests of {f} in *{name}* made *{place}* their holy seat."),
+            ]
+        };
+        let turn = (usize::from(town) + self.year.rem_euclid(3) as usize) % lines.len();
+        lines.rotate_left(turn);
+        let text = fit(lines);
+        let major = self.major_for(civ);
+        let cause = self.trace_of(trace::FAITH, u32::from(civ), 600);
+        self.log_why(
+            event::RELIGION,
+            &[civ],
+            region,
+            major,
+            text,
+            cause,
+            "the city where the faith was born",
+        );
+    }
+
+    /// Tells of a holy city changing hands, and counts its pilgrims.
+    fn watch_holy_city(&mut self, faith: u16, town: u16, traffic: &[u16]) {
+        let now = self.settlements[town as usize].civ;
+        let was = self.faith.holy[faith as usize].holder;
+        if now != was {
+            self.faith.holy[faith as usize].holder = now;
+            let lost = now != 0
+                && was != 0
+                && self.civ(was).faith == faith
+                && self.civ(now).faith != faith;
+            if lost {
+                self.tell_holy_capture(faith, town, was, now);
+            }
+        }
+        let carried = 1 + u32::from(traffic.get(town as usize).copied().unwrap_or(0)) / 2;
+        let slot = &mut self.faith.holy[faith as usize];
+        slot.pilgrims = slot.pilgrims.saturating_add(carried);
+        self.tell_pilgrims(faith, town, traffic);
+    }
+
+    /// Tells of a holy city taken by a realm of another faith.
+    fn tell_holy_capture(&mut self, faith: u16, town: u16, from: u16, to: u16) {
+        let region = self.settlements[town as usize].region;
+        let place = self.settlements[town as usize].name.clone();
+        let f = faith_ref(self.faith.get(faith));
+        let (a, b) = (self.civ(from).name.clone(), self.civ(to).name.clone());
+        let mut lines = vec![
+            format!("*{place}*, holy city of {f}, was taken by *{b}* from *{a}*."),
+            format!("*{a}* lost *{place}*, holiest city of {f}, to *{b}*."),
+            format!("Armies of *{b}* entered *{place}*, holy city of {f}, held by *{a}*."),
+        ];
+        let turn = (usize::from(town) + usize::from(to)) % lines.len();
+        lines.rotate_left(turn);
+        let text = fit(lines);
+        let civs = if from == to { vec![to] } else { vec![to, from] };
+        let major = self.major_for(to) && self.major_for(from);
+        let cause = self.trace_of(trace::WAR, pair_key(from, to), 40);
+        self.log_why(
+            event::RELIGION,
+            &civs,
+            region,
+            major,
+            text,
+            cause,
+            "a holy city changed hands in war",
+        );
+    }
+
+    /// Tells now and then of the pilgrims a holy city draws.
+    fn tell_pilgrims(&mut self, faith: u16, town: u16, traffic: &[u16]) {
+        let slot = &self.faith.holy[faith as usize];
+        let flow = traffic.get(town as usize).copied().unwrap_or(0);
+        if self.faith.pilgrim_tales >= MOST_PILGRIM_TALES
+            || self.year.saturating_sub(slot.told) < PILGRIM_QUIET
+            || self.year.saturating_sub(self.faith.last_pilgrim) < PILGRIM_GAP
+            || (flow == 0 && self.settlements[town as usize].size < size::TOWN)
+        {
+            return;
+        }
+        self.faith.pilgrim_tales += 1;
+        self.faith.last_pilgrim = self.year;
+        self.faith.holy[faith as usize].told = self.year;
+        let place = self.settlements[town as usize].name.clone();
+        let holder = self.settlements[town as usize].civ;
+        let civ = if holder != 0 {
+            holder
+        } else {
+            self.faith_civ(faith)
+        };
+        let name = self.civ(civ).name.clone();
+        let f = faith_ref(self.faith.get(faith));
+        let mut lines = match self.busiest_road(town) {
+            Some(other) => {
+                let from = self.settlements[other as usize].name.clone();
+                vec![
+                    format!("Pilgrims came to *{place}* from *{from}*, holy city of {f}."),
+                    format!(
+                        "The road from *{from}* carried pilgrims to *{place}*, holy city of {f}."
+                    ),
+                    format!("Pilgrims walked from *{from}* to *{place}*, holiest city of {f}."),
+                ]
+            }
+            None => vec![
+                format!("Pilgrims came on foot to *{place}*, holy city of {f}."),
+                format!("In *{name}*, crowds of pilgrims filled *{place}*, holy city of {f}."),
+                format!("*{name}* saw pilgrims gather at *{place}* for {f}."),
+            ],
+        };
+        let pick = (usize::from(town) + usize::from(self.faith.pilgrim_tales)) % lines.len();
+        lines.rotate_left(pick);
+        let text = fit(lines);
+        let region = self.settlements[town as usize].region;
+        self.log(event::RELIGION, &[civ], region, false, text);
+    }
+
+    /// Traffic of open routes at each settlement, indexed by settlement id.
+    fn pilgrim_traffic(&self) -> Vec<u16> {
+        let mut traffic = vec![0u16; self.settlements.len()];
+        for route in &self.routes.routes {
+            if route.closed_year.is_some() {
+                continue;
+            }
+            let load = u16::from(route.traffic);
+            for end in [route.from, route.to] {
+                let slot = &mut traffic[end as usize];
+                *slot = slot.saturating_add(load);
+            }
+        }
+        traffic
+    }
+
+    /// The town at the other end of the busiest open route through this one.
+    fn busiest_road(&self, town: u16) -> Option<u16> {
+        self.routes
+            .routes
+            .iter()
+            .filter(|r| r.closed_year.is_none() && (r.from == town || r.to == town))
+            .max_by_key(|r| (r.traffic, std::cmp::Reverse(r.id)))
+            .map(|r| if r.from == town { r.to } else { r.from })
+    }
+
+    /// Faith of each settlement that is a holy city, indexed by settlement id.
+    fn holy_towns(&self) -> Vec<u16> {
+        let mut holy = vec![0; self.settlements.len()];
+        for (index, city) in self.faith.holy.iter().enumerate().skip(1) {
+            if city.settlement != 0 && self.faith.alive(index as u16) {
+                holy[city.settlement as usize] = index as u16;
+            }
+        }
+        holy
+    }
+
+    /// A faith's holy city held by a civ, or 0.
+    fn holy_city_held_by(&self, faith: u16, civ: u16) -> u16 {
+        if civ == 0 || !self.faith.alive(faith) {
+            return 0;
+        }
+        let Some(city) = self.faith.holy.get(faith as usize) else {
+            return 0;
+        };
+        if city.settlement == 0 {
+            return 0;
+        }
+        let town = &self.settlements[city.settlement as usize];
+        if town.ended.is_none() && town.civ == civ {
+            city.settlement
+        } else {
+            0
+        }
+    }
+
+    /// What holy cities in a realm's hands do for it, or to it: a wealth
+    /// multiplier and a shift in stability.
+    fn holy_effect(&self, civ: u16) -> (f64, f64) {
+        let mut wealth = 1.0f64;
+        let mut stability = 0.0f64;
+        let state = self.civ(civ).faith;
+        for (index, city) in self.faith.holy.iter().enumerate().skip(1) {
+            let faith = index as u16;
+            if city.settlement == 0 || !self.faith.alive(faith) {
+                continue;
+            }
+            let town = &self.settlements[city.settlement as usize];
+            if town.ended.is_some() || town.civ != civ {
+                continue;
+            }
+            let pilgrims = f64::from((city.pilgrims / 400).min(4));
+            if state == faith {
+                wealth += 0.01 * (1.0 + pilgrims);
+                stability += 0.004;
+            } else if state != 0 {
+                // A holy city of another faith is a nest of unrest.
+                stability -= 0.006;
+            }
+        }
+        (wealth.min(1.25), stability.clamp(-0.02, 0.02))
+    }
+
     // ---- Effects ----
 
     pub fn faith_effect(&self, civ: u16) -> Effect {
@@ -1389,6 +1754,8 @@ impl History {
             0.0
         };
         let stability = (((agree - 0.55) * 0.14).clamp(-0.06, 0.06) + rule).clamp(-0.06, 0.07);
+        let (holy_wealth, holy_stability) = self.holy_effect(civ);
+        let stability = (stability + holy_stability).clamp(-0.06, 0.07);
         let faith = self.faith.get(own.faith);
         let old = own.faith != 0
             && matches!(faith.kind, faith_kind::ORGANIZED | faith_kind::SECT)
@@ -1402,6 +1769,7 @@ impl History {
         Effect {
             stability,
             learning,
+            wealth: holy_wealth,
             ..Effect::NONE
         }
     }
