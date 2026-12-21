@@ -1540,3 +1540,12 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
 
 /* 0432: a royal house's arms, drawn pixel for pixel. */
 .arms-icon { width: 24px; height: 24px; image-rendering: pixelated; float: left; margin-right: 8px; }
+
+/* 0695: ties between the biggest realms. */
+.ties-graph { width: 100%; max-width: 360px; display: block; margin: 8px auto; }
+.ties-graph .tie { stroke: var(--status, var(--neutral)); stroke-width: 2; opacity: 0.85; }
+.ties-graph .tie.status-4 { stroke-width: 3; }
+.ties-graph .tie.status-1 { stroke-dasharray: 4 3; }
+.ties-graph .tie-name { fill: var(--text-secondary); font: 11px var(--sans); }
+.ties-key { display: flex; gap: 12px; justify-content: center; }
+.tie-key::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 4px; vertical-align: middle; background: var(--status); }

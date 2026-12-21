@@ -1,4 +1,6 @@
 import { Container, Sprite, Texture } from "pixi.js";
+import { RELATIONS, civColor } from "../ui/text";
+import { currentTies, ringPlaces, TIE_REALMS } from "./ties-graph-logic";
 import { bugReport } from "../ui/bug-report";
 import { genealogyText, houseText, housesOf } from "./genealogy";
 import type { Feature, World } from "../feature";
@@ -29,7 +31,7 @@ import { addNote, loadNotes, removeNote, saveNotes } from "./watch-notes";
 import "./workshop.css";
 
 const ICON = "M3 14.5l5.5-5.5M10 3.5a3 3 0 0 0 3.8 3.8L15 8.5l-2 2-1.2-1.2A3 3 0 0 0 8 13.1M4 4l3 3";
-type Section = "share" | "compare" | "cities" | "heat" | "languages" | "notes" | "settings";
+type Section = "share" | "compare" | "cities" | "heat" | "languages" | "ties" | "notes" | "settings";
 
 /**
  * Tools that already had their logic and tests but no place on the page: sharing a world (0968, 1156),
@@ -94,6 +96,7 @@ export function setUp(world: World): Feature {
       ["cities", "Biggest cities"],
       ["heat", "Heatmaps"],
       ["languages", "Languages"],
+      ["ties", "Ties"],
       ["notes", "My notes"],
       ["settings", "Reading"],
     ];
@@ -113,8 +116,55 @@ export function setUp(world: World): Feature {
     else if (section === "cities") renderCities(content);
     else if (section === "heat") renderHeat(content);
     else if (section === "languages") renderLanguages(content);
+    else if (section === "ties") renderTies(content);
     else if (section === "notes") renderNotes(content);
     else renderSettings(content);
+  }
+
+  /** 0695: the biggest realms on a ring, with a line for each tie between them now. */
+  function renderTies(into: HTMLElement): void {
+    const realms = store.realms().slice(0, TIE_REALMS);
+    if (realms.length < 2) {
+      into.append(make("p", { class: "caption" }, "Ties show once two realms have risen."));
+      return;
+    }
+    const ties = currentTies(store.events, realms.map((r) => r.id), store.year);
+    const size = 360;
+    const places = ringPlaces(realms.length, size / 2, size / 2, size / 2 - 56);
+    const at = new Map(realms.map((r, i) => [r.id, places[i]!]));
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+    svg.setAttribute("class", "ties-graph");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `Ties between the ${realms.length} biggest realms now`);
+    for (const tie of ties) {
+      const [p, q] = [at.get(tie.a)!, at.get(tie.b)!];
+      const line = document.createElementNS(NS, "line");
+      line.setAttribute("x1", p.x.toFixed(1));
+      line.setAttribute("y1", p.y.toFixed(1));
+      line.setAttribute("x2", q.x.toFixed(1));
+      line.setAttribute("y2", q.y.toFixed(1));
+      line.setAttribute("class", `tie status-${tie.status}`);
+      svg.append(line);
+    }
+    realms.forEach((realm, i) => {
+      const p = places[i]!;
+      const dot = document.createElementNS(NS, "circle");
+      dot.setAttribute("cx", p.x.toFixed(1));
+      dot.setAttribute("cy", p.y.toFixed(1));
+      dot.setAttribute("r", "6");
+      dot.setAttribute("fill", civColor(realm));
+      const label = document.createElementNS(NS, "text");
+      label.setAttribute("x", p.x.toFixed(1));
+      label.setAttribute("y", (p.y + (p.y < size / 2 ? -12 : 20)).toFixed(1));
+      label.setAttribute("text-anchor", "middle");
+      label.setAttribute("class", "tie-name");
+      label.textContent = realm.name;
+      svg.append(dot, label);
+    });
+    const key = make("p", { class: "caption ties-key" }, ...[1, 2, 3, 4].map((status) => make("span", { class: `tie-key status-${status}` }, RELATIONS[status] ?? "")));
+    into.append(svg, key, make("p", { class: "caption" }, ties.length ? "Read from the wars, peaces, alliances and pacts in the history." : "None of the biggest realms are allied, trading or at war with each other now."));
   }
 
   function renderShare(into: HTMLElement): void {
