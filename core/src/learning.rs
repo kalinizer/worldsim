@@ -86,6 +86,48 @@ fn secret_key(civ: u16, discovery: usize) -> u32 {
     u32::from(civ) << 8 | discovery as u32
 }
 
+/// 0409: the discoveries as a Markdown page for the docs: each age with what is learned in it,
+/// in order, and a Mermaid chain showing that each one needs the one before.
+pub fn tech_tree_markdown() -> String {
+    const AGES: [&str; 8] = [
+        "Tribal Age",
+        "Ancient Age",
+        "Medieval Age",
+        "Age of Sail",
+        "Industrial Age",
+        "Modern Age",
+        "Information Age",
+        "Space Age",
+    ];
+    let mut out = String::from(
+        "# Discoveries\n\nWritten by `cargo run --example techgraph`; do not edit by hand.\n\n\
+         Knowledge grows as one number per realm. Each discovery is made when it passes the \
+         level shown, so each needs every one above it. The whole number of knowledge is the age.\n",
+    );
+    for (index, name) in AGES.iter().enumerate() {
+        let list: Vec<&(f64, &str)> = DISCOVERIES
+            .iter()
+            .filter(|(level, _)| age_for(*level) as usize == index)
+            .collect();
+        out.push_str(&format!("\n## {name}\n\n"));
+        if list.is_empty() {
+            out.push_str("Nothing is discovered in this age; it is the start.\n");
+        }
+        for (level, skill) in list {
+            out.push_str(&format!("- {level:.2}: {skill}\n"));
+        }
+    }
+    out.push_str("\n## Chain\n\n```mermaid\nflowchart TD\n");
+    for (i, (_, skill)) in DISCOVERIES.iter().enumerate() {
+        out.push_str(&format!("  d{i}[\"{skill}\"]\n"));
+        if i > 0 {
+            out.push_str(&format!("  d{} --> d{i}\n", i - 1));
+        }
+    }
+    out.push_str("```\n");
+    out
+}
+
 fn age_for(knowledge: f64) -> u8 {
     (knowledge.max(0.0) as u8).min(age::SPACE)
 }

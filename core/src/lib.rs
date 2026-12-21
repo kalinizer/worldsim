@@ -162,6 +162,11 @@ impl Sim {
         hasher.finish_hex()
     }
 
+    /// The discoveries as a Markdown page for the docs (0409).
+    pub fn tech_tree_markdown() -> String {
+        learning::tech_tree_markdown()
+    }
+
     /// A one-line score of the map: land share, rivers and biome spread (0061).
     pub fn map_quality(&self) -> String {
         self.history.world.quality()
