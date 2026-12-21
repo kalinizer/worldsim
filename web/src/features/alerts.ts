@@ -8,7 +8,7 @@ import { formatYear } from "../year";
 import { endedIn, endText, glideAt, involves, type Follow, type Ground, placeOf, remember, successorOf, type Spot } from "./alerts-follow";
 import { type AlertSettings, counts, greatPowers, loadSettings, Moments, saveSettings, SHOW_MS } from "./alerts-logic";
 import { badgeText, Tray } from "./alerts-tray";
-import { CUE_GAP_MS, type Cue, loadChime, playChime, playCue, saveChime, tolls } from "./alerts-chime";
+import { CUE_GAP_MS, type Cue, grownCities, loadChime, playChime, playCue, saveChime, tolls } from "./alerts-chime";
 import "./alerts.css";
 
 const BELL = "M9 2.5a4 4 0 0 0-4 4c0 4-1.5 5-1.5 5h11s-1.5-1-1.5-5a4 4 0 0 0-4-4zM7.5 14a1.5 1.5 0 0 0 3 0";
@@ -102,6 +102,7 @@ export function setUp(world: World): Feature {
   let age = store.furthestAge;
   let sick = 0;
   const rulers = new Map<number, number>();
+  const sizes = new Map<number, number>();
 
   const pump = (): void => {
     const shown = moments.next(performance.now(), live, settings.pause, world.store.year);
@@ -438,6 +439,7 @@ export function setUp(world: World): Feature {
           recent = remember(recent, changes.events, follow);
           render();
         }
+        const grown = grownCities(changes.settlements, sizes);
         if (live && !world.god.skipping) {
           let struck = 0;
           for (let r = 1; r < view.lands.state.length; r++) if ((view.lands.state[r]! & LAND.plague) !== 0) struck++;
@@ -454,6 +456,7 @@ export function setUp(world: World): Feature {
                 break;
               }
             }
+            if (grown.length > 0) sound("grow");
           }
         }
         age = store.furthestAge;

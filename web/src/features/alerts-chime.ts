@@ -26,7 +26,7 @@ export const CHIME_NOTES: readonly (readonly [number, number])[] = [
   [880, 0.14],
 ];
 
-export type Cue = "chime" | "fanfare" | "horn" | "bells" | "toll" | "click";
+export type Cue = "chime" | "fanfare" | "horn" | "bells" | "toll" | "click" | "grow";
 
 /** Each note of a cue: pitch in hertz, start in seconds, length in seconds, wave and level. */
 interface Note {
@@ -50,6 +50,8 @@ export const CUES: Readonly<Record<Cue, readonly Note[]>> = {
   // 1029: a slow, low bell tolling for a sickness that spreads.
   // 1019: a very short, quiet tick for a pressed button.
   click: [note(1760, 0, 0.04, "sine", 0.05)],
+  // 0262: a very quiet rising pluck when a town grows into a city or a city into a bigger one.
+  grow: [note(523.25, 0, 0.35, "sine", 0.05), note(783.99, 0.09, 0.45, "sine", 0.04)],
   toll: [0, 1.1, 2.2].flatMap((at) => [note(146.83, at, 1.8, "sine", 0.16), note(146.83 * 2.4, at, 0.8, "sine", 0.04)]),
 };
 
@@ -87,4 +89,18 @@ function safe(): Storage | null {
   } catch {
     return null;
   }
+}
+
+/** 0262: the size a settlement must reach for its growth to be heard: a city or bigger. */
+export const GROW_SIZE = 5;
+
+/** 0262: settlements that just grew to city size or beyond, given the sizes known before. Updates `known`. */
+export function grownCities(settlements: readonly { id: number; size: number; endedYear: number | null }[], known: Map<number, number>): number[] {
+  const out: number[] = [];
+  for (const { id, size, endedYear } of settlements) {
+    const before = known.get(id);
+    known.set(id, size);
+    if (endedYear === null && before !== undefined && size > before && size >= GROW_SIZE) out.push(id);
+  }
+  return out;
 }

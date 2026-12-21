@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { CHIME_KEY, CHIME_NOTES, CUES, loadChime, playChime, saveChime, TOLL_SPREAD, tolls } from "../src/features/alerts-chime";
 
 test("the chime volume is saved, read back and kept between 0 and 1", () => {
@@ -47,4 +47,19 @@ test("the bell tolls when a sickness first appears or spreads far", () => {
   expect(tolls(3, 3 + TOLL_SPREAD - 1)).toBe(false);
   expect(tolls(3, 3 + TOLL_SPREAD)).toBe(true);
   expect(tolls(20, 2)).toBe(false);
+});
+
+describe("city growth cue (0262)", () => {
+  it("fires only when a living settlement grows into a city or beyond", async () => {
+    const { grownCities, GROW_SIZE, CUES: cues } = await import("../src/features/alerts-chime");
+    const known = new Map<number, number>();
+    // First sight only records sizes.
+    expect(grownCities([{ id: 1, size: 4, endedYear: null }, { id: 2, size: 2, endedYear: null }], known)).toEqual([]);
+    expect(grownCities([{ id: 1, size: GROW_SIZE, endedYear: null }, { id: 2, size: 3, endedYear: null }], known)).toEqual([1]);
+    // Same size again, a shrink, or a ruin: nothing.
+    expect(grownCities([{ id: 1, size: GROW_SIZE, endedYear: null }], known)).toEqual([]);
+    expect(grownCities([{ id: 1, size: 6, endedYear: 900 }], known)).toEqual([]);
+    // Very quiet: every note softer than the click's neighbors.
+    for (const n of cues.grow) expect(n.level).toBeLessThanOrEqual(0.05);
+  });
 });
