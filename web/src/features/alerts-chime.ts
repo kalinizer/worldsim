@@ -108,7 +108,7 @@ export function grownCities(settlements: readonly { id: number; size: number; en
 }
 
 const DISASTER = 6;
-const SHAKE = /quake|earthquake|erupt|volcano|ash|tremor|shook/i;
+const SHAKE = /quake|erupt|volcano|\bash\b|shak|shook|ground split|woke|great wave/i;
 
 /** 0790: whether a year's events hold a big quake or eruption worth a rumble. */
 export const rumbles = (events: readonly { type: number; major: boolean; text: string }[]): boolean => events.some((e) => e.type === DISASTER && e.major && SHAKE.test(e.text));
