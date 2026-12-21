@@ -1,4 +1,5 @@
 import { Container, Sprite, Texture } from "pixi.js";
+import { bugReport } from "../ui/bug-report";
 import { genealogyText, houseText, housesOf } from "./genealogy";
 import type { Feature, World } from "../feature";
 import { getRequested } from "../settings";
@@ -294,6 +295,12 @@ export function setUp(world: World): Feature {
       toggle("Easier to read font in the chronicle", access.dyslexiaFont, (v) => (access = { ...access, dyslexiaFont: v })),
       toggle("Big cursor", access.bigCursor, (v) => (access = { ...access, bigCursor: v })),
       toggle("Pause when the window is in the background", access.pauseOnBlur, (v) => (access = { ...access, pauseOnBlur: v })),
+      // 1165: the seeds, settings and year someone needs to see the same world.
+      button("Copy a bug report", () => {
+        const text = bugReport({ seed: info.seed, settings: info.settings, year: store.year, origin: location.origin + location.pathname.replace(/\/[^/]*$/, ""), agent: navigator.userAgent });
+        void navigator.clipboard?.writeText(text).catch(() => download("worldsim-bug-report.txt", text, "text/plain"));
+        if (!navigator.clipboard) download("worldsim-bug-report.txt", text, "text/plain");
+      }),
     );
   }
 
