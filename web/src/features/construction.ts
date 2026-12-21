@@ -4,6 +4,7 @@ import type { Feature, View, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
 import { pixelTexture } from "../map/view";
 import { BUILDING_STAGES, type BuildingStage, stageOf } from "../sprites/building-stages";
+import { BUILDER_ZOOM, BUILDERS, builderAt } from "./construction-logic";
 import { paintSprite } from "../sprites/paint";
 
 /** 0006, 0209, 0267: works under construction stand on the map as building sites that grow
@@ -55,5 +56,37 @@ export function setUp(world: World): Feature {
     }
   }
 
-  return { draw };
+  // 0259: builders: three tiny figures that walk around each site, only when zoomed in close.
+  const workers = new Container();
+  layer.addChild(workers);
+  const builder = pixelTexture(paintSprite(["1", "3"], CIV_COLORS[0][0], CIV_COLORS[0][1]), 1, 2);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function walk(): void {
+    const close = map.camera.zoom >= BUILDER_ZOOM && !still;
+    workers.visible = close;
+    if (!close) return;
+    const t = performance.now() / 1000;
+    let i = 0;
+    for (const sprite of sprites.values()) {
+      for (let k = 0; k < BUILDERS; k++, i++) {
+        let figure = workers.children[i] as Sprite | undefined;
+        if (!figure) {
+          figure = new Sprite(builder);
+          figure.anchor.set(0.5, 1);
+          workers.addChild(figure);
+        }
+        figure.visible = true;
+        const at = builderAt(sprite.x, sprite.y, k, t);
+        figure.position.set(at.x, at.y);
+      }
+    }
+    for (; i < workers.children.length; i++) workers.children[i]!.visible = false;
+  }
+
+  return {
+    draw,
+    frame() {
+      walk();
+    },
+  };
 }
