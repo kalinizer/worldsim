@@ -148,6 +148,8 @@ impl History {
                 self.people[n as usize] += moving;
             }
         }
+        // Wars of last year may have left an empire with captives to move.
+        self.deport_captives();
         self.speak_last_words();
     }
 
