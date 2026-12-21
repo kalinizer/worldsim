@@ -1,10 +1,22 @@
 //! Stability, breakaway provinces and collapse.
 
+use std::collections::BTreeMap;
+
 use crate::{
-    contract::{age, event, path, size, stage},
+    contract::{age, event, path, size, stage, status},
     history::{Civ, History, trace},
     realms::{governable, stage_name},
 };
+
+/// A neighbouring realm that might take in a rebel province.
+#[derive(Clone, Copy)]
+struct Suitor {
+    realm: u16,
+    /// The province's people share its culture, folk or faith.
+    kindred: bool,
+    /// It is at war with, or a rival of, the overlord.
+    hostile: bool,
+}
 
 /// What brought a realm down, which decides how it breaks.
 #[derive(Clone, Copy, PartialEq)]
@@ -22,6 +34,7 @@ enum Shape {
 
 impl History {
     pub fn face_unrest(&mut self) {
+        self.keep_seats();
         self.lose_loose_land();
         for id in self.realms() {
             if !self.is_alive(id) {
@@ -34,6 +47,21 @@ impl History {
                 self.collapse(id);
             } else if stability < 0.33 && self.dice.unrest.chance(0.016) {
                 self.lose_province(id);
+            }
+        }
+    }
+
+    /// A realm whose seat has passed to another realm crowns a new capital. Land can change
+    /// hands under a court by lease or conquest, and a realm must not rule from foreign soil.
+    fn keep_seats(&mut self) {
+        for id in self.realms() {
+            let capital = self.civ(id).capital;
+            let holds = self
+                .settlements
+                .get(capital as usize)
+                .is_some_and(|town| town.ended.is_none() && town.civ == id);
+            if !holds {
+                self.move_capital(id);
             }
         }
     }
@@ -141,6 +169,15 @@ impl History {
         if land.len() < 5 || self.realms().len() >= self.most_civs() - 4 {
             return;
         }
+        if let Some(suitor) = self.rebel_suitor(id, seat, &land) {
+            let odds = 0.25
+                + if suitor.kindred { 0.2 } else { 0.0 }
+                + if suitor.hostile { 0.2 } else { 0.0 };
+            if self.dice.unrest.chance(odds) {
+                self.join_rebel(id, town, &land, suitor);
+                return;
+            }
+        }
         let rebel = self.raise_realm(id, town, &land, 0.98);
         self.civ_mut(id).stability += 0.16;
         let (old, new) = (self.civ(id).name.clone(), self.civ(rebel).name.clone());
@@ -159,6 +196,100 @@ impl History {
         let event = self.log_why(event::COLLAPSE, &[rebel, id], seat, true, text, cause, why);
         self.mark_key(rebel, event);
         self.trace_set(trace::UPHEAVAL, u32::from(id), event);
+    }
+
+    /// The neighbouring realm with the best claim on a rebel province: one that shares the
+    /// province's people or is an enemy of the overlord. The longest border wins, then the
+    /// lowest id.
+    fn rebel_suitor(&self, overlord: u16, seat: u16, land: &[u16]) -> Option<Suitor> {
+        let mut borders: BTreeMap<u16, u32> = BTreeMap::new();
+        for &region in land {
+            for &next in &self.world.regions[region as usize].neighbors {
+                let other = self.owner[next as usize];
+                if other != 0 && other != overlord {
+                    *borders.entry(other).or_insert(0) += 1;
+                }
+            }
+        }
+        let mut best: Option<(u32, Suitor)> = None;
+        for (&realm, &border) in &borders {
+            if !self.is_alive(realm) || self.civ(realm).stage == stage::TRIBE {
+                continue;
+            }
+            let kindred = self.kindred(realm, seat);
+            let hostile = matches!(
+                self.status_between(overlord, realm),
+                status::WAR | status::RIVAL
+            );
+            if !kindred && !hostile {
+                continue;
+            }
+            let pull = border + 40 * u32::from(hostile) + 20 * u32::from(kindred);
+            if best.as_ref().is_none_or(|(most, _)| pull > *most) {
+                best = Some((
+                    pull,
+                    Suitor {
+                        realm,
+                        kindred,
+                        hostile,
+                    },
+                ));
+            }
+        }
+        best.map(|(_, suitor)| suitor)
+    }
+
+    /// Whether a realm's people are close to those of a region: the same culture, folk or
+    /// faith.
+    fn kindred(&self, realm: u16, region: u16) -> bool {
+        let civ = self.civ(realm);
+        if civ.culture == self.world.regions[region as usize].culture {
+            return true;
+        }
+        let folk = self.folk_of[region as usize];
+        if folk != 0 && civ.folk == folk {
+            return true;
+        }
+        let faith = self.faith_of[region as usize];
+        faith != 0 && civ.faith == faith
+    }
+
+    /// A rebel province joins a neighbouring realm instead of crowning a ruler of its own.
+    fn join_rebel(&mut self, overlord: u16, town: u16, land: &[u16], suitor: Suitor) {
+        let seat = self.settlements[town as usize].region;
+        let place = self.settlements[town as usize].name.clone();
+        let old = self.civ(overlord).name.clone();
+        let new = self.civ(suitor.realm).name.clone();
+        for &region in land {
+            self.give(region, suitor.realm);
+        }
+        self.civ_mut(overlord).stability += 0.16;
+        let text = match self.dice.unrest.below(4) {
+            0 => format!("*{place}* rose against *{old}* and joined *{new}*."),
+            1 => format!("The rebels of *{place}* swore loyalty to *{new}* instead of *{old}*."),
+            2 => format!("*{new}* took in the rebel province of *{place}* from *{old}*."),
+            _ => format!("Unpaid soldiers in *{place}* left *{old}* and went over to *{new}*."),
+        };
+        let why = if suitor.hostile && suitor.kindred {
+            "a kindred neighbour and an old enemy"
+        } else if suitor.hostile {
+            "a neighbour at war with its ruler"
+        } else {
+            "a neighbour of the same people"
+        };
+        let cause = self.trace_of(trace::HUNGER, u32::from(overlord), 15);
+        let event = self.log_why(
+            event::COLLAPSE,
+            &[suitor.realm, overlord],
+            seat,
+            true,
+            text,
+            cause,
+            why,
+        );
+        self.mark_key(suitor.realm, event);
+        self.mark_key(overlord, event);
+        self.trace_set(trace::UPHEAVAL, u32::from(overlord), event);
     }
 
     /// What brought a realm down: its shape, the earlier event behind it and a few words why.
