@@ -57,6 +57,7 @@ const FOUNDER: u8 = 3;
 const PLAGUE: u8 = 4;
 const BREAK: u8 = 5;
 const CONQUEST: u8 = 6;
+const REDISCOVERY: u8 = 7;
 
 struct Template {
     kind: u8,
@@ -69,7 +70,7 @@ const fn t(kind: u8, need: u8, text: &'static str) -> Template {
 }
 
 /// `{t}` teller, `{a}` and `{b}` the civs, `{p}` place, `{n}` and `{y}` grown numbers.
-const TEMPLATES: [Template; 38] = [
+const TEMPLATES: [Template; 43] = [
     t(
         FALL,
         CAUSE,
@@ -248,6 +249,31 @@ const TEMPLATES: [Template; 38] = [
         "In {t} they tell of {hero}, who walked into {b} alone and took it.",
     ),
     t(CONQUEST, CAUSE, "{t} say {a} took {b} because {cause}."),
+    t(
+        REDISCOVERY,
+        NUM,
+        "In {t} they tell of {p}, found empty after {y} years.",
+    ),
+    t(
+        REDISCOVERY,
+        0,
+        "In {t} they say the people of {a} vanished, and their walls stayed.",
+    ),
+    t(
+        REDISCOVERY,
+        GOD,
+        "In {t} they say {god} kept the halls of {p} until {b} came.",
+    ),
+    t(
+        REDISCOVERY,
+        HERO,
+        "{t} tell of {hero}, who read the stones of {p} and wept.",
+    ),
+    t(
+        REDISCOVERY,
+        CAUSE,
+        "In {t} they blame the silence of {p} on {cause}.",
+    ),
 ];
 
 const FOES: [&str; 10] = [
@@ -362,6 +388,7 @@ fn causes(kind: u8) -> &'static [&'static str] {
         FOUNDER => &FOUNDER_CAUSES,
         PLAGUE => &PLAGUE_CAUSES,
         BREAK => &BREAK_CAUSES,
+        REDISCOVERY => &FALL_CAUSES,
         _ => &CONQUEST_CAUSES,
     }
 }
@@ -1136,6 +1163,26 @@ impl History {
             tested: false,
         };
         self.memory.myths.push(myth);
+    }
+
+    /// A land found empty long after its people ended becomes a story among the finders.
+    pub fn remember_lost_land(
+        &mut self,
+        finder: u16,
+        lost: u16,
+        region: u16,
+        place: String,
+        years: i32,
+    ) {
+        self.legend(
+            REDISCOVERY,
+            lost,
+            finder,
+            region,
+            place,
+            f64::from(years),
+            f64::from(years),
+        );
     }
 
     fn found_legends(&mut self) {
