@@ -122,6 +122,12 @@ pub struct StoryState {
     festivals: BTreeMap<u16, i32>,
     /// 0499: faiths whose calendar has been told, counted like `faiths_seen`.
     calendars_seen: usize,
+    /// 0816: the year each great realm was last at war, or was founded.
+    peace_since: BTreeMap<u16, i32>,
+    /// 0669: realms whose golden age has been marked with a parade, until the year it ends.
+    parades: BTreeMap<u16, i32>,
+    /// 0630: regions whose battlefield already has a name.
+    fields: BTreeSet<u16>,
     /// 0363: named fights where coins may have been buried: (year, region, battle name, loser).
     hoards: Vec<(i32, u16, String, u16)>,
     hoard_told: i32,
@@ -386,6 +392,8 @@ impl History {
         self.story_old_climates(&ranks);
         self.story_calendars();
         self.story_hoards(&ranks);
+        self.story_peace_and_parades(&ranks);
+        self.story_fields();
         self.story_relations();
         self.story_tension();
         self.story_prophecies();
@@ -1999,6 +2007,114 @@ impl History {
             12,
             line,
         );
+    }
+
+    /// 0816: a great realm that reaches a hundred, two hundred or three hundred years without war
+    /// celebrates it. 0669: a great realm entering a golden age holds a parade of its soldiers.
+    /// Story layer only.
+    fn story_peace_and_parades(&mut self, ranks: &[u16]) {
+        let year = self.year;
+        for &id in ranks.iter().take(12) {
+            let founded = self.civ(id).founded;
+            let since = *self.story.peace_since.entry(id).or_insert(founded);
+            if !self.wars_of(id).is_empty() {
+                self.story.peace_since.insert(id, year);
+                continue;
+            }
+            let calm = year - since;
+            if calm > 0 && calm % 100 == 0 && calm <= 300 && self.civ(id).stage > stage::TRIBE {
+                let name = self.civ(id).name.clone();
+                let words =
+                    ["a hundred", "two hundred", "three hundred"][(calm / 100 - 1) as usize];
+                let line = self.story_say(
+                    "long peace",
+                    &format!("[*{name}* marked {words} years without war, and its bells rang for a day.|{words} years had passed since *{name}* last went to war, and its people feasted the peace.]"),
+                );
+                let mut chars = line.chars();
+                let line = chars
+                    .next()
+                    .map(|c| c.to_uppercase().chain(chars).collect())
+                    .unwrap_or(line);
+                self.story_note(
+                    note_kind::ARC,
+                    &[id],
+                    self.civ(id).home,
+                    &[],
+                    0,
+                    0,
+                    14,
+                    line,
+                );
+            }
+        }
+        for &id in ranks.iter().take(12) {
+            let until = self.civ(id).golden_until;
+            if until <= year || self.story.parades.get(&id) == Some(&until) {
+                continue;
+            }
+            self.story.parades.insert(id, until);
+            let name = self.civ(id).name.clone();
+            let capital = self.civ(id).capital;
+            let town = self
+                .settlements
+                .get(capital as usize)
+                .filter(|_| capital != 0)
+                .map(|t| t.name.clone())
+                .unwrap_or_default();
+            if town.is_empty() {
+                continue;
+            }
+            let line = self.story_say(
+                "parade",
+                &format!("[In its golden years, *{name}* marched its soldiers through *{town}* to the sound of drums.|The army of *{name}* paraded through *{town}*, banners high, in the good years.]"),
+            );
+            self.story_note(
+                note_kind::ARC,
+                &[id],
+                self.civ(id).home,
+                &[],
+                0,
+                0,
+                10,
+                line,
+            );
+        }
+    }
+
+    /// 0630: where a named fight leaves many dead, the place takes a name of its own, once.
+    fn story_fields(&mut self) {
+        let year = self.year;
+        let fights: Vec<(u16, u32, String)> = self
+            .battles_out
+            .iter()
+            .filter(|b| b.year == year && !b.name.is_empty() && b.fallen >= 5_000)
+            .map(|b| (b.region, b.fallen, b.name.clone()))
+            .collect();
+        for (region, fallen, battle) in fights {
+            if !self.story.fields.insert(region) {
+                continue;
+            }
+            const FIELDS: [&str; 6] = [
+                "the Field of Ash",
+                "the Field of Crows",
+                "the Field of Tears",
+                "the Bone Meadow",
+                "the Red Field",
+                "the Field of the Fallen",
+            ];
+            let field = FIELDS[(mix(&[u64::from(self.seed), u64::from(region)]) % 6) as usize];
+            let battle = battle.strip_prefix("The ").unwrap_or(&battle).to_owned();
+            let dead = if fallen >= 50_000 {
+                "tens of thousands"
+            } else {
+                "thousands"
+            };
+            let line = self.story_say(
+                "battlefield",
+                &format!("[After the {battle}, where {dead} fell, the ground there was called {field}.|The {battle} left {dead} dead, and people named the place {field}.]"),
+            );
+            self.story_note(note_kind::LEGEND, &[], region, &[], 0, 0, 16, line);
+        }
     }
 
     /// 0574: a general of a great realm who wins a named fight is remembered for it: the first
