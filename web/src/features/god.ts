@@ -2,7 +2,7 @@ import { Sprite } from "pixi.js";
 import type { ActView, Civ, Ending, GodAct, GodView, SkipGoal } from "../contract";
 import type { Feature, World } from "../feature";
 import type { SkipEnd } from "../god-link";
-import { askToLoad, branchAt, dropSave, fromCode, keepSave, nextId, readSaveFile, readSaves, saveFileName, saveFileText, toCode, type Round, type Save } from "../god-saves";
+import { askToLoad, branchAt, dropSave, fromCode, keepSave, nextId, autosaveDue, readSaveFile, readSaves, saveFileName, saveFileText, toCode, type Round, type Save } from "../god-saves";
 import { FIRST_LAND_BIOME } from "../map/palette";
 import { pixelTexture } from "../map/view";
 import { getRequested } from "../settings";
@@ -38,6 +38,7 @@ export function setUp(world: World): Feature {
   let rounds: Round[] = world.loaded?.rounds ?? [];
   if (world.loaded) keepSave(localStorage, world.loaded);
 
+  let savedYear = world.loaded?.year ?? 0;
   function remember(): void {
     const view = god.frame?.view;
     if (!view || god.acts.length === 0) return;
@@ -741,6 +742,11 @@ export function setUp(world: World): Feature {
   return {
     frame(_changes, now) {
       lands = now.lands;
+      // 1159: keep the game saved as the years pass, not only when the player acts.
+      if (now.live && god.acts.length > 0 && autosaveDue(savedYear, store.year)) {
+        savedYear = store.year;
+        remember();
+      }
       if (god.frame) addMode();
       drawBar();
       if (open) soon();

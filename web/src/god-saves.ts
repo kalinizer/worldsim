@@ -163,3 +163,7 @@ export function readSaveFile(text: string): (Pick<Save, "seed" | "year" | "acts"
     return fromCode(text);
   }
 }
+
+/** 1159: a game with acts is saved again every this many years, so a closed tab loses little. */
+export const AUTOSAVE_YEARS = 50;
+export const autosaveDue = (lastSaved: number, year: number): boolean => year - lastSaved >= AUTOSAVE_YEARS;

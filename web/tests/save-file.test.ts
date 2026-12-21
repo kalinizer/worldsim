@@ -21,3 +21,12 @@ describe("saves as files (1169, 1170)", () => {
     expect(readSaveFile(JSON.stringify({ kind: "worldsim-save", code: "G1-x" }))).toBeNull();
   });
 });
+
+describe("autosave (1159)", () => {
+  it("is due every fifty years", async () => {
+    const { autosaveDue, AUTOSAVE_YEARS } = await import("../src/god-saves");
+    expect(AUTOSAVE_YEARS).toBe(50);
+    expect(autosaveDue(100, 149)).toBe(false);
+    expect(autosaveDue(100, 150)).toBe(true);
+  });
+});
