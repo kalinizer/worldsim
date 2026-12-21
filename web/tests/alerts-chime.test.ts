@@ -74,3 +74,11 @@ describe("disaster rumble (0790)", () => {
     for (const n of cues.rumble) expect(n.frequency).toBeLessThan(80);
   });
 });
+
+describe("rumble ignores places named Ash", () => {
+  it("does not take a town called Ash for a volcano", async () => {
+    const { rumbles } = await import("../src/features/alerts-chime");
+    expect(rumbles([{ type: 6, major: true, text: "A great flood drowned Ash." }])).toBe(false);
+    expect(rumbles([{ type: 6, major: true, text: "Fire and ash from Mount Varr struck the valley." }])).toBe(true);
+  });
+});
