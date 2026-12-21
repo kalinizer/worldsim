@@ -85,6 +85,18 @@ export function bridgeCells(path: readonly Cell[], river: (x: number, y: number)
   return out;
 }
 
+/** Cells between waystations on a busy road. */
+export const WAYSTATION_GAP = 14;
+
+/** 0252: inns and waystations a day's travel apart along busy land roads (traffic 3 or more),
+ * never at the ends, where the towns are. */
+export function waystations(path: readonly Cell[], traffic: number): Cell[] {
+  if (traffic < 3) return [];
+  const out: Cell[] = [];
+  for (let i = WAYSTATION_GAP; i < path.length - WAYSTATION_GAP / 2; i += WAYSTATION_GAP) out.push(path[i]!);
+  return out;
+}
+
 export function paintLines(routes: readonly Route[], paths: ReadonlyMap<number, Cell[]>, width: number, height: number, river?: (x: number, y: number) => boolean) {
   const pixels = new Uint8Array(width * height * 4);
   const put = (x: number, y: number, color: readonly number[]): void => {
@@ -107,6 +119,16 @@ export function paintLines(routes: readonly Route[], paths: ReadonlyMap<number, 
           put(flat ? x : x + 1, flat ? y + 1 : y, STONE);
         }
       });
+    }
+  }
+  // 0252: a roof and a wall beside the road for each waystation.
+  for (const route of routes) {
+    if (route.kind !== 0 && route.kind !== 3) continue;
+    for (const [x, y] of waystations(paths.get(route.id) ?? [], route.traffic)) {
+      put(x + 1, y - 1, TIMBER);
+      put(x + 2, y - 1, TIMBER);
+      put(x + 1, y, THATCH);
+      put(x + 2, y, THATCH);
     }
   }
   // 0229: bridges where land routes cross rivers: timber for trails, stone for rail and roads.
