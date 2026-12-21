@@ -262,9 +262,7 @@ impl History {
         let text = match roll {
             0 => format!("*{a}* and *{b}* signed a non-aggression pact."),
             1 => format!("*{a}* and *{b}* signed a non-aggression pact for {term} years."),
-            _ => format!(
-                "Envoys of *{a}* and *{b}* drew up a non-aggression pact between their realms."
-            ),
+            _ => format!("*{a}* and *{b}* drew up a non-aggression pact between their realms."),
         };
         self.log_why(
             event::DIPLOMACY,
