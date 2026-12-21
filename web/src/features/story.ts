@@ -225,7 +225,7 @@ export function setUp(world: World): Feature {
     const raw = await world.map.picture(borders);
     if (!raw) return;
     // 0969: a small stamp in the corner says which world, year and version the picture shows.
-    const blob = await stamp(raw, stampText(info.name, store.year, seedsText(info.seed, info.settings?.history), CONTRACT_VERSION));
+    const blob = await stamp(raw, stampText([placeInView(), info.name].filter(Boolean).join(", "), store.year, seedsText(info.seed, info.settings?.history), CONTRACT_VERSION));
     const url = URL.createObjectURL(blob);
     const link = make("a", { href: url, download: `${info.name} ${formatYear(store.year)}${borders ? "" : " land"}.png` });
     link.click();
@@ -248,9 +248,18 @@ export function setUp(world: World): Feature {
   // 0015: in a long run the screensaver also says how long the world has been watched.
   const clock = new WatchClock(performance.now(), !document.hidden);
   document.addEventListener("visibilitychange", () => clock.seen(performance.now(), !document.hidden));
+  // 0905: the caption names the land at the middle of the view, when it is land.
+  const placeInView = (): string => {
+    const b = world.map.camera.bounds;
+    const x = ((Math.floor((b.left + b.right) / 2) % info.width) + info.width) % info.width;
+    const y = Math.min(info.height - 1, Math.max(0, Math.floor((b.top + b.bottom) / 2)));
+    const region = world.cells.cellRegion[y * info.width + x] ?? 0;
+    return region ? (info.regions[region - 1]?.name ?? "") : "";
+  };
   const setCaption = (): void => {
     const watched = saver ? ` · watched ${watchedText(clock.ms(performance.now()))}` : "";
-    caption.textContent = `${info.name}, ${formatYear(store.year)}${watched}`;
+    const place = placeInView();
+    caption.textContent = `${place ? `${place}, ` : ""}${info.name}, ${formatYear(store.year)}${watched}`;
   };
 
   function setPhoto(on: boolean, asSaver = false): void {
