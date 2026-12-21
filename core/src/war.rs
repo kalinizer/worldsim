@@ -142,6 +142,8 @@ impl History {
                 );
             }
         }
+        // The web of alliance blocs may widen a small war into a bigger one.
+        self.alliance_web(attacker, defender, &name);
     }
 
     pub fn begin_war(&mut self, attacker: u16, defender: u16, name: String) {
