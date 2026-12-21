@@ -137,3 +137,29 @@ function write(shelf: Shelf, key: string, text: string): void {
     // Without storage the game still runs, it only cannot be saved.
   }
 }
+
+/** 1169: the text of a save file: a small JSON object around the game code, readable by people too. */
+export function saveFileText(save: Pick<Save, "seed" | "year" | "acts" | "settings" | "world" | "god">): string {
+  return `${JSON.stringify({ kind: "worldsim-save", world: save.world, god: save.god, year: save.year, code: toCode(save) }, null, 2)}\n`;
+}
+
+/** 1169: a file name for a save, from its god and year, safe on every system. */
+export function saveFileName(save: Pick<Save, "god" | "year">): string {
+  const words = save.god.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game";
+  return `worldsim-${words}-${save.year}.json`;
+}
+
+/** 1170: reads a dropped save file, or a file holding a bare game code. Null when it is neither. */
+export function readSaveFile(text: string): (Pick<Save, "seed" | "year" | "acts" | "settings"> & { world?: string; god?: string }) | null {
+  try {
+    const data = JSON.parse(text) as { kind?: unknown; code?: unknown; world?: unknown; god?: unknown };
+    if (data && data.kind === "worldsim-save" && typeof data.code === "string") {
+      const read = fromCode(data.code);
+      if (!read) return null;
+      return { ...read, ...(typeof data.world === "string" ? { world: data.world } : {}), ...(typeof data.god === "string" ? { god: data.god } : {}) };
+    }
+    return null;
+  } catch {
+    return fromCode(text);
+  }
+}

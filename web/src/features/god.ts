@@ -2,7 +2,7 @@ import { Sprite } from "pixi.js";
 import type { ActView, Civ, Ending, GodAct, GodView, SkipGoal } from "../contract";
 import type { Feature, World } from "../feature";
 import type { SkipEnd } from "../god-link";
-import { askToLoad, branchAt, dropSave, fromCode, keepSave, nextId, readSaves, toCode, type Round, type Save } from "../god-saves";
+import { askToLoad, branchAt, dropSave, fromCode, keepSave, nextId, readSaveFile, readSaves, saveFileName, saveFileText, toCode, type Round, type Save } from "../god-saves";
 import { FIRST_LAND_BIOME } from "../map/palette";
 import { pixelTexture } from "../map/view";
 import { getRequested } from "../settings";
@@ -53,6 +53,25 @@ export function setUp(world: World): Feature {
     askToLoad(sessionStorage, next);
     location.reload();
   }
+
+  // 1170: a save file dropped anywhere on the page loads that game.
+  document.addEventListener("dragover", (event) => {
+    if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+  });
+  document.addEventListener("drop", (event) => {
+    const file = event.dataTransfer?.files[0];
+    if (!file) return;
+    event.preventDefault();
+    void file.text().then((text) => {
+      const read = readSaveFile(text.slice(0, 200_000));
+      if (!read) {
+        say("That file is not a saved game from this version.");
+        show();
+        return;
+      }
+      load({ ...read, id: nextId(readSaves(localStorage)), world: read.world ?? `Seed ${read.seed}`, god: read.god ?? "A god from a file", rounds: [], from: 0 });
+    });
+  });
 
   // ---- Bar at the bottom ----
 
@@ -277,7 +296,15 @@ export function setUp(world: World): Feature {
         drop.textContent = "×";
         drop.setAttribute("aria-label", label);
       });
-      return make("div", { class: "god-save-row" }, go, one.id === save?.id ? make("span", { class: "god-here" }, "now") : drop);
+      // 1169: a game can be kept as a file on disk.
+      const file = make("button", { type: "button", class: "god-drop", "aria-label": `Save ${one.god} as a file`, title: "Save as a file" }, "↓");
+      file.addEventListener("click", () => {
+        const url = URL.createObjectURL(new Blob([saveFileText(one)], { type: "application/json" }));
+        const link = make("a", { href: url, download: saveFileName(one) });
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+      return make("div", { class: "god-save-row" }, go, file, one.id === save?.id ? make("span", { class: "god-here" }, "now") : drop);
     });
     const input = make("input", { type: "text", "aria-label": "Game code", placeholder: "Paste a game code", "data-key": "code", spellcheck: "false" });
     const form = make("form", { class: "god-code" }, input, make("button", { type: "submit", class: "god-chip" }, "Load"));
