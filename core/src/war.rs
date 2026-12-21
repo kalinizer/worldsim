@@ -67,6 +67,7 @@ impl History {
             * edge.min(2.5)
             * if rival { 2.6 } else { 0.5 }
             * self.will_to_fight(attacker, defender)
+            * (1.0 + 1.5 * self.rivalry_heat(attacker, defender))
             * self.envoys_war_odds(attacker, defender);
         if self.dice.war.chance(odds) && !self.envoys_talk_down(attacker, defender) {
             self.declare_war(attacker, defender);

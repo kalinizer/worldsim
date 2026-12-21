@@ -193,6 +193,8 @@ impl History {
         }
         aim -= (f64::from(pact.border) / 60.0).min(0.25);
         aim += self.leaning(key.0, key.1);
+        // An old feud poisons even a quiet border.
+        aim -= 0.3 * self.rivalry_heat(key.0, key.1);
         let change = 0.02 * (aim - pact.warmth) + self.dice.diplomacy.range(-0.045, 0.045);
         let (warmth, now) = ((pact.warmth + change).clamp(-1.0, 1.0), pact.status);
         let in_touch = pact.border > 0;
