@@ -109,8 +109,28 @@ export interface Sources {
   fertility?: Uint8Array;
   /** Alliances, unions and coalitions. Only the alliances mode reads them. */
   blocs?: ReadonlyMap<number, Bloc>;
+  /** 0694: realms locked in a rivalry with another realm now. Only the alliances mode reads them. */
+  rivals?: ReadonlySet<number>;
   /** Armies in the field now. Only the military mode reads them; empty for the past. */
   armies?: readonly Army[];
+}
+
+/** The paint group for rival realms outside any bloc; bloc ids never reach it. */
+export const RIVAL_GROUP = 65_535;
+
+/** 0694: realms in a rivalry at or above this tension show as rivals. */
+export const RIVAL_LEVEL = 0.4;
+
+/** 0694: every realm in a rival pair whose tension is at least `RIVAL_LEVEL`. */
+export function rivalsOf(tensions: readonly { civ: number; other: number; level: number }[]): Set<number> {
+  const out = new Set<number>();
+  for (const t of tensions) {
+    if (t.other !== 0 && t.level >= RIVAL_LEVEL) {
+      out.add(t.civ);
+      out.add(t.other);
+    }
+  }
+  return out;
 }
 
 /** 0666: how hard each realm is fighting, from its armies in the field. */
@@ -193,10 +213,14 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
       }
     } else if (sides) {
       const bloc = sides.get(owner);
+      const rival = owner !== 0 && (s.rivals?.has(owner) ?? false);
       if (bloc !== undefined) {
         const lord = civs(s, owner)?.overlord ?? 0;
         [group, base, alpha] = [bloc, color(bloc), FOLK_ALPHA];
         if (lord) hatch = color(civs(s, lord)?.color ?? 0);
+        else if (rival) hatch = pack(WAR);
+      } else if (rival) {
+        [group, base, alpha] = [RIVAL_GROUP, pack(WAR), FOLK_ALPHA];
       }
     } else if (might) {
       const step = might.get(owner) ?? 0;
@@ -315,13 +339,16 @@ export function legendFor(mode: ModeName, s: Sources): Legend {
       if (bloc !== undefined) land.set(bloc, (land.get(bloc) ?? 0) + 1);
     }
     const sorted = [...land].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-    if (sorted.length === 0) return { mode, title, rows: [], more: null, note: "No realms stand together in an alliance yet." };
+    const rivalRow: LegendRow[] = s.rivals?.size ? [{ group: RIVAL_GROUP, label: "Rivals", color: hex(pack(WAR)), share: null, detail: "red stripes in a bloc" }] : [];
+    if (sorted.length === 0) {
+      return { mode, title, rows: rivalRow, more: null, note: "No realms stand together in an alliance yet." };
+    }
     const top = sorted.slice(0, BIGGEST);
     const rest = sorted.slice(BIGGEST).reduce((a, [, n]) => a + n, 0);
     const pct = shares([...top.map(([, n]) => n), ...(rest > 0 ? [rest] : [])]);
     const rows = top.map(([id], i): LegendRow => ({ group: id, label: s.blocs?.get(id)?.name ?? "A bloc", color: hex(color(id)), share: pct[i]! }));
     const more = sorted.length > BIGGEST ? { count: sorted.length - BIGGEST, share: pct[top.length]! } : null;
-    return { mode, title: "Alliances, share of the land held", rows, more, note: "Striped land belongs to a puppet of the bloc." };
+    return { mode, title: "Alliances, share of the land held", rows: [...rows, ...rivalRow], more, note: "Striped land belongs to a puppet of the bloc." };
   }
   if (mode === "military") {
     const might = mightSteps(s.armies ?? []);

@@ -4,7 +4,7 @@ import type { Army } from "../contract";
 import { pixelTexture } from "../map/view";
 import { FIRST_LAND_BIOME } from "../map/palette";
 import { dot, make } from "../ui/dom";
-import { fertilitySteps, fillPaint, legendFor, MODE_LABEL, MODES, type Legend, type ModeName, type Sources } from "./map-modes-data";
+import { fertilitySteps, fillPaint, rivalsOf, legendFor, MODE_LABEL, MODES, type Legend, type ModeName, type Sources } from "./map-modes-data";
 import { makePaint, RegionPainter } from "./map-modes-paint";
 import { paintPlates } from "./plates-paint";
 import "./map-modes.css";
@@ -81,6 +81,7 @@ export function setUp(world: World): Feature {
 
   let mode: ModeName | null = null;
   let armies: readonly Army[] = [];
+  let rivals: ReadonlySet<number> = new Set();
   let last: View | null = null;
   let lastLegend = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -90,6 +91,7 @@ export function setUp(world: World): Feature {
     fertility,
     blocs: world.store.blocs,
     armies: view.live ? armies : [],
+    rivals: view.live ? rivals : new Set(),
   });
 
   function place(): void {
@@ -185,6 +187,7 @@ export function setUp(world: World): Feature {
   return {
     frame(changes) {
       if (changes?.armies) armies = changes.armies;
+      if (changes) rivals = rivalsOf(changes.story.tensions);
     },
     draw(view) {
       last = view;
