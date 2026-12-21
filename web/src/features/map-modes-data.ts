@@ -4,11 +4,11 @@ import { DEV_WORDS } from "../ui/text";
 import { type RegionPaint } from "./map-modes-paint";
 import { EDGE_COLORS, PULL, PUSH, SLIDE } from "./plates-paint";
 
-export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "fertility", "languages", "alliances", "military", "weather", "plates"] as const;
+export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "fertility", "languages", "alliances", "military", "weather", "migration", "plates"] as const;
 export type ModeName = (typeof MODES)[number];
 export const MODE_LABEL: Record<ModeName, string> = {
   religion: "Religion", peoples: "Peoples", wealth: "Wealth", development: "Development", population: "Population",
-  government: "Government", age: "Age", fertility: "Fertility", languages: "Languages", alliances: "Alliances", military: "Military", weather: "Weather", plates: "Plates",
+  government: "Government", age: "Age", fertility: "Fertility", languages: "Languages", alliances: "Alliances", military: "Military", weather: "Weather", migration: "Migration", plates: "Plates",
 };
 /** 0552: one civ color per government code, in `GOVERNMENTS` order. */
 export const GOVERNMENT_COLORS = [3, 1, 6, 11, 5, 2, 9].map((i) => parseInt(CIV_COLORS[i]![0].slice(1), 16));
@@ -113,6 +113,8 @@ export interface Sources {
   rivals?: ReadonlySet<number>;
   /** Armies in the field now. Only the military mode reads them; empty for the past. */
   armies?: readonly Army[];
+  /** 0739: regions people left (1) or moved to (2) in recent migrations. Only the migration mode reads them. */
+  flows?: ReadonlyMap<number, number>;
 }
 
 /** The paint group for rival realms outside any bloc; bloc ids never reach it. */
@@ -149,6 +151,22 @@ export function weatherStep(state: number): number {
 }
 
 /** 0666: how hard each realm is fighting, from its armies in the field. */
+/** 0739: how many years of migrations the migration mode shows. */
+export const FLOW_YEARS = 60;
+export const FLOW_WORDS = ["People left", "People arrived"];
+export const FLOW_COLORS = [pack(CIV_COLORS[2][0]), pack(CIV_COLORS[5][0])];
+
+/** 0739: regions people left and regions they moved to, from migrations as `{ from, to }`, newest first.
+ * A region both left and reached keeps the newest. */
+export function flowSteps(moves: readonly { from: number; to: number }[]): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const { from, to } of moves) {
+    if (!out.has(from)) out.set(from, 1);
+    if (!out.has(to)) out.set(to, 2);
+  }
+  return out;
+}
+
 export const MIGHT_WORDS = ["Skirmishing", "Light", "Steady", "Heavy", "Overwhelming"];
 export const MIGHT_COLORS = MIGHT_WORDS.map((_, i) => mix(pack(CIV_COLORS[0][0]), pack(WAR), (i + 1) / MIGHT_WORDS.length));
 
@@ -240,6 +258,9 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
     } else if (mode === "weather") {
       const step = weatherStep(lands.state[r] ?? 0);
       if (step > 0) [group, base, alpha] = [step, WEATHER[step - 1]!.color, WEALTH_ALPHA];
+    } else if (mode === "migration") {
+      const step = s.flows?.get(r) ?? 0;
+      if (step > 0) [group, base, alpha] = [step, FLOW_COLORS[step - 1]!, WEALTH_ALPHA];
     } else if (might) {
       const step = might.get(owner) ?? 0;
       if (step > 0) [group, base, alpha] = [step, MIGHT_COLORS[step - 1]!, WEALTH_ALPHA];
@@ -377,6 +398,14 @@ export function legendFor(mode: ModeName, s: Sources): Legend {
     const rows = WEATHER.map((w, i): LegendRow => ({ group: i + 1, label: w.label, color: hex(w.color), share: null, detail: counts[i] ? `${counts[i]} ${counts[i] === 1 ? "region" : "regions"}` : "none now" }));
     const any = counts.some((n) => n > 0);
     return { mode, title: "Weather on the land now", rows, more: null, note: any ? null : "Fair weather everywhere this year." };
+  }
+  if (mode === "migration") {
+    const flows = s.flows ?? new Map<number, number>();
+    if (flows.size === 0) return { mode, title, rows: [], more: null, note: `No great migrations in the last ${FLOW_YEARS} years.` };
+    const counts = [0, 0];
+    for (const step of flows.values()) counts[step - 1]!++;
+    const rows = FLOW_WORDS.map((label, i): LegendRow => ({ group: i + 1, label, color: hex(FLOW_COLORS[i]!), share: null, detail: `${counts[i]} ${counts[i] === 1 ? "region" : "regions"}` }));
+    return { mode, title: `Migrations of the last ${FLOW_YEARS} years`, rows, more: null, note: null };
   }
   if (mode === "military") {
     const might = mightSteps(s.armies ?? []);

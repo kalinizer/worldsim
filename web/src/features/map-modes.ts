@@ -4,7 +4,8 @@ import type { Army } from "../contract";
 import { pixelTexture } from "../map/view";
 import { FIRST_LAND_BIOME } from "../map/palette";
 import { dot, make } from "../ui/dom";
-import { fertilitySteps, fillPaint, rivalsOf, legendFor, MODE_LABEL, MODES, type Legend, type ModeName, type Sources } from "./map-modes-data";
+import { FLOW_YEARS, fertilitySteps, fillPaint, flowSteps, rivalsOf, legendFor, MODE_LABEL, MODES, type Legend, type ModeName, type Sources } from "./map-modes-data";
+import { recentStreams, regionIndex } from "./migrations-logic";
 import { makePaint, RegionPainter } from "./map-modes-paint";
 import { paintPlates } from "./plates-paint";
 import "./map-modes.css";
@@ -80,6 +81,7 @@ export function setUp(world: World): Feature {
   const shown: { key: string; shares: HTMLElement[] } = { key: "", shares: [] };
 
   let mode: ModeName | null = null;
+  const places = regionIndex(world.info.regions);
   let armies: readonly Army[] = [];
   let rivals: ReadonlySet<number> = new Set();
   let last: View | null = null;
@@ -92,6 +94,7 @@ export function setUp(world: World): Feature {
     blocs: world.store.blocs,
     armies: view.live ? armies : [],
     rivals: view.live ? rivals : new Set(),
+    flows: mode === "migration" ? flowSteps(recentStreams(world.store.events, view.moment.year, places, FLOW_YEARS)) : undefined,
   });
 
   function place(): void {

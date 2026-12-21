@@ -34,3 +34,14 @@ describe("migration streams (0729)", () => {
     }
   });
 });
+
+describe("migration map mode (0739)", () => {
+  it("marks the lands people left and the lands they reached, newest first", async () => {
+    const { flowSteps, legendFor } = await import("../src/features/map-modes-data");
+    const flows = flowSteps([{ from: 3, to: 1 }, { from: 1, to: 2 }]);
+    expect([...flows.entries()].sort()).toEqual([[1, 2], [2, 2], [3, 1]]);
+    const base = { lands: { state: new Uint8Array(4) }, civs: new Map(), faiths: new Map(), folks: new Map(), year: 100 } as never;
+    expect(legendFor("migration", { ...(base as object), flows } as never).rows.map((r) => r.detail)).toEqual(["1 region", "2 regions"]);
+    expect(legendFor("migration", { ...(base as object), flows: new Map() } as never).note).toMatch(/No great migrations/);
+  });
+});

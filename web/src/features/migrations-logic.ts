@@ -48,12 +48,12 @@ export function migrationOf(event: Pick<HistoryEvent, "id" | "year" | "type" | "
 }
 
 /** Migrations of the last `STREAM_YEARS` years before `year`, newest first. */
-export function recentStreams(events: readonly Pick<HistoryEvent, "id" | "year" | "type" | "region" | "text">[], year: number, index: readonly { id: number; name: string }[]): Stream[] {
+export function recentStreams(events: readonly Pick<HistoryEvent, "id" | "year" | "type" | "region" | "text">[], year: number, index: readonly { id: number; name: string }[], years = STREAM_YEARS): Stream[] {
   const out: Stream[] = [];
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
     if (event.year > year) continue;
-    if (year - event.year >= STREAM_YEARS) break;
+    if (year - event.year >= years) break;
     const stream = migrationOf(event, index);
     if (stream) out.push(stream);
   }
