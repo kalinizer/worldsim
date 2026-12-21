@@ -534,7 +534,7 @@ impl History {
         why: &str,
     ) -> Option<u32> {
         let event = self.report_living(kind, civs, region, major, texts)?;
-        self.set_why(cause, why);
+        self.set_why(event, cause, why);
         Some(event)
     }
 

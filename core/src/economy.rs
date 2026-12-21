@@ -247,6 +247,7 @@ impl EconomyState {
         }
         hasher.bytes(&self.marks);
         hasher.f64(self.seen);
+        hasher.u32(self.books.len() as u32);
         for b in &self.books {
             hasher.f64(b.dip);
             hasher.i32(b.shame_until);
@@ -529,7 +530,6 @@ impl History {
     }
 
     /// Whether a region holds a good that people already know about.
-    #[allow(dead_code)] // Used by learning.rs once it is merged.
     pub fn has_good(&self, region: u16, good: Good) -> bool {
         let code = good as u8 + 1;
         self.visible(good)

@@ -566,7 +566,7 @@ impl History {
                 _ => "a rich realm could pay for it",
             }
         };
-        self.set_why(0, why);
+        self.set_why(event_id, 0, why);
         if bridge {
             if great && !self.works.first_bridge {
                 self.works.first_bridge = true;
@@ -1079,8 +1079,8 @@ impl History {
                 format!("The failure of *{name}* drowned about {dead} people of *{holder}*."),
                 format!("*{name}* gave way. About {dead} people of *{holder}* died in the flood."),
             ];
-            self.narrate(event::DISASTER, &[civ], region, true, lines);
-            self.set_why(0, "the old works had not been kept up");
+            let event = self.narrate(event::DISASTER, &[civ], region, true, lines);
+            self.set_why(event, 0, "the old works had not been kept up");
         }
     }
 

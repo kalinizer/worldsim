@@ -241,6 +241,8 @@ pub struct Gods {
 #[derive(Serialize)]
 struct State<'a> {
     flags: (u8, u8, u8, i32, u8, bool, i32, u32, i32),
+    /// Ids of the next prayer and offer, and of the requests done and under way.
+    counters: (u32, u32, u32, Option<u32>),
     gods: &'a [God],
     soul: &'a Soul,
     boons: &'a [Boon],
@@ -283,6 +285,7 @@ impl Gods {
                 self.broken_pacts,
                 self.last_kindness,
             ),
+            counters: (self.next_prayer, self.next_offer, self.asked, self.asking),
             gods: &self.gods,
             soul: &self.soul,
             boons: &self.boons,
@@ -814,4 +817,43 @@ fn soul_push(soul: &Soul) -> Push {
     push.learning += 0.10 * soul[soul::CURIOSITY];
     push.stability -= 0.02 * soul[soul::CURIOSITY];
     push
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::World;
+
+    fn history(seed: u32) -> History {
+        let mut namer = Namer::new(Rng::new(seed, Stream::Names));
+        namer.world();
+        let world = World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer);
+        History::new(seed, world, namer)
+    }
+
+    fn hash(history: &History) -> String {
+        let mut hasher = StateHasher::new();
+        history.hash(&mut hasher);
+        hasher.finish_hex()
+    }
+
+    /// Every counter the gods keep must be part of the hash.
+    #[test]
+    fn gods_counters_are_hashed() {
+        let mut history = history(42);
+        let civ = history.alive[0];
+        assert!(history.wake_gods(civ, 0));
+        type Change = fn(&mut Gods);
+        let changes: [(&str, Change); 4] = [
+            ("next prayer", |gods| gods.next_prayer += 1),
+            ("next offer", |gods| gods.next_offer += 1),
+            ("asked", |gods| gods.asked += 1),
+            ("asking", |gods| gods.asking = Some(1)),
+        ];
+        for (what, change) in changes {
+            let before = hash(&history);
+            change(history.gods.as_mut().unwrap());
+            assert_ne!(before, hash(&history), "{what} must be hashed");
+        }
+    }
 }

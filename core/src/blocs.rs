@@ -161,6 +161,7 @@ impl Default for BlocState {
 impl BlocState {
     pub fn hash(&self, hasher: &mut StateHasher) {
         hash_records(&self.blocs, hasher);
+        hasher.u32(self.plans.len() as u32);
         for plan in &self.plans {
             hasher.i32(plan.until);
             hasher.u16(plan.giant);
@@ -170,6 +171,7 @@ impl BlocState {
             hasher.i32(war.started);
             hasher.i32(war.ends);
             for side in &war.sides {
+                hasher.u32(side.len() as u32);
                 for &civ in side {
                     hasher.u16(civ);
                 }
@@ -189,34 +191,42 @@ impl BlocState {
         for camp in self.camps {
             hasher.u16(camp);
         }
+        hasher.u32(self.cool.len() as u32);
         for (&civ, &year) in &self.cool {
             hasher.u16(civ);
             hasher.i32(year);
         }
+        hasher.u32(self.nuclear.len() as u32);
         for &civ in &self.nuclear {
             hasher.u16(civ);
         }
+        hasher.u32(self.fallout.len() as u32);
         for fallout in &self.fallout {
             hasher.u16(fallout.region);
             hasher.i32(fallout.until);
             hasher.bytes(&[u8::from(fallout.core)]);
         }
+        hasher.u32(self.grudges.len() as u32);
         for grudge in &self.grudges {
             hasher.u16(grudge.civ);
             hasher.i32(grudge.until);
+            hasher.u32(grudge.with.len() as u32);
             for &civ in &grudge.with {
                 hasher.u16(civ);
             }
         }
+        hasher.u32(self.puppets.len() as u32);
         for puppet in &self.puppets {
             hasher.u16(puppet.civ);
             hasher.u16(puppet.lord);
             hasher.i32(puppet.until);
         }
+        hasher.u32(self.called.len() as u32);
         for (&civ, &until) in &self.called {
             hasher.u16(civ);
             hasher.i32(until);
         }
+        hasher.u32(self.guarantees.len() as u32);
         for guarantee in &self.guarantees {
             hasher.u16(guarantee.patron);
             hasher.u16(guarantee.client);
@@ -224,6 +234,7 @@ impl BlocState {
             hasher.i32(guarantee.until);
             hasher.u32(guarantee.event);
         }
+        hasher.u32(self.guarantee_rest.len() as u32);
         for (&(patron, client), &year) in &self.guarantee_rest {
             hasher.u16(patron);
             hasher.u16(client);

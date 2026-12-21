@@ -374,7 +374,7 @@ impl History {
     ) -> u32 {
         let event = self.speak(civs, region, major, odds, text);
         if event != 0 {
-            self.set_why(cause, why);
+            self.set_why(event, cause, why);
         }
         event
     }
