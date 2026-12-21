@@ -122,6 +122,9 @@ pub struct StoryState {
     festivals: BTreeMap<u16, i32>,
     /// 0499: faiths whose calendar has been told, counted like `faiths_seen`.
     calendars_seen: usize,
+    /// 0824: great realms that fell, with the year and their old seat, waiting for the news to
+    /// travel to far lands.
+    rumors: Vec<(u16, i32, u16)>,
     /// 0814: realms that nearly fell and held on: the year of their last stand and their peak lands then.
     near_falls: BTreeMap<u16, (i32, u32)>,
     /// 0816: the year each great realm was last at war, or was founded.
@@ -396,6 +399,7 @@ impl History {
         self.story_hoards(&ranks);
         self.story_peace_and_parades(&ranks);
         self.story_near_falls();
+        self.story_rumors(&ranks);
         self.story_fields();
         self.story_relations();
         self.story_tension();
@@ -724,6 +728,13 @@ impl History {
             .collect();
         for id in ended {
             self.story_obituary(id);
+            // 0824: the fall of a great realm reaches far lands later, as a rumor.
+            if let Some(track) = self.story.civs.get(&id)
+                && track.peak_regions >= 15
+            {
+                let seat = self.civ(id).home;
+                self.story.rumors.push((id, year, seat));
+            }
             self.story.civs.remove(&id);
         }
     }
@@ -2019,6 +2030,51 @@ impl History {
             12,
             line,
         );
+    }
+
+    /// 0824: news of a great realm's fall reaches the greatest realm on another landmass 8 to 40
+    /// years late, and a little wrong. Story layer only.
+    fn story_rumors(&mut self, ranks: &[u16]) {
+        let year = self.year;
+        let pending = std::mem::take(&mut self.story.rumors);
+        for (fallen, when, seat) in pending {
+            let delay = 8 + (mix(&[u64::from(self.seed), u64::from(fallen), 0x824]) % 33) as i32;
+            if year - when < delay {
+                self.story.rumors.push((fallen, when, seat));
+                continue;
+            }
+            let far = self.world.regions[seat as usize].landmass;
+            let Some(&hearer) = ranks
+                .iter()
+                .take(12)
+                .find(|&&civ| self.world.regions[self.civ(civ).home as usize].landmass != far)
+            else {
+                continue;
+            };
+            let (old, who) = (self.civ(fallen).name.clone(), self.civ(hearer).name.clone());
+            const TWISTS: [&str; 4] = [
+                "swallowed by the sea",
+                "struck down by its own gods",
+                "burned in a single night",
+                "betrayed by its own king",
+            ];
+            let twist =
+                TWISTS[(mix(&[u64::from(self.seed), u64::from(hearer), when as u64]) % 4) as usize];
+            let line = self.story_say(
+                "rumor",
+                &format!("[Travelers brought *{who}* word that far *{old}* had been {twist}; it had in truth fallen {} years before.|In *{who}* it was told that distant *{old}* had been {twist}. The news was {} years old, and not quite right.]", year - when, year - when),
+            );
+            self.story_note(
+                note_kind::LEGEND,
+                &[hearer, fallen],
+                self.civ(hearer).home,
+                &[],
+                0,
+                0,
+                13,
+                line,
+            );
+        }
     }
 
     /// 0814: what nearly happened. When a realm that held on after a last stand grows back to a
