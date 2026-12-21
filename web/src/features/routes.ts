@@ -102,7 +102,8 @@ export function setUp(world: World): Feature {
       open.filter(({ kind }) => kind !== ROUTE.air).map((route) => ({ cells: pathOf(route), model: route.kind === ROUTE.sea ? "wake" : route.kind === ROUTE.rail ? "rail" : route.kind === ROUTE.highway ? "highway" : "road" })),
     );
     lines.texture.destroy(true);
-    lines.texture = pixelTexture(paintLines(open, new Map(open.map((r) => [r.id, pathOf(r)])), info.width, info.height), info.width, info.height);
+    const river = (x: number, y: number): boolean => ((world.cells.flags[y * info.width + (((x % info.width) + info.width) % info.width)] ?? 0) & 1) !== 0;
+    lines.texture = pixelTexture(paintLines(open, new Map(open.map((r) => [r.id, pathOf(r)])), info.width, info.height, river), info.width, info.height);
   }
 
   function rebuild(): void {

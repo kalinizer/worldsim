@@ -8,6 +8,7 @@ const THATCH = rgb("#DCC793");
 const STONE = rgb("#8E8476");
 const DARK_STONE = rgb("#635C53");
 const FOAM = rgb(COAST_FOAM);
+const TIMBER = rgb("#894A20");
 
 /** Cells per second for caravan, sea, rail, highway and air. */
 export const SPEED = [1.2, 2.4, 7, 5, 9] as const;
@@ -71,7 +72,20 @@ export function lineKey(routes: readonly Route[]): string {
 }
 
 /** Paints all lines into one RGBA picture. Pixels are opaque and overwrite each other, so shared stretches stay equal. */
-export function paintLines(routes: readonly Route[], paths: ReadonlyMap<number, Cell[]>, width: number, height: number) {
+/** 0229: the cells where a land route crosses a river, each with the way the river runs under
+ * it: "flat" when the road runs east and west, so the bridge rails go above and below. */
+export function bridgeCells(path: readonly Cell[], river: (x: number, y: number) => boolean): { at: Cell; flat: boolean }[] {
+  const out: { at: Cell; flat: boolean }[] = [];
+  path.forEach(([x, y], i) => {
+    if (!river(x, y)) return;
+    const next = path[Math.min(i + 1, path.length - 1)]!;
+    const before = path[Math.max(i - 1, 0)]!;
+    out.push({ at: [x, y], flat: Math.abs(next[0] - before[0]) >= Math.abs(next[1] - before[1]) });
+  });
+  return out;
+}
+
+export function paintLines(routes: readonly Route[], paths: ReadonlyMap<number, Cell[]>, width: number, height: number, river?: (x: number, y: number) => boolean) {
   const pixels = new Uint8Array(width * height * 4);
   const put = (x: number, y: number, color: readonly number[]): void => {
     if (y < 0 || y >= height) return;
@@ -93,6 +107,18 @@ export function paintLines(routes: readonly Route[], paths: ReadonlyMap<number, 
           put(flat ? x : x + 1, flat ? y + 1 : y, STONE);
         }
       });
+    }
+  }
+  // 0229: bridges where land routes cross rivers: timber for trails, stone for rail and roads.
+  if (river) {
+    for (const route of routes) {
+      if (route.kind === 1 || route.kind === 4) continue;
+      const deck = route.kind === 0 ? TIMBER : STONE;
+      for (const { at: [x, y], flat } of bridgeCells(paths.get(route.id) ?? [], river)) {
+        put(x, y, deck);
+        put(flat ? x : x - 1, flat ? y - 1 : y, DARK_STONE);
+        put(flat ? x : x + 1, flat ? y + 1 : y, DARK_STONE);
+      }
     }
   }
   return pixels;
