@@ -1,6 +1,7 @@
 import { SPIRAL } from "../story-book";
 import type { Civ, CivDetail, HistoryEvent, Lands, Relation } from "../contract";
 import type { Store } from "../store";
+import { learningOf } from "./civ-learning";
 import { formatYear } from "../year";
 import { TRADITIONS } from "../map/deep/traditions";
 import { dot, element, make, refill } from "./dom";
@@ -54,7 +55,7 @@ export class CivPanel {
       civ.endedYear === null
         ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}${civ.golden ? " · Golden age" : ""}`
         : `Ended ${formatYear(civ.endedYear)}`;
-    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#treasury(civ, detail), ...this.#events(civ, detail), ...this.#relations(detail));
+    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#treasury(civ, detail), ...this.#learning(civ), ...this.#events(civ, detail), ...this.#relations(detail));
   }
 
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
@@ -237,6 +238,23 @@ export class CivPanel {
         make("span", { class: "caption" }, `${civ.endedYear !== null ? "At the end" : "Now"} ${purseText(last)}`),
       ),
     ];
+  }
+
+  /** 0377: what the realm learned, and when. */
+  #learning(civ: Civ): HTMLElement[] {
+    const learned = learningOf(this.#store.events, civ.id);
+    if (learned.length === 0) return [];
+    const rows = learned.map((event) => {
+      const row = make(
+        "button",
+        { type: "button", class: "key-event", "data-key": `learned-${event.id}`, title: "Show on the map" },
+        make("span", { class: "caption when" }, formatYear(event.year)),
+        eventText(event.text),
+      );
+      row.addEventListener("click", () => this.#actions.jump(event.region));
+      return make("li", {}, row);
+    });
+    return [heading("What it learned", make("span", { class: "caption brass" }, plural(learned.length, "step"))), make("ol", { class: "timeline" }, ...rows)];
   }
 
   #events(civ: Civ, detail: CivDetail): HTMLElement[] {
