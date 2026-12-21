@@ -15,6 +15,7 @@
   --sky: #5ea1d0;
   --rival: #7a2c3c;
   --paper: #f3ecdd;
+  --ink: #2a2620;
   --ocean-deep: #2f4b5a;
   --sans: "Instrument Sans", system-ui, sans-serif;
   --serif: "EB Garamond", Georgia, serif;
@@ -1448,3 +1449,28 @@ body.reading #chronicle h3 { font-size: 15px; }
 
 /* 0033: the month beside the year, only close to a town. */
 .time .month { color: var(--text-secondary); font-style: italic; }
+
+/* 0873: the chronicle as an old printed page in sepia, for screenshots. */
+body.book #chronicle {
+  background: color-mix(in srgb, var(--paper) 86%, var(--brass));
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+body.book #chronicle .log-row,
+body.book #chronicle h3,
+body.book #chronicle .year { color: var(--ink); }
+body.book #chronicle .log-row::first-letter { font-size: 1.3em; }
+
+/* 0926: watch party: the map clear, the chronicle in large type down the right, the rest put away. */
+body.party #ticker,
+body.party #civ-panel,
+body.party #tools,
+body.party #modes,
+body.party .zoom,
+body.party .speed { display: none; }
+body.party #chronicle {
+  left: auto;
+  right: 24px;
+  width: min(36vw, 100vw - 48px);
+}
+body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }

@@ -1,4 +1,5 @@
 import type { HistoryEvent } from "../contract";
+import { nextReading, type Reading, readingClasses, readingLabel } from "./reading-logic";
 import { EVENT_COLORS } from "../map/palette";
 import type { Store } from "../store";
 import { centuryOf, formatCentury, formatYear } from "../year";
@@ -71,11 +72,15 @@ export class Chronicle {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
     // 0858: reading mode: the log in large serif type in the middle, the map dimmed behind it.
+    // 0873 and 0926: further presses give an old book page, then a watch party layout.
     const reading = element("reading-mode");
+    let mode: Reading = "off";
     reading.addEventListener("click", () => {
-      const on = !document.body.classList.contains("reading");
-      document.body.classList.toggle("reading", on);
-      reading.setAttribute("aria-pressed", String(on));
+      mode = nextReading(mode);
+      document.body.classList.remove("reading", "book", "party");
+      document.body.classList.add(...readingClasses(mode));
+      reading.setAttribute("aria-pressed", String(mode !== "off"));
+      reading.textContent = readingLabel(mode);
     });
     this.#scroll.addEventListener("scroll", () => {
       const { scrollTop, clientHeight, scrollHeight } = this.#scroll;
