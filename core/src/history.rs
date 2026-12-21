@@ -1032,17 +1032,27 @@ impl History {
     }
 
     /// 0587: a court of three for the realm's ruler: a chancellor, the general who leads its
-    /// armies (or a marshal) and a high priest where it has a faith. The names come from the
+    /// armies (or a marshal) and a high priest where it has a faith. 0539: a tribe has a council of
+    /// three elders instead. The names come from the
     /// realm's culture and stay the same for one reign. Reporting only.
     fn court_of(&self, id: u16) -> Vec<String> {
         let civ = self.civ(id);
-        if civ.ended.is_some() || civ.stage == stage::TRIBE || civ.ruler == 0 {
+        if civ.ended.is_some() {
             return Vec::new();
         }
         let seed = (crate::story::mix(&[u64::from(self.seed), u64::from(id), u64::from(civ.ruler)])
             & 0xffff_ffff) as u32;
         let mut namer =
             crate::names::Namer::new(crate::rng::Rng::new(seed, crate::rng::Stream::Names));
+        // 0539: a tribe is led by a council of three elders, named the same way.
+        if civ.stage == stage::TRIBE {
+            return (0..3)
+                .map(|_| format!("Elder {}", namer.person(civ.culture)))
+                .collect();
+        }
+        if civ.ruler == 0 {
+            return Vec::new();
+        }
         let mut court = vec![format!("Chancellor {}", namer.person(civ.culture))];
         let general = self.general_of(id);
         match self.persons.get(general as usize).filter(|_| general != 0) {

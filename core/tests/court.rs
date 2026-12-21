@@ -1,4 +1,5 @@
-//! 0587: a realm's court has names, which stay the same through one reign.
+//! 0587, 0539: a realm's court, or a tribe's council of elders, has names that stay the same
+//! through one reign.
 
 use serde_json::Value;
 use world_sim_core::Sim;
@@ -14,7 +15,7 @@ fn courts_have_names_for_a_reign() {
             ids.insert(civ["id"].as_u64().unwrap() as u16);
         }
     }
-    let mut courts = 0;
+    let (mut courts, mut elders) = (0, 0);
     for &id in &ids {
         let first: Value = serde_json::from_str(&sim.civ_detail_json(id)).unwrap();
         if first.is_null() {
@@ -30,8 +31,15 @@ fn courts_have_names_for_a_reign() {
             continue;
         }
         courts += 1;
-        assert!(court[0].as_str().unwrap().starts_with("Chancellor "));
+        let first = court[0].as_str().unwrap();
+        if first.starts_with("Elder ") {
+            elders += 1;
+            assert_eq!(court.len(), 3, "three elders");
+            continue;
+        }
+        assert!(first.starts_with("Chancellor "), "{first}");
         assert!(court.len() <= 3);
     }
     assert!(courts >= 3, "realms with a court: {courts}");
+    assert!(elders >= 1, "tribes with elders: {elders}");
 }
