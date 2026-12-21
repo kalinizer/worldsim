@@ -33,6 +33,14 @@ const CHECK_EVERY: i32 = 4;
 /// A closed route does not come back for this long.
 const COOLING: i32 = 10;
 const TRAFFIC_EVERY: i32 = 20;
+/// Toll steps a frontier post may charge.
+const TOLL_STEPS: u8 = 3;
+/// Base years between changes to one post's toll.
+const TOLL_QUIET: i32 = 120;
+/// A land road needs this much traffic before a toll post is worth keeping.
+const TOLL_TRAFFIC: u8 = 2;
+/// Most stories told about posts: toll raises, border closures, reopenings.
+const POST_STORIES: [u8; 3] = [48, 20, 14];
 const DIRECTIONS: [(i32, i32); 8] = [
     (0, -1),
     (1, 0),
@@ -371,6 +379,23 @@ struct CivRoutes {
     shock_until: i32,
 }
 
+/// A toll station and border post on the roads between two realms.
+#[derive(Clone, Default)]
+struct Post {
+    /// The realm that keeps the post and takes the toll.
+    keeper: u16,
+    /// Toll in steps, 0 to `TOLL_STEPS`.
+    toll: u8,
+    /// Year the toll last changed.
+    since: i32,
+    /// Year the border last closed, for the slow return of trade after war.
+    closed: i32,
+    /// Whether the border is shut right now.
+    shut: bool,
+    /// Whether its closure was told, so the reopening can be told too.
+    told_closed: bool,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Why {
     Gone,
@@ -403,6 +428,10 @@ pub struct RouteState {
     rail_told: BTreeSet<u16>,
     /// Civs already told that their sea lanes carry containers.
     container_told: BTreeSet<u16>,
+    /// Toll posts by frontier, lower civ id first.
+    posts: BTreeMap<(u16, u16), Post>,
+    /// Stories told about posts: toll raises, border closures, reopenings.
+    post_stories: [u8; 3],
     firsts: u8,
     longest: u32,
     /// Events told: links, colonies, rails, cuts, long roads.
@@ -433,6 +462,8 @@ impl Default for RouteState {
             linked: BTreeSet::new(),
             rail_told: BTreeSet::new(),
             container_told: BTreeSet::new(),
+            posts: BTreeMap::new(),
+            post_stories: [0; 3],
             firsts: 0,
             longest: 120,
             told: [0; 5],
@@ -478,6 +509,17 @@ impl RouteState {
         }
         for &civ in &self.container_told {
             hasher.u16(civ);
+        }
+        for (&(a, b), post) in &self.posts {
+            hasher.u16(a);
+            hasher.u16(b);
+            hasher.u16(post.keeper);
+            hasher.bytes(&[post.toll, u8::from(post.shut), u8::from(post.told_closed)]);
+            hasher.i32(post.since);
+            hasher.i32(post.closed);
+        }
+        for told in self.post_stories {
+            hasher.u16(told.into());
         }
         hasher.u16(self.firsts.into());
         hasher.u32(self.longest);
@@ -535,6 +577,7 @@ impl History {
     pub fn keep_routes(&mut self) {
         self.routes.searches = 0;
         self.close_routes();
+        self.keep_tolls();
         if self.furthest >= age::ANCIENT {
             for civ in self.realms() {
                 if self.civ(civ).age >= age::ANCIENT
@@ -561,13 +604,26 @@ impl History {
         };
         let links = f64::from(mine.foreign);
         let containers = f64::from(mine.container);
+        // Tolls pay the realm that keeps the post and cost the one whose traders pass.
+        let (mut kept, mut paid) = (0.0, 0.0);
+        for (&(a, b), post) in &self.routes.posts {
+            if post.toll == 0 || post.shut {
+                continue;
+            }
+            if post.keeper == civ {
+                kept += f64::from(post.toll);
+            } else if a == civ || b == civ {
+                paid += f64::from(post.toll);
+            }
+        }
+        let net = (0.01 * kept - 0.01 * paid).clamp(-0.03, 0.03);
         Effect {
             stability: if self.year < mine.shock_until {
                 -0.08
             } else {
                 0.0
-            },
-            wealth: 1.0 + (0.04 * links).min(0.2) + (0.02 * containers).min(0.06),
+            } - 0.004 * paid,
+            wealth: (1.0 + (0.04 * links).min(0.2) + (0.02 * containers).min(0.06)) * (1.0 + net),
             learning: 1.0 + (0.016 * links).min(0.08),
             ..Effect::NONE
         }
@@ -659,6 +715,136 @@ impl History {
         }
     }
 
+    // ---- Tolls and borders ----
+
+    /// Posts tolls on the great roads, and shuts borders when war comes.
+    fn keep_tolls(&mut self) {
+        let year = self.year;
+        let dead: Vec<(u16, u16)> = self
+            .routes
+            .posts
+            .keys()
+            .copied()
+            .filter(|&(a, b)| !self.is_alive(a) || !self.is_alive(b))
+            .collect();
+        for key in dead {
+            self.routes.posts.remove(&key);
+        }
+        // The busiest land road over each frontier.
+        let mut busy: BTreeMap<(u16, u16), u8> = BTreeMap::new();
+        for &id in &self.routes.live {
+            let route = &self.routes.routes[id as usize];
+            if !matches!(
+                route.kind,
+                route_kind::CARAVAN | route_kind::RAIL | route_kind::HIGHWAY
+            ) {
+                continue;
+            }
+            let (a, b) = (
+                self.settlements[route.from as usize].civ,
+                self.settlements[route.to as usize].civ,
+            );
+            if a == 0 || b == 0 || a == b {
+                continue;
+            }
+            let best = busy.entry(pair(a, b)).or_insert(0);
+            *best = (*best).max(route.traffic);
+        }
+        // A realm worth taxing for keeps a post on a busy frontier.
+        for (&key, &traffic) in &busy {
+            if traffic < TOLL_TRAFFIC
+                || self.routes.posts.contains_key(&key)
+                || self.civ(key.0).age < age::MEDIEVAL
+                || self.civ(key.1).age < age::MEDIEVAL
+            {
+                continue;
+            }
+            let keeper = self.toll_keeper(key.0, key.1);
+            if keeper == 0 {
+                continue;
+            }
+            self.routes.posts.insert(
+                key,
+                Post {
+                    keeper,
+                    since: year,
+                    ..Post::default()
+                },
+            );
+        }
+        let keys: Vec<(u16, u16)> = self.routes.posts.keys().copied().collect();
+        let mut told = 0;
+        for key in keys {
+            let (a, b) = key;
+            let mut post = self.routes.posts[&key].clone();
+            let at_war = self.status_between(a, b) == status::WAR;
+            let mut changed = false;
+            if at_war && !post.shut {
+                post.shut = true;
+                post.closed = year;
+                changed = true;
+                if told < 2 && self.routes.post_stories[1] < POST_STORIES[1] {
+                    self.routes.post_stories[1] += 1;
+                    told += 1;
+                    post.told_closed = true;
+                    self.tell_border(a, b, false);
+                }
+            } else if !at_war && post.shut {
+                post.shut = false;
+                changed = true;
+                if post.told_closed && told < 2 && self.routes.post_stories[2] < POST_STORIES[2] {
+                    self.routes.post_stories[2] += 1;
+                    told += 1;
+                    post.told_closed = false;
+                    self.tell_border(a, b, true);
+                }
+            }
+            // Each post waits its turn, spread by id, and only busy roads are worth more.
+            let quiet = TOLL_QUIET + 20 * i32::from(post.toll) + i32::from((a * 7 + b * 3) % 40);
+            if !at_war
+                && post.toll < TOLL_STEPS
+                && busy.get(&key).is_some_and(|&t| t >= TOLL_TRAFFIC)
+                && self.civ(post.keeper).age >= age::MEDIEVAL
+                && year - post.since >= quiet
+                && told < 2
+                && self.routes.post_stories[0] < POST_STORIES[0]
+            {
+                post.toll += 1;
+                post.since = year;
+                self.routes.post_stories[0] += 1;
+                told += 1;
+                self.tell_toll(a, b, post.keeper, post.toll);
+                changed = true;
+            }
+            if changed {
+                self.routes.posts.insert(key, post);
+            }
+        }
+    }
+
+    /// Which realm keeps a frontier post: the stronger one, or the lower id on a tie.
+    fn toll_keeper(&self, a: u16, b: u16) -> u16 {
+        let realm = |id: u16| self.is_alive(id) && self.civ(id).stage > stage::TRIBE;
+        if !realm(a) || !realm(b) {
+            return 0;
+        }
+        let rank = |id: u16| {
+            let civ = self.civ(id);
+            (civ.stage, civ.knowledge, civ.wealth)
+        };
+        if rank(b) > rank(a) { b } else { a }
+    }
+
+    /// Where a realm's post stands: its capital if it still has one, else its home.
+    fn toll_region(&self, civ: u16) -> u16 {
+        let capital = self.civ(civ).capital;
+        if capital != 0 && self.settlements[capital as usize].ended.is_none() {
+            self.settlements[capital as usize].region
+        } else {
+            self.civ(civ).home
+        }
+    }
+
     /// A sea lane whose ports both belong to modern or later realms.
     fn container_route(&self, kind: u8, a: u16, b: u16) -> bool {
         kind == route_kind::SEA
@@ -672,7 +858,18 @@ impl History {
         let wealth = (self.civ(sa.civ).wealth + self.civ(sb.civ).wealth) / 2.0;
         let band = u8::from(wealth >= 30.0) + u8::from(wealth >= 300.0);
         let containers = u8::from(self.container_route(kind, a, b));
-        (1 + (sa.size + sb.size) / 5 + band + containers).clamp(1, 5)
+        let mut traffic = (1 + (sa.size + sb.size) / 5 + band + containers).clamp(1, 5);
+        // A dear toll sends some traders around the post, or keeps them home.
+        if sa.civ != sb.civ
+            && self
+                .routes
+                .posts
+                .get(&pair(sa.civ, sb.civ))
+                .is_some_and(|post| post.toll >= 2 && !post.shut)
+        {
+            traffic = traffic.saturating_sub(1).max(1);
+        }
+        traffic
     }
 
     fn worth(&self, a: u16, b: u16) -> u32 {
@@ -738,6 +935,13 @@ impl History {
             .closed
             .get(&(lo, hi, kind))
             .is_some_and(|&at| self.year - at < COOLING)
+        {
+            return true;
+        }
+        // A border post shut by war keeps the road quiet a while longer.
+        if let Some(post) = self.routes.posts.get(&(lo, hi))
+            && post.closed != 0
+            && self.year - post.closed < COOLING + 6
         {
             return true;
         }
@@ -1286,6 +1490,69 @@ impl History {
         let text = fit(&variants, id as usize);
         self.log(event::ECONOMY, &[ca, cb], region, false, text);
     }
+
+    /// Tells of a toll set or raised on a frontier.
+    fn tell_toll(&mut self, a: u16, b: u16, keeper: u16, toll: u8) {
+        let payer = if keeper == a { b } else { a };
+        let (na, nb) = (
+            format!("*{}*", self.civ(keeper).name),
+            format!("*{}*", self.civ(payer).name),
+        );
+        let region = self.toll_region(keeper);
+        let variants: Vec<String> = if toll == 1 {
+            vec![
+                format!("{na} set a toll on the road to {nb}, and every cart paid."),
+                format!("Border posts of {na} began to charge the traders of {nb}."),
+                format!("{na} taxed the caravans bound for {nb} at its frontier."),
+                format!("A toll station rose on the road between {na} and {nb}."),
+            ]
+        } else {
+            vec![
+                format!("{na} raised the toll on {nb} again, and merchants grumbled."),
+                format!("The border post of {na} grew dearer for the traders of {nb}."),
+                format!("Caravans to {nb} paid more at the border of {na}."),
+                format!("{na} raised its frontier toll, and goods from {nb} cost more."),
+            ]
+        };
+        let pick = (self.year.rem_euclid(variants.len() as i32) as usize + usize::from(keeper))
+            % variants.len();
+        let text = variants[pick].clone();
+        self.log(
+            event::ECONOMY,
+            &[keeper, payer],
+            region,
+            toll == TOLL_STEPS,
+            text,
+        );
+    }
+
+    /// Tells of a border shutting for war, or opening again.
+    fn tell_border(&mut self, a: u16, b: u16, open: bool) {
+        let (na, nb) = (
+            format!("*{}*", self.civ(a).name),
+            format!("*{}*", self.civ(b).name),
+        );
+        let region = self.toll_region(a);
+        let variants: Vec<String> = if open {
+            vec![
+                format!("{na} and {nb} reopened their border, and the tolls resumed."),
+                format!("The frontier between {na} and {nb} opened again after the war."),
+                format!("Traders crossed again between {na} and {nb} as the border reopened."),
+                format!("Peace reopened the road between {na} and {nb}."),
+            ]
+        } else {
+            vec![
+                format!("{na} closed the border with {nb} when war came."),
+                format!("The border posts between {na} and {nb} shut, and the roads emptied."),
+                format!("War shut the road between {na} and {nb} at the frontier posts."),
+                format!("{na} barred the frontier to {nb}, and no caravan passed."),
+            ]
+        };
+        let pick = (self.year.rem_euclid(variants.len() as i32) as usize + usize::from(a))
+            % variants.len();
+        let text = variants[pick].clone();
+        self.log(event::DIPLOMACY, &[a, b], region, false, text);
+    }
 }
 
 fn length_of(a: (u16, u16), b: (u16, u16)) -> u32 {
@@ -1294,7 +1561,11 @@ fn length_of(a: (u16, u16), b: (u16, u16)) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Sim, contract::route_kind};
+    use crate::{
+        Sim,
+        contract::{route_kind, stage},
+        diplomacy::pair,
+    };
 
     /// Sea routes stay on water between their first and last point.
     #[test]
@@ -1326,5 +1597,79 @@ mod tests {
             }
         }
         assert!(seen > 0, "no sea routes at all");
+    }
+
+    /// Posts stand between two living realms, and a toll pays its keeper,
+    /// costs the other realm and leaves the road quieter.
+    #[test]
+    fn tolls_stand_on_frontiers_and_shift_wealth() {
+        let mut sim = Sim::new(42);
+        let (mut richer, mut poorer, mut quieter) = (0, 0, 0);
+        for _ in 0..5_500 {
+            sim.tick();
+            let keys: Vec<(u16, u16)> = {
+                let h = &sim.history;
+                for (&(a, b), post) in &h.routes.posts {
+                    assert!(a < b, "post key out of order");
+                    // A realm that died later in this year is pruned next year.
+                    let gone = |id: u16| !h.is_alive(id) && h.civ(id).ended != Some(h.year);
+                    assert!(!gone(a) && !gone(b), "post of the dead");
+                    assert!(
+                        h.civ(a).stage > stage::TRIBE && h.civ(b).stage > stage::TRIBE,
+                        "post in the land of a tribe"
+                    );
+                    assert!(
+                        post.keeper == a || post.keeper == b,
+                        "post kept by a stranger"
+                    );
+                    assert!(post.toll <= super::TOLL_STEPS);
+                }
+                h.routes
+                    .posts
+                    .iter()
+                    .filter(|(_, post)| post.toll >= 2 && !post.shut)
+                    .map(|(&key, _)| key)
+                    .collect()
+            };
+            for key in keys {
+                let h = &sim.history;
+                let (toll, keeper) = (h.routes.posts[&key].toll, h.routes.posts[&key].keeper);
+                let payer = if keeper == key.0 { key.1 } else { key.0 };
+                let Some((kind, from, to)) = h.routes.live.iter().find_map(|&id| {
+                    let route = &h.routes.routes[id as usize];
+                    (matches!(
+                        route.kind,
+                        route_kind::CARAVAN | route_kind::RAIL | route_kind::HIGHWAY
+                    ) && pair(
+                        h.settlements[route.from as usize].civ,
+                        h.settlements[route.to as usize].civ,
+                    ) == key)
+                        .then_some((route.kind, route.from, route.to))
+                }) else {
+                    continue;
+                };
+                sim.history.routes.posts.get_mut(&key).unwrap().toll = 0;
+                let (kept_before, paid_before, busy_before) = (
+                    sim.history.routes_effect(keeper).wealth,
+                    sim.history.routes_effect(payer).wealth,
+                    sim.history.traffic_of(kind, from, to),
+                );
+                sim.history.routes.posts.get_mut(&key).unwrap().toll = toll;
+                let (kept, paid, busy) = (
+                    sim.history.routes_effect(keeper).wealth,
+                    sim.history.routes_effect(payer).wealth,
+                    sim.history.traffic_of(kind, from, to),
+                );
+                assert!(kept >= kept_before, "the keeper lost by tolling");
+                assert!(paid <= paid_before, "the trader gained by paying");
+                assert!(busy <= busy_before, "the tolled road was busier");
+                richer += usize::from(kept > kept_before);
+                poorer += usize::from(paid < paid_before);
+                quieter += usize::from(busy < busy_before);
+            }
+        }
+        assert!(richer > 0, "no toll ever paid its keeper");
+        assert!(poorer > 0, "no toll ever cost the other realm");
+        assert!(quieter > 0, "no toll ever emptied a road");
     }
 }
