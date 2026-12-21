@@ -35,6 +35,7 @@ import {
   type Mark,
   type Seen,
 } from "./story-logic";
+import { addNote, loadNotes, MAX_NOTE_TEXT, MAX_NOTES, removeNote, saveNotes, type NoteDraft, type WatchNote } from "./watch-notes";
 import "./story.css";
 
 const ICON = "M3 3.5h4.5A2 2 0 0 1 9 4.3a2 2 0 0 1 1.5-.8H15v10.5h-4.5A2 2 0 0 0 9 14.8a2 2 0 0 0-1.5-.8H3zM9 4.3v10.5";
@@ -44,6 +45,18 @@ const FLIGHT_MS = 900;
 const HANDS_OFF_MS = 15_000;
 const SAVER_SPEED = 5;
 const SLOP = 12;
+/** Styles for the notes group inside the story panel, matching its other controls. */
+const NOTE_CSS = `
+.story-note-target { color: var(--brass); }
+.story-note-text { width: 100%; min-height: 44px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); font: 400 13px/18px var(--sans); resize: vertical; }
+.story-note-text:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.story-notes { display: grid; gap: 6px; }
+.story-note-year { margin-top: 6px; color: var(--brass); font: 500 11px/14px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
+.story-note { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; align-items: start; }
+.story-note-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; }
+.story-note .caption { grid-column: 1; }
+.story-note .story-drop { grid-column: 2; grid-row: 1 / span 2; }
+`;
 
 /** Title cards, chapter names, a camera that can follow the story, bookmarks, photo mode and a screensaver. */
 export function setUp(world: World): Feature {
@@ -203,6 +216,117 @@ export function setUp(world: World): Feature {
     );
   }
 
+  // ---- Notes ----
+
+  const placeName = (id: number): string => regions.get(id)?.name ?? `Place ${id}`;
+  let notes = loadNotes(seed);
+  /** A note is pinned to the current year unless the viewer turns the year off. */
+  let noteYearOn = true;
+  /** A note is pinned to the place nearest the camera middle unless the viewer turns the place off. */
+  let notePlaceOn = false;
+
+  /** The place nearest the camera middle, as bookmarks find it. */
+  function middlePlace(): number {
+    const { x, y } = map.camera.center;
+    const wrapped = ((x % info.width) + info.width) % info.width;
+    return nearestRegion(info.regions, wrapped, y, info.width)?.id ?? 0;
+  }
+
+  const chosenYear = (): number | null => (noteYearOn ? store.year : null);
+  const chosenPlace = (): number => (notePlaceOn ? middlePlace() : 0);
+
+  const noteTarget = make("p", { class: "caption story-note-target", "aria-live": "polite" });
+  const noteText = make("textarea", {
+    class: "story-note-text", rows: "2", maxlength: String(MAX_NOTE_TEXT), "aria-label": "Note text",
+    placeholder: "Your own words about this year or place",
+  });
+  const noteYearButton = make("button", { type: "button", "aria-pressed": "true" }, "This year");
+  const notePlaceButton = make("button", { type: "button", "aria-pressed": "false" }, "This place");
+  const noteAddButton = make("button", { type: "button" }, "Add note");
+  const noteList = make("ul", { class: "story-notes", "aria-label": "Notes" });
+
+  const noteTargetText = (): string => {
+    const year = chosenYear();
+    const place = chosenPlace();
+    if (year !== null && place) return `${formatYear(year)}, ${placeName(place)}`;
+    if (year !== null) return `Year: ${formatYear(year)}`;
+    return place ? `Place: ${placeName(place)}` : "Pick a year or a place";
+  };
+
+  /** What the target line last showed, so a passing frame only redraws it when the year or place changes. */
+  let targetKey = "";
+  const targetNow = (): string => (notePlaceOn ? `${store.year}:${Math.round(map.camera.center.x)}:${Math.round(map.camera.center.y)}` : `${store.year}`);
+
+  function renderNoteTarget(): void {
+    const place = middlePlace();
+    targetKey = targetNow();
+    noteTarget.textContent = noteTargetText();
+    noteYearButton.setAttribute("aria-pressed", String(noteYearOn));
+    notePlaceButton.setAttribute("aria-pressed", String(notePlaceOn));
+    notePlaceButton.disabled = place === 0;
+    notePlaceButton.textContent = place ? placeName(place) : "This place";
+    noteAddButton.disabled = notes.length >= MAX_NOTES || (chosenYear() === null && chosenPlace() === 0);
+  }
+
+  const keepNotes = (next: WatchNote[]): void => {
+    notes = next;
+    saveNotes(seed, notes);
+    renderNotes();
+  };
+
+  const plainNote = (note: WatchNote): string => note.text.replace(/\s+/g, " ").trim();
+
+  function renderNotes(): void {
+    renderNoteTarget();
+    if (notes.length === 0) {
+      noteList.replaceChildren(make("li", { class: "caption" }, "No notes yet. Add one for a year or a place."));
+      return;
+    }
+    const items: HTMLElement[] = [];
+    // Newest year first, and place-only notes after the years; notes of one year keep id order.
+    const rank = (year: number | null): number => (year === null ? -Infinity : year);
+    const years = [...new Set(notes.map((note) => note.year))].sort((a, b) => rank(b) - rank(a));
+    for (const year of years) {
+      items.push(make("li", { class: "story-note-year" }, year === null ? "Places only" : formatYear(year)));
+      for (const note of notes.filter((one) => one.year === year)) {
+        const drop = make("button", { type: "button", class: "story-drop", "aria-label": `Remove note ${plainNote(note)}`, "data-key": `note${note.id}` }, "×");
+        drop.addEventListener("click", () => keepNotes(removeNote(notes, note.id)));
+        // The heading names the year, so a note under it only adds its place.
+        const place = note.region ? make("span", { class: "caption" }, placeName(note.region)) : null;
+        items.push(make("li", { class: "story-note" }, make("p", { class: "story-note-body" }, note.text), place, drop));
+      }
+    }
+    refill(noteList, ...items);
+  }
+
+  function addWatchNote(): void {
+    const draft: NoteDraft = { text: noteText.value, year: chosenYear(), region: chosenPlace() };
+    const next = addNote(notes, draft);
+    // A refused note (empty text, no target or a full shelf) leaves the text in place.
+    if (next.length === notes.length) {
+      renderNoteTarget();
+      return;
+    }
+    noteText.value = "";
+    keepNotes(next);
+  }
+
+  noteAddButton.addEventListener("click", addWatchNote);
+  noteText.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      addWatchNote();
+    }
+  });
+  noteYearButton.addEventListener("click", () => {
+    noteYearOn = !noteYearOn;
+    renderNoteTarget();
+  });
+  notePlaceButton.addEventListener("click", () => {
+    notePlaceOn = !notePlaceOn;
+    renderNoteTarget();
+  });
+
   // ---- Chapters ----
   // The year the world is at picks the chapter; the pager lets the watcher read any century written so far.
 
@@ -357,6 +481,8 @@ export function setUp(world: World): Feature {
   // ---- The panel ----
 
   const { panel, body } = world.panels.make("story-panel", "Story and places");
+  // The notes styles travel with the panel instead of story.css, so the feature keeps its look in one place.
+  panel.append(make("style", {}, NOTE_CSS));
   const tool = world.addTool("Story and places", "y", ICON, () => (open ? world.panels.close() : show()));
 
   const option = (label: string, name: "cards" | "fly", note: string): HTMLElement => {
@@ -384,6 +510,14 @@ export function setUp(world: World): Feature {
     ),
     group("Look without the clutter", make("div", { class: "story-row" }, photoButton, saverButton), make("p", { class: "caption" }, "Photo mode hides every panel. The screensaver does too, keeps the world running and flies to big moments. Any key or mouse move ends it.")),
     group("Places", make("div", { class: "story-row" }, nameInput, addButton), markList, back, backNote),
+    group(
+      "Notes",
+      make("p", { class: "caption" }, "Keep your own notes on a year or a place. They stay in this browser for this world only."),
+      noteTarget,
+      make("div", { class: "story-row" }, noteYearButton, notePlaceButton, noteAddButton),
+      noteText,
+      noteList,
+    ),
     group("Chapters", chapterBox),
   );
 
@@ -398,6 +532,7 @@ export function setUp(world: World): Feature {
     renderSeen();
     // Opening the panel always starts on the chapter the world is living.
     chosenCentury = null;
+    renderNotes();
     renderChapters();
     body.focus();
   }
@@ -425,6 +560,8 @@ export function setUp(world: World): Feature {
         }
       }
       if (photo) setCaption();
+      // The world's year passes as frames arrive, and the place moves with the camera; redraw the target then.
+      if (open && targetNow() !== targetKey) renderNoteTarget();
       const idle = performance.now() - touched > HANDS_OFF_MS;
       if ((settings.fly || saver) && !quiet && live && idle && performance.now() - lastFlight > FLY_GAP_MS) {
         const target = flightTarget(changes.events);
