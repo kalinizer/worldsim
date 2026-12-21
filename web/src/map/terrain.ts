@@ -9,6 +9,8 @@ export interface TerrainLayers {
 }
 
 const RIVER_FLAG = 1;
+/** The desert biome, from the contract. */
+const DESERT = 6;
 /** Height difference to the cell up and to the left that counts as a slope. */
 const SLOPE = 2;
 const FOAM = rgb(COAST_FOAM);
@@ -40,6 +42,8 @@ export function paintTerrain({ width, height, biome, elevation, flags }: Terrain
         if (rise >= SLOPE) color = shades[2];
         else if (rise <= -SLOPE) color = shades[0];
       }
+      // 1009: sand dunes: a few cells of each desert row catch the light in long diagonal ridges.
+      if (!plain && biome[i] === DESERT && !(flags[i]! & RIVER_FLAG) && (x * 2 + y * 3) % 7 === 0) color = shades[2];
       // 0068: where two land biomes meet, every other cell along the edge takes the neighbor's
       // color, so the border reads as a soft dither in palette colors only.
       if (!plain && isLand(i) && !(flags[i]! & RIVER_FLAG) && (x + y) % 2 === 0) {

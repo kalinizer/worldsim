@@ -53,3 +53,13 @@ test("biome edges dither in palette colors (0068)", async () => {
   expect(at(1)).toEqual([...TERRAIN[2]![1]]);
   expect(at(5)).toEqual([...TERRAIN[4]![1]]);
 });
+
+test("deserts show dune ridges (1009)", async () => {
+  const { paintTerrain } = await import("../src/map/terrain");
+  const { TERRAIN } = await import("../src/map/palette");
+  const biome = new Uint8Array(14 * 2).fill(6);
+  const pixels = paintTerrain({ width: 14, height: 2, biome, elevation: new Uint8Array(28), flags: new Uint8Array(28) });
+  const at = (i: number) => [pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]];
+  expect(at(0)).toEqual([...TERRAIN[6]![2]]);
+  expect(at(1)).toEqual([...TERRAIN[6]![1]]);
+});
