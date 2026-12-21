@@ -4,6 +4,9 @@
 //! faiths in the ancient and medieval ages. Faiths then creep from region to
 //! region, become the state religion of realms, split into sects and sour the
 //! relations of neighbors. From the industrial age on, secular ideologies join.
+//!
+//! Each faith also keeps a calendar of feasts. Their years lift the realms that
+//! hold the faith, and now and then a feast is told in the chronicle.
 
 use crate::{
     contract::{Faith, age, biome, event, faith_kind, person_kind, size, stage, status},
@@ -61,6 +64,10 @@ pub struct FaithState {
     holy_wars: u8,
     next_holy_war: i32,
     ideologies: u8,
+    /// Feast calendars, indexed by id. Slot 0 is empty.
+    calendars: Vec<Vec<Feast>>,
+    /// Year each faith last told of a feast, indexed by id, or `NEVER_TOLD`.
+    last_feast: Vec<i32>,
     /// Per civ: how well the realm and its regions agree on faith, 0 to 1.
     agreement: Vec<f64>,
     /// Chief holy city per faith, indexed by id. Slot 0 is a placeholder.
@@ -98,6 +105,8 @@ impl Default for FaithState {
             holy_wars: 0,
             next_holy_war: 0,
             ideologies: 0,
+            calendars: vec![Vec::new()],
+            last_feast: vec![NEVER_TOLD],
             agreement: Vec::new(),
             holy: vec![HolyCity::default()],
             pilgrim_tales: 0,
@@ -119,6 +128,17 @@ impl FaithState {
         hasher.bytes(&self.taboos);
         hasher.bytes(&[self.holy_wars, self.ideologies]);
         hasher.i32(self.next_holy_war);
+        hasher.u32(self.calendars.len() as u32);
+        for calendar in &self.calendars {
+            hasher.u32(calendar.len() as u32);
+            for feast in calendar {
+                hasher.u16(feast.day);
+                hasher.bytes(&[feast.every, feast.offset, feast.kind]);
+            }
+        }
+        for &year in &self.last_feast {
+            hasher.i32(year);
+        }
         for &value in &self.agreement {
             hasher.f64(value);
         }
@@ -143,6 +163,16 @@ impl FaithState {
 
     fn taboo(&self, id: u16) -> u8 {
         self.taboos.get(id as usize).copied().unwrap_or(0)
+    }
+
+    /// The greatest feast of a faith that falls in a year, if any.
+    fn feast_of(&self, faith: u16, year: i32) -> Option<&Feast> {
+        let founded = self.get(faith).founded_year;
+        self.calendars
+            .get(faith as usize)?
+            .iter()
+            .filter(|feast| feast.falls(year, founded))
+            .max_by_key(|feast| feast.every)
     }
 
     /// Living faiths of one kind, in id order.
@@ -518,6 +548,104 @@ fn taboo_text(civ: &str, faith: &str, taboo: u8) -> String {
     ])
 }
 
+// ---- Festivals ----
+
+/// Feasts every faith keeps in its calendar.
+const FEASTS: usize = 3;
+/// Years between the feasts of one faith: a common feast, a season feast and a great one.
+const FEAST_CYCLES: [(i32, i32); FEASTS] = [(2, 4), (5, 9), (11, 23)];
+/// Days in the festival year, so each feast has a season.
+const DAYS_IN_YEAR: u16 = 360;
+/// Years before the same faith's feast is told of again.
+const FEAST_QUIET: i32 = 120;
+/// Chance that a feast is told of once the quiet years have passed.
+const FEAST_CHANCE: f64 = 0.3;
+/// Marks a faith whose feast was never told.
+const NEVER_TOLD: i32 = i32::MIN;
+
+/// One feast in a faith's calendar.
+#[derive(Clone, Copy)]
+struct Feast {
+    /// Day of the year, 1 to 360.
+    day: u16,
+    /// Years between celebrations.
+    every: u8,
+    /// Years from the founding of the faith to its first celebration.
+    offset: u8,
+    /// What it marks, an index into `FEAST_NAMES`.
+    kind: u8,
+}
+
+const SEASONS: [&str; 4] = ["spring", "summer", "autumn", "winter"];
+
+/// Feast kinds that suit each season, so the names sit right in the calendar.
+const SEASON_KINDS: [[u8; 2]; 4] = [
+    [0, 3], // spring: the founding and the dawn
+    [4, 3], // summer: the pilgrimage and the dawn
+    [1, 2], // autumn: the harvest and the remembrance
+    [2, 5], // winter: the remembrance and the fast
+];
+
+const FEAST_NAMES: [&str; 6] = [
+    "founding feast",
+    "harvest feast",
+    "feast of remembrance",
+    "dawn feast",
+    "great gathering",
+    "long fast",
+];
+
+impl Feast {
+    /// Whether it falls in a year, counted from the founding of its faith.
+    fn falls(&self, year: i32, founded: i32) -> bool {
+        let first = founded + i32::from(self.offset);
+        year >= first && (year - first).rem_euclid(i32::from(self.every)) == 0
+    }
+
+    /// 0 for spring to 3 for winter.
+    fn season(&self) -> u8 {
+        ((self.day - 1) / (DAYS_IN_YEAR / 4)) as u8
+    }
+
+    /// Its name with the season in front, like "autumn harvest feast".
+    fn name(&self) -> String {
+        format!(
+            "{} {}",
+            SEASONS[self.season() as usize],
+            FEAST_NAMES[self.kind as usize]
+        )
+    }
+}
+
+/// A few feasts for a new faith. Their cycles and days follow its founding date and id,
+/// so every faith keeps a calendar of its own.
+fn calendar_of(faith: &Faith) -> Vec<Feast> {
+    let founded = faith.founded_year;
+    let seed = u32::from(faith.id)
+        .wrapping_mul(7)
+        .wrapping_add(founded.unsigned_abs());
+    (0..FEASTS)
+        .map(|index| {
+            let (low, high) = FEAST_CYCLES[index];
+            let span = (high - low + 1) as u32;
+            let every = low as u32 + (seed + index as u32 * 3) % span;
+            let offset = (seed + index as u32 * 5) % every;
+            let day = (founded.rem_euclid(i32::from(DAYS_IN_YEAR)) as u16
+                + index as u16 * (DAYS_IN_YEAR / FEASTS as u16))
+                % DAYS_IN_YEAR
+                + 1;
+            let season = ((day - 1) / (DAYS_IN_YEAR / 4)) as usize;
+            let kind = SEASON_KINDS[season][((u32::from(faith.id) + index as u32) % 2) as usize];
+            Feast {
+                day,
+                every: every as u8,
+                offset: offset as u8,
+                kind,
+            }
+        })
+        .collect()
+}
+
 // ---- The system ----
 
 impl History {
@@ -533,7 +661,7 @@ impl History {
             let creed = folk_creed(&mut self.dice.faith, culture);
             let id = self.faith.faiths.len() as u16;
             let holy_region = self.centre_of(culture);
-            self.faith.faiths.push(Faith {
+            let faith = Faith {
                 id,
                 name,
                 kind: faith_kind::FOLK,
@@ -545,8 +673,12 @@ impl History {
                 creed,
                 founded_year: self.year,
                 ended_year: None,
-            });
+            };
+            let calendar = calendar_of(&faith);
+            self.faith.faiths.push(faith);
             self.faith.taboos.push(0);
+            self.faith.calendars.push(calendar);
+            self.faith.last_feast.push(NEVER_TOLD);
             for region in 1..self.world.regions.len() {
                 if self.world.regions[region].culture == culture {
                     self.faith_of[region] = id;
@@ -593,6 +725,7 @@ impl History {
         }
         self.convert_regions();
         self.adopt_state_faiths();
+        self.keep_festivals();
         if self.year.rem_euclid(5) == 0 {
             self.split_sects();
         }
@@ -649,6 +782,8 @@ impl History {
         let id = u16::try_from(self.faith.faiths.len()).expect("ran out of faith ids");
         faith.id = id;
         faith.founded_year = self.year;
+        self.faith.calendars.push(calendar_of(&faith));
+        self.faith.last_feast.push(NEVER_TOLD);
         self.faith.faiths.push(faith);
         self.faith.taboos.push(taboo);
         id
@@ -1301,6 +1436,92 @@ impl History {
         }
     }
 
+    // ---- Festivals ----
+
+    /// Now and then a feast in a faith's calendar is told in the chronicle.
+    fn keep_festivals(&mut self) {
+        let year = self.year;
+        for faith in 1..self.faith.faiths.len() as u16 {
+            if !self.faith.alive(faith) {
+                continue;
+            }
+            let Some(feast) = self.faith.feast_of(faith, year).copied() else {
+                continue;
+            };
+            let told = self.faith.last_feast[faith as usize];
+            if year.saturating_sub(told) < FEAST_QUIET {
+                continue;
+            }
+            let Some(civ) = self.festival_civ(faith) else {
+                continue;
+            };
+            if !self.dice.faith.chance(FEAST_CHANCE) {
+                continue;
+            }
+            self.faith.last_feast[faith as usize] = year;
+            let name = self.civ(civ).name.clone();
+            let f = faith_ref(self.faith.get(faith));
+            let feast = feast.name();
+            let chosen = match self.dice.faith.below(4) {
+                0 => format!("*{name}* kept the {feast} of {f}, and the streets were full."),
+                1 => format!("The {feast} of {f} drew the faithful to *{name}*."),
+                2 => format!("The {feast} of {f} filled the markets of *{name}*."),
+                _ => {
+                    format!("*{name}* gave bread away at the {feast} of {f}, and all were welcome.")
+                }
+            };
+            let text = fit(vec![chosen, format!("*{name}* kept the {feast} of {f}.")]);
+            let region = self.seat_of(civ);
+            self.log_why(
+                event::RELIGION,
+                &[civ],
+                region,
+                false,
+                text,
+                0,
+                "a feast day in the calendar of its faith",
+            );
+        }
+    }
+
+    /// A civ to name when a faith keeps a feast: one that holds it as its state faith,
+    /// else the owner of its holy seat.
+    fn festival_civ(&self, faith: u16) -> Option<u16> {
+        if let Some(&civ) = self.alive.iter().find(|&&id| self.civ(id).faith == faith) {
+            return Some(civ);
+        }
+        let holy = self.faith.get(faith).holy_region;
+        let owner = self.owner[holy as usize];
+        (owner != 0 && self.faith_of[holy as usize] == faith).then_some(owner)
+    }
+
+    /// The lift of a feast year: a little faith, culture and wealth for the realm that keeps it.
+    fn feast_effect(&self, civ: u16) -> Effect {
+        let state = self.civ(civ);
+        if !self.faith.alive(state.faith) {
+            return Effect::NONE;
+        }
+        let Some(feast) = self.faith.feast_of(state.faith, self.year) else {
+            return Effect::NONE;
+        };
+        // A greater feast lifts more, and so does a realm whose land shares its faith.
+        let share = self
+            .faith
+            .agreement
+            .get(civ as usize)
+            .copied()
+            .unwrap_or(0.55)
+            .clamp(0.0, 1.0);
+        let weight = f64::from(feast.every) / 23.0;
+        let lift = (0.25 + 0.75 * weight) * (0.4 + 0.6 * share);
+        Effect {
+            stability: 0.012 * lift,
+            learning: 1.0 + 0.012 * lift,
+            wealth: 1.0 + 0.02 * lift,
+            ..Effect::NONE
+        }
+    }
+
     // ---- Holy wars ----
 
     /// Realms with unlike state faiths grow cooler towards each other every year.
@@ -1643,7 +1864,7 @@ impl History {
             None => vec![
                 format!("Pilgrims came on foot to *{place}*, holy city of {f}."),
                 format!("In *{name}*, crowds of pilgrims filled *{place}*, holy city of {f}."),
-                format!("*{name}* saw pilgrims gather at *{place}* for {f}."),
+                format!("*{name}* saw pilgrims gather at *{place}*, holy city of {f}."),
             ],
         };
         let pick = (usize::from(town) + usize::from(self.faith.pilgrim_tales)) % lines.len();
@@ -1766,10 +1987,11 @@ impl History {
         } else {
             1.0
         };
+        let feast = self.feast_effect(civ);
         Effect {
-            stability,
-            learning,
-            wealth: holy_wealth,
+            stability: stability + feast.stability,
+            learning: learning * feast.learning,
+            wealth: holy_wealth + feast.wealth,
             ..Effect::NONE
         }
     }
@@ -1789,5 +2011,79 @@ fn add_pull(pulls: &mut Vec<(u16, f64)>, faith: u16, pull: f64) {
     match pulls.iter_mut().find(|p| p.0 == faith) {
         Some(entry) => entry.1 += pull,
         None => pulls.push((faith, pull)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        names::Namer,
+        rng::{Rng, Stream},
+        worldgen::World,
+    };
+
+    fn sample_faith(id: u16, founded: i32) -> Faith {
+        Faith {
+            id,
+            name: String::new(),
+            kind: faith_kind::ORGANIZED,
+            parent: 0,
+            culture: 0,
+            color: 1,
+            founder: 0,
+            holy_region: 1,
+            creed: String::new(),
+            founded_year: founded,
+            ended_year: None,
+        }
+    }
+
+    #[test]
+    fn calendars_keep_a_few_feasts_on_their_own_cycles() {
+        for id in 1..=12 {
+            for founded in [-2999, -1200, 0, 640] {
+                let calendar = calendar_of(&sample_faith(id, founded));
+                assert_eq!(calendar.len(), FEASTS);
+                let days: std::collections::BTreeSet<u16> =
+                    calendar.iter().map(|feast| feast.day).collect();
+                assert_eq!(days.len(), FEASTS, "two feasts share a day");
+                for feast in &calendar {
+                    assert!((1..=DAYS_IN_YEAR).contains(&feast.day));
+                    assert!(feast.every >= 2, "a feast every year");
+                    let falls = (0..100)
+                        .filter(|&step| feast.falls(founded + step, founded))
+                        .count();
+                    assert!(
+                        (1..=50).contains(&falls),
+                        "{falls} feasts in a hundred years"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_feast_year_lifts_the_realm_that_keeps_its_faith() {
+        let mut namer = Namer::new(Rng::new(7, Stream::Names));
+        namer.world();
+        let world = World::generate(&mut Rng::new(7, Stream::Terrain), &mut namer);
+        let mut history = History::new(7, world, namer);
+        let civ = history.alive[0];
+        history.civ_mut(civ).faith = 1;
+        let start = history.year;
+        let feast_year = (start..start + 60)
+            .find(|&year| history.faith.feast_of(1, year).is_some())
+            .expect("no feast in sixty years");
+        let quiet_year = (start..start + 120)
+            .find(|&year| history.faith.feast_of(1, year).is_none())
+            .expect("no quiet year in a hundred and twenty");
+        history.year = feast_year;
+        let lifted = history.faith_effect(civ);
+        history.year = quiet_year;
+        let plain = history.faith_effect(civ);
+        assert!(lifted.wealth > plain.wealth);
+        assert!(lifted.learning > plain.learning);
+        assert!(lifted.stability > plain.stability);
     }
 }
