@@ -17,6 +17,7 @@ import {
   niceTicks,
   Rivals,
   spread,
+  spreadTimes,
   useLog,
   warsPerCentury,
   windowOf,
@@ -317,7 +318,32 @@ export function setUp(world: World): Feature {
   const rivalLines = Array.from({ length: 5 }, () => s("path", { class: "gr-line gr-rival" }));
   charts.rivals.series.append(...rivalLines);
 
-  const wrap = make("div", { class: "gr-wrap" }, controls, make("div", { class: "gr-stripbox" }, strip, tip), ...list.map((chart) => chart.el));
+  // 0398: how fast each discovery spread, one bar per idea.
+  const spreadList = make("ol", { class: "gr-spread" });
+  const spreadBox = make("figure", { class: "gr-chart gr-spreadbox", hidden: true }, make("div", { class: "gr-head" }, make("h3", {}, "How fast ideas spread, first realm to third")), spreadList);
+  let spreadKey = "";
+  function drawSpread(): void {
+    const rows = spreadTimes(store.events);
+    const key = rows.map((r) => `${r.skill}:${r.years}`).join("|");
+    if (key === spreadKey) return;
+    spreadKey = key;
+    spreadBox.hidden = rows.length === 0;
+    const longest = Math.max(1, ...rows.map((r) => r.years ?? 0));
+    spreadList.replaceChildren(
+      ...rows.map((row) => {
+        const width = row.years === null ? 0 : Math.max(2, Math.round((row.years / longest) * 100));
+        return make(
+          "li",
+          { title: `First learned in ${formatYear(row.first)}` },
+          make("span", { class: "gr-spread-name" }, row.skill),
+          make("span", { class: "gr-spread-bar", "aria-hidden": "true" }, make("span", { style: `width: ${width}%` })),
+          make("span", { class: "gr-spread-years" }, row.years === null ? "still spreading" : `${row.years} years`),
+        );
+      }),
+    );
+  }
+
+  const wrap = make("div", { class: "gr-wrap" }, controls, make("div", { class: "gr-stripbox" }, strip, tip), ...list.map((chart) => chart.el), spreadBox);
   body.append(figures, wrap);
   panel.id = "graphs-panel";
 
@@ -375,6 +401,7 @@ export function setUp(world: World): Feature {
     if (width <= 260 && wrap.clientWidth === 0) return;
     lastDraw = performance.now();
     scanEvents();
+    drawSpread();
     stats = windowOf(store.stats, span);
     const n = stats.length;
     const firstYear = stats[0]?.year ?? 0;

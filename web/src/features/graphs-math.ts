@@ -273,3 +273,34 @@ export function ageGapText(furthest: number, lagging: number, names: readonly st
   if (gap === 0) return name;
   return `${name}, ${gap} ${gap === 1 ? "age" : "ages"} ahead of the furthest behind`;
 }
+
+/** One discovery and how long it took to reach a third realm. */
+export interface Spread {
+  skill: string;
+  first: number;
+  /** Years from the first realm to the third, or null while fewer than three know it. */
+  years: number | null;
+}
+
+const FIRST_TO = /^\*[^*]+\* was the first to (.+)\.$/;
+const LEARNED_TO = /^\*[^*]+\* learned to (.+)\.$/;
+
+/** 0398: how fast each discovery spread, from the first realm to know it to the third. The core
+ * logs only the first three, so the third is when an idea was clearly on its way around the world. */
+export function spreadTimes(events: readonly { year: number; type: number; text: string }[]): Spread[] {
+  const out = new Map<string, { first: number; count: number; third: number | null }>();
+  for (const event of events) {
+    if (event.type !== 3) continue;
+    const first = FIRST_TO.exec(event.text);
+    if (first) {
+      if (!out.has(first[1]!)) out.set(first[1]!, { first: event.year, count: 1, third: null });
+      continue;
+    }
+    const learned = LEARNED_TO.exec(event.text);
+    const seen = learned ? out.get(learned[1]!) : undefined;
+    if (!seen) continue;
+    seen.count += 1;
+    if (seen.count === 3) seen.third = event.year;
+  }
+  return [...out].map(([skill, s]) => ({ skill, first: s.first, years: s.third === null ? null : s.third - s.first })).sort((a, b) => a.first - b.first);
+}
