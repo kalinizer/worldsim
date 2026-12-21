@@ -110,7 +110,7 @@ export function grownCities(settlements: readonly { id: number; size: number; en
 const DISASTER = 6;
 const SHAKE = /quake|erupt|volcano|shak|shook|ground split|woke|great wave/i;
 // Lower case only, so a place called Ash does not rumble.
-const ASH = /fire and ash|ash fell|in ash\b/;
+const ASH = /[Ff]ire and ash|ash fell|in ash\b/;
 
 /** 0790: whether a year's events hold a big quake or eruption worth a rumble. */
 export const rumbles = (events: readonly { type: number; major: boolean; text: string }[]): boolean => events.some((e) => e.type === DISASTER && e.major && (SHAKE.test(e.text) || ASH.test(e.text)));

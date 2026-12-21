@@ -8,7 +8,7 @@ export type MarkKind = "quake" | "fire" | "flood" | "storm";
 
 // "ash" is matched in lower case only, so a place called Ash is not taken for a volcano.
 const KINDS: readonly [MarkKind, (text: string) => boolean][] = [
-  ["fire", (t) => /erupt|volcano|burned its slopes|great fire|wildfire/i.test(t) || /fire and ash|ash fell|in ash\b/.test(t)],
+  ["fire", (t) => /erupt|volcano|burned its slopes|great fire|wildfire/i.test(t) || /[Ff]ire and ash|ash fell|in ash\b/.test(t)],
   ["quake", (t) => /quake|shak|ground split/i.test(t)],
   ["flood", (t) => /flood|wave|drown/i.test(t)],
   ["storm", (t) => /storm|hurricane|typhoon|cyclone/i.test(t)],
