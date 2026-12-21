@@ -36,6 +36,8 @@ pub struct Pact {
     pub nap_until: i32,
     /// Earliest year the pair may sign another non-aggression pact.
     pub nap_next: i32,
+    /// 0663: the last war ended with no winner, so the truce is only a ceasefire, which can break.
+    pub ceasefire: bool,
     pub war: Option<War>,
 }
 
@@ -49,6 +51,7 @@ impl Pact {
         hasher.u16(self.focus);
         hasher.i32(self.nap_until);
         hasher.i32(self.nap_next);
+        hasher.bytes(&[u8::from(self.ceasefire)]);
         if let Some(war) = &self.war {
             hasher.str(&war.name);
             hasher.u16(war.attacker);
@@ -139,6 +142,7 @@ impl History {
                 focus,
                 nap_until: 0,
                 nap_next: 0,
+                ceasefire: false,
                 war: None,
             });
             pact.border = border;

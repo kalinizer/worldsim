@@ -43,6 +43,17 @@ impl History {
 
     fn consider_war(&mut self, key: (u16, u16)) {
         let pact = &self.pacts[&key];
+        if pact.ceasefire && self.year >= pact.truce {
+            // The ceasefire held long enough to become a peace.
+            self.pacts.get_mut(&key).unwrap().ceasefire = false;
+        } else if pact.ceasefire && pact.border > 0 && pact.status == status::RIVAL {
+            // 0663: between rivals a ceasefire can break before the truce is out.
+            if self.dice.war.chance(0.02) {
+                self.break_ceasefire(key);
+            }
+            return;
+        }
+        let pact = &self.pacts[&key];
         if pact.border == 0
             || self.year < pact.truce
             || matches!(pact.status, status::ALLIED | status::TRADE)
@@ -74,6 +85,41 @@ impl History {
         if self.dice.war.chance(odds) && !self.envoys_talk_down(attacker, defender) {
             self.declare_war(attacker, defender);
         }
+    }
+
+    /// 0663: a ceasefire between rivals breaks: the stronger side takes up the war again.
+    fn break_ceasefire(&mut self, key: (u16, u16)) {
+        let (attacker, defender) = if self.strength(key.0) >= self.strength(key.1) {
+            (key.0, key.1)
+        } else {
+            (key.1, key.0)
+        };
+        if let Some(pact) = self.pacts.get_mut(&key) {
+            pact.ceasefire = false;
+            pact.truce = self.year;
+        }
+        let (a, d) = (
+            self.civ(attacker).name.clone(),
+            self.civ(defender).name.clone(),
+        );
+        let place = self.region_name(self.pacts[&key].focus).to_owned();
+        let text = if place.is_empty() {
+            format!("The ceasefire between *{a}* and *{d}* broke.")
+        } else {
+            format!("The ceasefire between *{a}* and *{d}* broke at *{place}*.")
+        };
+        let focus = self.pacts[&key].focus;
+        let cause = self.trace_of(trace::WAR, pair_key(attacker, defender), 60);
+        self.log_why(
+            event::WAR,
+            &[attacker, defender],
+            focus,
+            false,
+            text,
+            cause,
+            "the old war had never been settled",
+        );
+        self.declare_war(attacker, defender);
     }
 
     fn declare_war(&mut self, attacker: u16, defender: u16) {
@@ -232,8 +278,11 @@ impl History {
         if !self.is_alive(key.0) || !self.is_alive(key.1) {
             return;
         }
+        // 0511: a war for the faith asks more of both sides: no quarter, no ransom, no truce of
+        // the harvest, so it wears them down faster.
+        let holy = if self.holy_war(key) { 0.03 } else { 0.0 };
         for id in [key.0, key.1] {
-            self.civ_mut(id).weariness += 0.065 * pace;
+            self.civ_mut(id).weariness += (0.065 + holy) * pace;
         }
         let tired = self.civ(key.0).weariness.max(self.civ(key.1).weariness);
         let years = self.year - started;
@@ -619,6 +668,9 @@ impl History {
         pact.truce = year + rest;
         pact.warmth = pact.warmth.max(-0.3);
         let focus = pact.focus;
+        // 0663: a war nobody won ends in a ceasefire, not a settled peace.
+        let [a_took, b_took] = war.taken;
+        pact.ceasefire = a_took.abs_diff(b_took) < 3;
         self.tidy_border(key);
         let [a, b] = war.taken;
         let (winner, loser, gained) = if a >= b {

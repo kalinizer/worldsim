@@ -424,6 +424,11 @@ impl History {
 
     // ---- What a war asks every battle ----
 
+    /// 0511: whether the war between a pair was begun for the faith.
+    pub fn holy_war(&self, key: (u16, u16)) -> bool {
+        self.campaigns.goals.get(&key) == Some(&goal::HOLY)
+    }
+
     /// The person who leads a realm's armies now, or 0. For the story layer.
     pub fn general_of(&self, civ: u16) -> u32 {
         self.campaigns
