@@ -105,3 +105,30 @@ export function ownerStrip(holdings: readonly Holding[], now: number): { civ: nu
   if (total <= 0) return [];
   return spans.filter((s) => s.years > 0).map((s) => ({ civ: s.civ, share: s.years / total }));
 }
+
+const LEGENDS = [
+  "They say {folk} hunters followed a white stag to the spring where {town} now stands.",
+  "The tale goes that the first families of {town} were led here by a dream of their eldest.",
+  "Old songs hold that {town} was built where a lost herd was found again, fat and safe.",
+  "It is told that {founder} chose the place for {town} by where an arrow fell.",
+  "The founders of {town}, they say, swore never to leave while its first well gave water.",
+  "Storytellers claim {town} began as a ferry hut, and grew around the ferryman's fire.",
+  "A legend of the {folk} says the hill of {town} was a sleeping giant, and the first houses kept him asleep.",
+  "They say the first stone of {town} was laid on a night with two moons in the water.",
+] as const;
+
+/** 0233: who founded the town and the story its people tell about it. Made up for color, stable per town. */
+export function foundingLegend(town: Pick<Settlement, "id" | "name">, founder: string | null, folk: string | null): string {
+  let h = Math.imul(town.id ^ 0x5bd1e995, 0x27d4eb2d);
+  h ^= h >>> 15;
+  const pick = LEGENDS[(h >>> 0) % LEGENDS.length]!;
+  return pick
+    .replaceAll("{town}", town.name)
+    .replaceAll("{founder}", founder ? `*${founder}*` : "its founders")
+    .replaceAll("{folk}", folk ?? "local");
+}
+
+/** 0233: "Founded by *Name* in 340 BCE", from the oldest holder, or the year alone. */
+export function founderText(foundedYear: number, founder: string | null): string {
+  return founder ? `By *${founder}*, ${formatYear(foundedYear)}` : formatYear(foundedYear);
+}

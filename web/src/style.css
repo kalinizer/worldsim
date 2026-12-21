@@ -1499,3 +1499,6 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
 .war-side { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .war-page { padding: 4px 8px 10px; }
 .war-fights { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 2px; }
+
+/* 0233: the story a town tells about its founding. */
+.city-legend { font: italic 400 15px/21px var(--serif); color: var(--text-secondary); margin: 4px 0 10px; }

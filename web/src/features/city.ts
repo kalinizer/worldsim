@@ -12,7 +12,7 @@ import "./city.css";
 import { paintTown, type TownColors } from "./city-paint";
 import { H, planTown, W, type Plan } from "./city-plan";
 import { lifeView } from "./city-life";
-import { abandonedText, builtThisCentury, builtYearText, disastersAt, drawnAge, formerNamesText, holdings, lookKey, ownerStrip, yearsText } from "./city-text";
+import { abandonedText, builtThisCentury, builtYearText, disastersAt, drawnAge, formerNamesText, founderText, foundingLegend, holdings, lookKey, ownerStrip, yearsText } from "./city-text";
 
 /** One settlement up close, with its streets and its story. */
 export function setUp(world: World): Feature {
@@ -73,11 +73,14 @@ export function setUp(world: World): Feature {
     const former = formerNamesText(s.formerNames);
     const faith = detail ? world.store.faiths.get(detail.faith) : undefined;
     const folk = detail ? world.store.folks.get(detail.folk) : undefined;
+    // 0233: the oldest holder founded it.
+    const first = detail?.owners.length ? detail.owners.reduce((a, b) => (b.sinceYear < a.sinceYear ? b : a)) : undefined;
+    const founderName = first ? (world.store.civs.get(first.civ)?.name ?? null) : null;
     const facts: HTMLElement[] = [
       make("dt", {}, "People"),
       make("dd", {}, formatPeople(s.population), s.endedYear === null ? "" : " at its end"),
       make("dt", {}, "Founded"),
-      make("dd", {}, formatYear(s.foundedYear)),
+      make("dd", {}, eventText(founderText(s.foundedYear, founderName))),
     ];
     if (faith) facts.push(make("dt", {}, "Faith"), make("dd", {}, dot(CIV_COLORS[faith.color]?.[0] ?? CIV_COLORS[0]![0]), faith.name));
     if (folk) facts.push(make("dt", {}, "Folk"), make("dd", {}, dot(CIV_COLORS[folk.color]?.[0] ?? CIV_COLORS[0]![0]), folk.name));
@@ -95,6 +98,7 @@ export function setUp(world: World): Feature {
       text,
       make("p", { class: `city-kicker${ended ? " ended" : ""}` }, ended ?? `${SIZES[s.size] ?? "Settlement"} of ${civ?.name ?? "no one"}`),
       former ? make("p", { class: "city-former" }, eventText(former)) : null,
+      detail ? make("p", { class: "city-legend" }, eventText(foundingLegend(s, founderName, folk?.name ?? null))) : null,
       make("dl", { class: "city-facts" }, ...facts),
       detail && detail.populationHistory.length > 1 ? make("div", {}, make("h3", {}, "People over time"), sparkline(detail.populationHistory, `Population of ${s.name} over time`)) : null,
       detail ? life.element : null,
