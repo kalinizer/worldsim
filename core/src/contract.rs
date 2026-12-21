@@ -619,6 +619,9 @@ pub struct CityDetail {
     pub faith: u16,
     pub folk: u16,
     pub goods: Vec<String>,
+    /// 0238: what the town is known for now: "capital", "holy city", "fortress", "trade city",
+    /// "port". Empty for an ordinary town.
+    pub roles: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]

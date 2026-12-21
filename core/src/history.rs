@@ -1027,7 +1027,53 @@ impl History {
             faith: self.faith_of[region as usize],
             folk: self.folk_of[region as usize],
             goods: self.goods_of(region),
+            roles: self.roles_of(id),
         })
+    }
+
+    /// 0238: what a living town is known for, from its state now. For the city panel.
+    fn roles_of(&self, id: u16) -> Vec<String> {
+        let town = &self.settlements[id as usize];
+        if town.ended.is_some() {
+            return Vec::new();
+        }
+        let region = town.region;
+        let land = &self.world.regions[region as usize];
+        let mut roles = Vec::new();
+        if town.civ != 0 && self.civ(town.civ).capital == id {
+            roles.push("capital".to_owned());
+        }
+        let holy = self
+            .faith
+            .faiths
+            .iter()
+            .skip(1)
+            .any(|f| f.holy_region == region && f.ended_year.is_none());
+        if holy {
+            roles.push("holy city".to_owned());
+        }
+        let border = land.neighbors.iter().any(|&n| {
+            let owner = self.owner[n as usize];
+            owner != 0 && owner != town.civ
+        });
+        if town.size >= size::WALLED_TOWN && border {
+            roles.push("fortress".to_owned());
+        }
+        let open: Vec<&contract::Route> = self
+            .routes
+            .routes
+            .iter()
+            .skip(1)
+            .filter(|r| r.closed_year.is_none() && (r.from == id || r.to == id))
+            .collect();
+        let traffic: u32 = open.iter().map(|r| u32::from(r.traffic)).sum();
+        if open.len() >= 3 || traffic >= 8 {
+            roles.push("trade city".to_owned());
+        }
+        if land.coast && open.iter().any(|r| r.kind == contract::route_kind::SEA) {
+            roles.push("port".to_owned());
+        }
+        roles
     }
 
     pub fn detail(&self, id: u16) -> Option<contract::CivDetail> {

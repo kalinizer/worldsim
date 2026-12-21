@@ -455,6 +455,8 @@ export interface CityDetail {
   faith: number;
   folk: number;
   goods: string[];
+  /** What the town is known for now: "capital", "holy city", "fortress", "trade city", "port" (0238). */
+  roles: string[];
 }
 
 /** Arrays with one value per region, indexed by region id. */

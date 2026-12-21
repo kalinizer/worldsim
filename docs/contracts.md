@@ -488,6 +488,8 @@ interface CityDetail {
   faith: number;
   folk: number;
   goods: string[];
+  /** What the town is known for now: "capital", "holy city", "fortress", "trade city", "port" (0238). */
+  roles: string[];
 }
 ```
 

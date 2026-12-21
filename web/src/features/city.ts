@@ -80,6 +80,7 @@ export function setUp(world: World): Feature {
     ];
     if (faith) facts.push(make("dt", {}, "Faith"), make("dd", {}, dot(CIV_COLORS[faith.color]?.[0] ?? CIV_COLORS[0]![0]), faith.name));
     if (folk) facts.push(make("dt", {}, "Folk"), make("dd", {}, dot(CIV_COLORS[folk.color]?.[0] ?? CIV_COLORS[0]![0]), folk.name));
+    if (detail?.roles?.length) facts.push(make("dt", {}, "Known as"), make("dd", { class: "city-roles" }, detail.roles.map((r, i) => (i === 0 ? r[0]!.toUpperCase() + r.slice(1) : r)).join(", ")));
     if (detail && detail.goods.length > 0) {
       facts.push(make("dt", {}, "Goods"), make("dd", { class: "city-goods" }, ...detail.goods.map((good) => make("span", {}, good))));
     }
