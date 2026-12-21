@@ -1507,3 +1507,9 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
 .why-chain { list-style: none; margin: 4px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--border); display: grid; gap: 4px; }
 .why-card { display: grid; gap: 1px; width: 100%; text-align: left; padding: 4px 8px; background: var(--surface-raised); border: 1px solid var(--border); border-radius: 4px; color: var(--text-secondary); font-size: 13px; }
 .why-card small { color: var(--text-muted); }
+
+/* 1268: a cursor about twice the usual size, drawn in the paper and canvas colors. */
+:root[data-big-cursor="true"],
+:root[data-big-cursor="true"] * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 20 20'%3E%3Cpath d='M2 1l13 10-6 1 4 6-2 1-4-6-5 4z' fill='%23f3ecdd' stroke='%2311100e' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2, auto;
+}

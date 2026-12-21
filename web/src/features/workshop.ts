@@ -7,6 +7,7 @@ import { formatYear } from "../year";
 import {
   type AccessibilitySettings,
   cssVariables,
+  blurSpeed,
   loadAccessibilitySettings,
   MOTION_LABEL,
   MOTION_SETTINGS,
@@ -46,6 +47,15 @@ export function setUp(world: World): Feature {
   const regionName = (id: number) => info.regions[id - 1]?.name ?? "the sea";
 
   applyAccess(access);
+  // 1261: stop the clock while the window is in the background, if asked to.
+  let held: number | null = null;
+  const focusChanged = (focused: boolean) => {
+    const next = blurSpeed(access, focused, world.speed(), held);
+    held = next.held;
+    if (next.speed !== null) world.setSpeed(next.speed as Parameters<typeof world.setSpeed>[0]);
+  };
+  window.addEventListener("blur", () => focusChanged(false));
+  window.addEventListener("focus", () => focusChanged(true));
 
   const { panel, body } = world.panels.make("workshop-panel", "Workshop");
   const tool = world.addTool("Workshop", "x", ICON, () => (open ? world.panels.close() : show()));
@@ -282,6 +292,8 @@ export function setUp(world: World): Feature {
       choice("Panels", PANEL_OPACITIES, PANEL_OPACITY_LABEL, access.panels, (v) => (access = { ...access, panels: v })),
       toggle("High contrast panels", access.highContrast, (v) => (access = { ...access, highContrast: v })),
       toggle("Easier to read font in the chronicle", access.dyslexiaFont, (v) => (access = { ...access, dyslexiaFont: v })),
+      toggle("Big cursor", access.bigCursor, (v) => (access = { ...access, bigCursor: v })),
+      toggle("Pause when the window is in the background", access.pauseOnBlur, (v) => (access = { ...access, pauseOnBlur: v })),
     );
   }
 

@@ -14,6 +14,10 @@ export interface AccessibilitySettings {
   /** A wider, heavier, locally installed font for chronicle entries. */
   readonly dyslexiaFont: boolean;
   readonly panels: PanelOpacity;
+  /** 1268: a cursor about twice the usual size. */
+  readonly bigCursor: boolean;
+  /** 1261: the clock stops while the window is in the background, and runs again on return. */
+  readonly pauseOnBlur: boolean;
 }
 
 export const PANEL_OPACITIES: readonly PanelOpacity[] = ["clear", "normal", "solid"];
@@ -43,6 +47,8 @@ export const DEFAULT_SETTINGS: AccessibilitySettings = Object.freeze({
   motion: "auto",
   dyslexiaFont: false,
   panels: "normal",
+  bigCursor: false,
+  pauseOnBlur: false,
 });
 
 export const STORAGE_KEY = "world-history.accessibility";
@@ -83,6 +89,8 @@ export function cleanAccessibilitySettings(raw: unknown): AccessibilitySettings 
     motion: isMotionSetting(saved.motion) ? saved.motion : DEFAULT_SETTINGS.motion,
     dyslexiaFont: typeof saved.dyslexiaFont === "boolean" ? saved.dyslexiaFont : DEFAULT_SETTINGS.dyslexiaFont,
     panels: typeof saved.panels === "string" && (PANEL_OPACITIES as readonly string[]).includes(saved.panels) ? (saved.panels as PanelOpacity) : DEFAULT_SETTINGS.panels,
+    bigCursor: typeof saved.bigCursor === "boolean" ? saved.bigCursor : DEFAULT_SETTINGS.bigCursor,
+    pauseOnBlur: typeof saved.pauseOnBlur === "boolean" ? saved.pauseOnBlur : DEFAULT_SETTINGS.pauseOnBlur,
   };
 }
 
@@ -147,6 +155,7 @@ export function rootAttributes(settings: AccessibilitySettings): Readonly<Record
     "data-high-contrast": String(clean.highContrast),
     "data-reduced-motion": clean.motion,
     "data-dyslexia-font": String(clean.dyslexiaFont),
+    "data-big-cursor": String(clean.bigCursor),
   };
 }
 
@@ -163,4 +172,11 @@ export function cssVariables(settings: AccessibilitySettings): Readonly<Record<s
   if (clean.highContrast) Object.assign(vars, HIGH_CONTRAST_TOKENS);
   if (clean.dyslexiaFont) vars["--chronicle-font"] = DYSLEXIA_FONT_STACK;
   return vars;
+}
+
+/** 1261: what to do with the clock when the window's focus changes: the speed to set, or null to leave it. */
+export function blurSpeed(settings: Pick<AccessibilitySettings, "pauseOnBlur">, focused: boolean, speed: number, held: number | null): { speed: number | null; held: number | null } {
+  if (!settings.pauseOnBlur) return { speed: null, held: null };
+  if (!focused) return speed !== 0 ? { speed: 0, held: speed } : { speed: null, held };
+  return held !== null && speed === 0 ? { speed: held, held: null } : { speed: null, held: null };
 }

@@ -55,6 +55,8 @@ describe("accessibility settings", () => {
       motion: "auto",
       dyslexiaFont: false,
       panels: "normal",
+      bigCursor: false,
+      pauseOnBlur: false,
     });
     expect(Object.isFrozen(DEFAULT_SETTINGS)).toBe(true);
   });
@@ -75,9 +77,9 @@ describe("accessibility settings", () => {
 
     const input = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid", extra: 3 };
     const clean = cleanAccessibilitySettings(input);
-    expect(clean).toEqual({ textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid" });
+    expect(clean).toEqual({ textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid", bigCursor: false, pauseOnBlur: false });
     expect(clean).not.toBe(input);
-    expect(Object.keys(clean).sort()).toEqual(["dyslexiaFont", "highContrast", "motion", "panels", "textSize"]);
+    expect(Object.keys(clean).sort()).toEqual(["bigCursor", "dyslexiaFont", "highContrast", "motion", "panels", "pauseOnBlur", "textSize"]);
 
     for (const textSize of TEXT_SIZES) {
       expect(cleanAccessibilitySettings({ textSize }).textSize).toBe(textSize);
@@ -91,7 +93,7 @@ describe("accessibility settings", () => {
     const store = memoryStorage();
     expect(loadAccessibilitySettings(store)).toEqual(DEFAULT_SETTINGS);
 
-    const chosen = { textSize: "large", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "clear" } as const;
+    const chosen = { textSize: "large", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "clear", bigCursor: true, pauseOnBlur: true } as const;
     saveAccessibilitySettings(chosen, store);
     expect(loadAccessibilitySettings(store)).toEqual(chosen);
     expect(JSON.parse(store.items.get(STORAGE_KEY)!)).toEqual(chosen);
@@ -154,15 +156,17 @@ describe("accessibility settings", () => {
       "data-high-contrast": "false",
       "data-reduced-motion": "auto",
       "data-dyslexia-font": "false",
+      "data-big-cursor": "false",
     });
     expect(cssVariables(DEFAULT_SETTINGS)).toEqual({ "--ui-text-scale": "1", "--panel-opacity": "88%" });
 
-    const all = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid" } as const;
+    const all = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid", bigCursor: true, pauseOnBlur: false } as const;
     expect(rootAttributes(all)).toEqual({
       "data-text-size": "largest",
       "data-high-contrast": "true",
       "data-reduced-motion": "reduce",
       "data-dyslexia-font": "true",
+      "data-big-cursor": "true",
     });
     const vars = cssVariables(all);
     expect(vars["--ui-text-scale"]).toBe(String(TEXT_SIZE_SCALE.largest));
@@ -197,5 +201,20 @@ describe("accessibility settings", () => {
     expect(DYSLEXIA_FONT_STACK).toContain("Atkinson Hyperlegible");
     expect(DYSLEXIA_FONT_STACK.endsWith("sans-serif")).toBe(true);
     expect(DYSLEXIA_FONT_STACK).not.toContain("url(");
+  });
+});
+
+describe("pause in the background (1261)", () => {
+  it("stops the clock on blur and brings back the same speed on focus, only when asked", async () => {
+    const { blurSpeed } = await import("../src/features/accessibility-settings");
+    const on = { pauseOnBlur: true };
+    expect(blurSpeed({ pauseOnBlur: false }, false, 5, null)).toEqual({ speed: null, held: null });
+    const away = blurSpeed(on, false, 5, null);
+    expect(away).toEqual({ speed: 0, held: 5 });
+    expect(blurSpeed(on, true, 0, away.held)).toEqual({ speed: 5, held: null });
+    // Already paused: nothing to bring back.
+    expect(blurSpeed(on, false, 0, null)).toEqual({ speed: null, held: null });
+    // The watcher changed the speed meanwhile: leave it.
+    expect(blurSpeed(on, true, 25, 5)).toEqual({ speed: null, held: null });
   });
 });
