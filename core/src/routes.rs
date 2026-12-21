@@ -106,24 +106,35 @@ fn polyline(points: &[(i32, i32)]) -> u32 {
 }
 
 impl Grid {
-    fn build(world: &World) -> Grid {
+    fn build(world: &World, bridged: &[u16]) -> Grid {
         let (w, h) = (WIDTH as usize, HEIGHT as usize);
         let mut land = vec![0u8; NODES];
         let mut sea = vec![0u8; NODES];
         for node in 0..NODES {
             let (x0, y0) = (node % GRID_W * NODE, node / GRID_W * NODE);
             let (mut cells, mut dry, mut shallow, mut sum) = (0u32, 0u32, 0u32, 0u32);
+            let mut bridged_river = false;
             for y in y0..(y0 + NODE).min(h) {
                 for x in x0..(x0 + NODE).min(w) {
                     let i = y * w + x;
                     cells += 1;
                     sum += cell_cost(world, i);
+                    if world.flags[i] & FLAG_RIVER != 0
+                        && bridged.binary_search(&world.cell_region[i]).is_ok()
+                    {
+                        bridged_river = true;
+                    }
                     dry += u32::from(world.biome[i] > biome::OCEAN_SHALLOW);
                     shallow += u32::from(world.biome[i] == biome::OCEAN_SHALLOW);
                 }
             }
             if dry >= 20 {
-                land[node] = (sum / cells).clamp(6, 63) as u8;
+                let mut cost = (sum / cells).clamp(6, 63) as u8;
+                // A bridge carries the road over the water, so the crossing costs little.
+                if bridged_river {
+                    cost = cost.saturating_sub(4).max(4);
+                }
+                land[node] = cost;
             }
             if dry == 0 {
                 sea[node] = if shallow == cells { 8 } else { 10 };
@@ -528,7 +539,13 @@ fn noun(kind: u8) -> &'static str {
 impl History {
     /// Runs once, when the world is made.
     pub fn begin_routes(&mut self) {
-        self.routes.grid = Some(Grid::build(&self.world));
+        self.routes.grid = Some(Grid::build(&self.world, &[]));
+    }
+
+    /// Rebuilds the road grid after a bridge opens or falls, so its crossing is cheap.
+    pub(crate) fn bridges_changed(&mut self) {
+        let bridged = self.works.bridged_regions().to_vec();
+        self.routes.grid = Some(Grid::build(&self.world, &bridged));
     }
 
     /// Runs every year.
@@ -938,6 +955,12 @@ impl History {
     }
 
     fn add_route(&mut self, kind: u8, a: u16, b: u16, points: Vec<u16>) {
+        if matches!(
+            kind,
+            route_kind::CARAVAN | route_kind::RAIL | route_kind::HIGHWAY
+        ) {
+            self.note_bridge_crossings(&points);
+        }
         let id = u16::try_from(self.routes.routes.len()).expect("ran out of route ids");
         let as_points: Vec<(i32, i32)> = points
             .chunks(2)
@@ -1295,6 +1318,41 @@ fn length_of(a: (u16, u16), b: (u16, u16)) -> u32 {
 #[cfg(test)]
 mod tests {
     use crate::{Sim, contract::route_kind};
+
+    /// A bridge makes the nodes where its river runs cheaper, and nowhere else.
+    #[test]
+    fn bridges_lower_the_crossing_cost() {
+        let sim = Sim::new(42);
+        let h = &sim.history;
+        let regions = &h.world.regions;
+        let mut wet = vec![false; regions.len()];
+        for i in 0..h.world.flags.len() {
+            if h.world.flags[i] & super::FLAG_RIVER != 0 {
+                wet[h.world.cell_region[i] as usize] = true;
+            }
+        }
+        let river = (1..regions.len()).find(|&r| wet[r]).unwrap() as u16;
+        let dry = (1..regions.len()).find(|&r| !wet[r]).unwrap() as u16;
+        let plain = super::Grid::build(&h.world, &[]);
+        let bridged = super::Grid::build(&h.world, &[river]);
+        let lower = plain
+            .land
+            .iter()
+            .zip(&bridged.land)
+            .filter(|(a, b)| b < a)
+            .count();
+        let higher = plain
+            .land
+            .iter()
+            .zip(&bridged.land)
+            .filter(|(a, b)| b > a)
+            .count();
+        assert!(lower > 0, "no crossing got cheaper");
+        assert_eq!(higher, 0, "a bridge made a way dearer");
+        assert_eq!(plain.sea, bridged.sea, "a bridge changed the sea");
+        let elsewhere = super::Grid::build(&h.world, &[dry]);
+        assert_eq!(plain.land, elsewhere.land, "a dry region changed a way");
+    }
 
     /// Sea routes stay on water between their first and last point.
     #[test]
