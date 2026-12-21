@@ -444,6 +444,8 @@ interface CivDetail {
   exports: string[];
   /** Goods its trade partners and allies yield that its lands lack, at most 5 (0346). */
   imports: string[];
+  /** The ruler's court as titles and names, such as "Chancellor Aru" (0587). Names only. */
+  court: string[];
   /** What it is up to, names in asterisks. Empty for tribes and the dead. */
   plan: string;
   /** How ordinary people live, worked out by the core from the realm's real state. */

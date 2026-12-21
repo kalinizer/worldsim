@@ -177,6 +177,7 @@ export class CivPanel {
     if (detail.goods.length) row("Goods", detail.goods.join(", "));
     if (detail.exports?.length) row("Sells", detail.exports.join(", "));
     if (detail.imports?.length) row("Buys", detail.imports.join(", "));
+    if (detail.court?.length) row("Court", detail.court.join(", "));
     return rows.length ? [make("dl", { class: "facts" }, ...rows)] : [];
   }
 

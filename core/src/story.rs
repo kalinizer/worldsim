@@ -234,7 +234,7 @@ pub fn expand(template: &str, mut roll: u64) -> String {
 }
 
 /// Mixes numbers into one, for choices that must look random but stay the same every run.
-fn mix(parts: &[u64]) -> u64 {
+pub(crate) fn mix(parts: &[u64]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for &part in parts {
         for byte in part.to_le_bytes() {

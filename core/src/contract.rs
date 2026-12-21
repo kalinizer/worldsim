@@ -567,6 +567,9 @@ pub struct CivDetail {
     pub exports: Vec<String>,
     /// 0346: goods its trade partners and allies yield that its own lands lack, at most 5.
     pub imports: Vec<String>,
+    /// 0587: the ruler's court as titles and names, such as "Chancellor Aru". Names only: they
+    /// do nothing in the simulation. Empty for tribes and the dead.
+    pub court: Vec<String>,
     /// What it is up to, such as "Wants the land of *Ithaan*". Empty for tribes and the dead.
     pub plan: String,
     /// How ordinary people live in the realm, worked out from its real state.

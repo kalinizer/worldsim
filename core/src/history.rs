@@ -1031,6 +1031,30 @@ impl History {
         })
     }
 
+    /// 0587: a court of three for the realm's ruler: a chancellor, the general who leads its
+    /// armies (or a marshal) and a high priest where it has a faith. The names come from the
+    /// realm's culture and stay the same for one reign. Reporting only.
+    fn court_of(&self, id: u16) -> Vec<String> {
+        let civ = self.civ(id);
+        if civ.ended.is_some() || civ.stage == stage::TRIBE || civ.ruler == 0 {
+            return Vec::new();
+        }
+        let seed = (crate::story::mix(&[u64::from(self.seed), u64::from(id), u64::from(civ.ruler)])
+            & 0xffff_ffff) as u32;
+        let mut namer =
+            crate::names::Namer::new(crate::rng::Rng::new(seed, crate::rng::Stream::Names));
+        let mut court = vec![format!("Chancellor {}", namer.person(civ.culture))];
+        let general = self.general_of(id);
+        match self.persons.get(general as usize).filter(|_| general != 0) {
+            Some(person) => court.push(format!("General {}", person.name)),
+            None => court.push(format!("Marshal {}", namer.person(civ.culture))),
+        }
+        if civ.faith != 0 {
+            court.push(format!("High Priest {}", namer.person(civ.culture)));
+        }
+        court
+    }
+
     /// 0238: what a living town is known for, from its state now. For the city panel.
     fn roles_of(&self, id: u16) -> Vec<String> {
         let town = &self.settlements[id as usize];
@@ -1132,6 +1156,7 @@ impl History {
             goods: self.goods_of(civ.home),
             exports: self.exports_of(id),
             imports: self.imports_of(id),
+            court: self.court_of(id),
             plan: self.plan_text(id),
             life: self.life_of(id),
         })
