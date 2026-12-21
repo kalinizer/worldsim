@@ -14,3 +14,17 @@ export const COLLAPSE_FRAME_MS = 260;
 export function fallenThisYear(settlements: readonly Settlement[], year: number): Settlement[] {
   return settlements.filter((town) => town.endedYear !== null && town.endedYear === year);
 }
+
+/** 0265: a ghost town, a grey husk of empty houses, 8x8. 3 stone, 8 dark earth, 1 ink. */
+export const GHOST_TOWN: readonly string[] = ["........", "..3..3..", ".383.383", ".3.3.3.3", "33333333", "3.83.8.3", "3.33.333", "88888888"];
+
+/** Years a ghost town stands before the land swallows it. */
+export const GHOST_YEARS = 120;
+
+/** The `state` bit for sickness in a region, from the contract's land states. */
+export const PLAGUE = 2;
+
+/** Towns that ended this year in a sick region: they stand on as ghost towns. */
+export function plagueGhosts(fallen: readonly Settlement[], state: ArrayLike<number>): Settlement[] {
+  return fallen.filter((town) => ((state[town.region] ?? 0) & PLAGUE) !== 0);
+}
