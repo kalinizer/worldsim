@@ -189,6 +189,8 @@ pub struct History {
     pub knowledge: Vec<f64>,
     /// Years of drought left.
     pub drought: Vec<u8>,
+    /// 0090: droughts that were written down: their center, the year they should end and the event.
+    pub droughts_logged: Vec<(u16, i32, u32)>,
     /// Damage from war, 0 to 1.
     pub ruin: Vec<f64>,
     /// Land of fallen realms that its heirs cannot hold for long: the heir and the year it is lost.
@@ -338,6 +340,7 @@ impl History {
             people_rounded: vec![0; slots],
             knowledge: vec![0.0; slots],
             drought: vec![0; slots],
+            droughts_logged: Vec::new(),
             ruin: vec![0.0; slots],
             loose: BTreeMap::new(),
             settled: vec![0; slots],
@@ -1236,6 +1239,11 @@ impl History {
         hasher.bytes(&self.world.flags);
         for &region in &self.world.cell_region {
             hasher.u16(region);
+        }
+        for &(center, end, event) in &self.droughts_logged {
+            hasher.u16(center);
+            hasher.i32(end);
+            hasher.u32(event);
         }
         for region in 0..self.owner.len() {
             hasher.u16(self.owner[region]);

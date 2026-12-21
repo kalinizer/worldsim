@@ -15,14 +15,18 @@ fn broke_rulers_debase_and_inflation_follows() {
             let changes: Value = serde_json::from_str(&sim.take_changes_json()).unwrap();
             for e in changes["events"].as_array().unwrap() {
                 let text = e["text"].as_str().unwrap();
-                if text.contains("debased coin") || text.contains("thinner coins") || text.contains("copper into its silver") {
+                if text.contains("debased coin")
+                    || text.contains("thinner coins")
+                    || text.contains("copper into its silver")
+                {
                     debased.push(e["civs"][0].as_u64().unwrap() as u16);
                     lines.push(text.to_owned());
                 }
             }
             // Right after a debasement the realm shows inflation.
             for &id in &debased {
-                let detail: Value = serde_json::from_str(&sim.civ_detail_json(id)).unwrap_or(Value::Null);
+                let detail: Value =
+                    serde_json::from_str(&sim.civ_detail_json(id)).unwrap_or(Value::Null);
                 if detail["inflation"].as_f64().unwrap_or(0.0) > 0.3 {
                     inflated += 1;
                 }

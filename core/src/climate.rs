@@ -292,6 +292,7 @@ impl History {
             let dry = self.drought[region as usize] > 0;
             self.set_state(region, land_state::DROUGHT, dry);
         }
+        self.end_droughts();
         self.freeze_and_flood();
     }
 
@@ -787,6 +788,49 @@ impl History {
         self.log_why(event::DISASTER, &[civ], region, false, text, 0, &why);
     }
 
+    /// 0090: a drought that was written down when it began is written down when it ends, if the
+    /// land still belongs to someone.
+    fn end_droughts(&mut self) {
+        let year = self.year;
+        let mut ended = Vec::new();
+        self.droughts_logged.retain(|&(center, end, event)| {
+            if end > year {
+                return true;
+            }
+            ended.push((center, end, event));
+            false
+        });
+        for (center, _, began) in ended {
+            if self.drought[center as usize] > 0 {
+                // A new drought took over the same land; it is told on its own.
+                continue;
+            }
+            let owner = self.owner[center as usize];
+            if owner == 0 {
+                continue;
+            }
+            let name = self.civ(owner).name.clone();
+            let place = self.region_name(center).to_owned();
+            let text = match self.dice.climate.below(2) {
+                0 => {
+                    format!("The rains came back to {place}, and *{name}* sowed its fields again.")
+                }
+                _ => format!(
+                    "The long drought over {place} broke at last, and *{name}* gave thanks."
+                ),
+            };
+            self.log_why(
+                event::COLLAPSE,
+                &[owner],
+                center,
+                false,
+                text,
+                began,
+                "the rains returned",
+            );
+        }
+    }
+
     fn start_drought(&mut self) {
         let count = self.owner.len() as u32 - 1;
         let center = 1 + self.dice.climate.below(count) as u16;
@@ -813,6 +857,8 @@ impl History {
             let why = format!("rain failed for {length} years");
             let drought = self.log_why(event::COLLAPSE, &[owner], center, false, text, 0, &why);
             self.trace_set(trace::HUNGER, u32::from(owner), drought);
+            self.droughts_logged
+                .push((center, self.year + i32::from(length), drought));
         }
     }
 }
