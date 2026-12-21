@@ -120,6 +120,8 @@ pub struct StoryState {
     cities: BTreeMap<u16, (u32, i32)>,
     /// 0433: the last year each realm's festival was told.
     festivals: BTreeMap<u16, i32>,
+    /// 0499: faiths whose calendar has been told, counted like `faiths_seen`.
+    calendars_seen: usize,
     /// 0118: each climate era the world has had, with the year it began.
     climate_past: Vec<(i32, u8)>,
     /// 0118: kinds of old climate already found, and the last year one was told.
@@ -379,6 +381,7 @@ impl History {
         self.story_roads(&ranks);
         self.story_customs(&ranks);
         self.story_old_climates(&ranks);
+        self.story_calendars();
         self.story_relations();
         self.story_tension();
         self.story_prophecies();
@@ -1681,6 +1684,46 @@ impl History {
         list.sort_by(|a, b| b.level.total_cmp(&a.level).then(a.civ.cmp(&b.civ)));
         list.extend(pairs);
         self.story.tensions = list;
+    }
+
+    /// 0499: each new faith or sect gets its holy days and a way of counting years. The picks
+    /// come from the faith's id, so a faith always keeps the same calendar. Story layer only.
+    fn story_calendars(&mut self) {
+        while self.story.calendars_seen + 1 < self.faith.faiths.len() {
+            self.story.calendars_seen += 1;
+            let id = self.story.calendars_seen as u16;
+            let faith = &self.faith.faiths[id as usize];
+            if faith.kind == faith_kind::IDEOLOGY || faith.kind == faith_kind::FOLK {
+                continue;
+            }
+            const DAYS: [&str; 6] = [
+                "at midwinter, when the lamps are lit",
+                "at the first full moon of spring",
+                "at harvest's end, with the first loaves",
+                "on the longest day",
+                "for nine days of fasting before the new year",
+                "at the dark of the moon each month",
+            ];
+            const COUNTS: [&str; 4] = [
+                "from the year of its founding",
+                "from the founder's birth",
+                "by the reigns of its high priests",
+                "from a great sign seen in the sky",
+            ];
+            let seed = mix(&[u64::from(self.seed), u64::from(id), 0x499]);
+            let days = DAYS[(seed % 6) as usize];
+            let count = COUNTS[((seed >> 8) % 4) as usize];
+            let (name, region, founded) =
+                (faith.name.clone(), faith.holy_region, faith.founded_year);
+            if founded != self.year {
+                continue;
+            }
+            let line = self.story_say(
+                "calendar",
+                &format!("[The *{name}* keeps its holy days {days}, and counts its years {count}.|Followers of the *{name}* gather {days}; they count the years {count}.]"),
+            );
+            self.story_note(note_kind::ARC, &[], region, &[], 0, 0, 10, line);
+        }
     }
 
     /// 0799: prophecies at a faith's founding, marked fulfilled when chance makes them true.
