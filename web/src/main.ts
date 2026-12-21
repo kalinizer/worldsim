@@ -370,6 +370,7 @@ async function nextFrame(): Promise<Frame> {
 
 function takeIn(frame: Frame): void {
   store.apply(frame.changes);
+  civPanel.tick();
   lands = frame.lands;
   god!.frame = frame.god;
   god!.skipping = frame.skipping || frame.quiet;

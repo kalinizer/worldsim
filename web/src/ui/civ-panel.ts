@@ -13,6 +13,7 @@ import { whyLine } from "./why";
 import { topThree } from "./civ-mix";
 import { proverbOf } from "./proverbs";
 import { bannerPattern } from "./culture-flags";
+import { pinnedLines } from "./pinned-civ";
 import { PHASE_TEXT, phaseOf } from "./civ-phase";
 import { relationHistory, spanShares } from "./relation-history";
 import { AGES, BLOC_KINDS, GOVERNMENTS, PATHS, RELATIONS, STAGES, civColor, eventText, formatPeople, paletteColor, plural } from "./text";
@@ -36,10 +37,39 @@ export class CivPanel {
   readonly #store: Store;
   readonly #actions: Actions;
 
+  /** 0965: the realm last shown, and the one pinned to stay in view while others are open. */
+  #shown = 0;
+  #pinned = 0;
+  readonly #pin = make("button", { type: "button", class: "close civ-pin", "aria-pressed": "false", title: "Keep this realm in view while you look at others" }, "Pin");
+  readonly #card = make("button", { type: "button", class: "panel pinned-civ", hidden: true, title: "Open the pinned realm" });
+
   constructor(store: Store, actions: Actions) {
     this.#store = store;
     this.#actions = actions;
     element("civ-close").addEventListener("click", () => actions.close());
+    element("civ-close").before(this.#pin);
+    document.body.append(this.#card);
+    this.#pin.addEventListener("click", () => {
+      this.#pinned = this.#pinned === this.#shown ? 0 : this.#shown;
+      this.#pin.setAttribute("aria-pressed", String(this.#pinned !== 0 && this.#pinned === this.#shown));
+      this.tick();
+    });
+    this.#card.addEventListener("click", () => {
+      if (this.#pinned) actions.select(this.#pinned);
+    });
+  }
+
+  /** Brings the pinned card up to date. Cheap enough for every frame. */
+  tick(): void {
+    const civ = this.#pinned ? this.#store.civs.get(this.#pinned) : undefined;
+    this.#card.hidden = !civ;
+    if (!civ) return;
+    const { title, facts } = pinnedLines(civ, this.#store.year);
+    this.#card.style.setProperty("--color", civColor(civ));
+    if (this.#card.dataset.text !== title + facts) {
+      this.#card.dataset.text = title + facts;
+      this.#card.replaceChildren(make("strong", {}, title), make("small", {}, facts));
+    }
   }
 
   open(): void {
@@ -52,6 +82,8 @@ export class CivPanel {
   }
 
   show(civ: Civ, detail: CivDetail): void {
+    this.#shown = civ.id;
+    this.#pin.setAttribute("aria-pressed", String(this.#pinned === civ.id));
     const color = civColor(civ);
     refill(element("civ-banner"), banner(color, civ.emblem, bannerPattern(this.#store.folks.get(civ.folk)?.culture, civ.flag)));
     element("civ-rank").textContent = `${STAGES[civ.stage] ?? "Realm"} of`;
