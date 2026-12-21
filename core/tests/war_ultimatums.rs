@@ -169,7 +169,10 @@ fn run(seed: u32) -> Report {
                 _ => {}
             }
         }
-        assert!(pending.is_none(), "seed {seed}, year {year}: a demand unanswered");
+        assert!(
+            pending.is_none(),
+            "seed {seed}, year {year}: a demand unanswered"
+        );
     }
     Report {
         cases,
