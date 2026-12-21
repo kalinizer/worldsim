@@ -2,6 +2,7 @@
 
 use crate::{
     contract::{age, biome, event, path, stage, status},
+    economy::Good,
     effects::Effect,
     history::{History, trace},
 };
@@ -90,6 +91,40 @@ fn age_for(knowledge: f64) -> u8 {
     (knowledge.max(0.0) as u8).min(age::SPACE)
 }
 
+/// The known goods of the world for one year, gathered once so a realm can ask
+/// what it lacks without walking every region for every good.
+struct KnownGoods {
+    /// One bit per good, for the regions each civ owns.
+    by_civ: Vec<u32>,
+    /// Whether any region anywhere holds a good that is known.
+    anywhere: bool,
+}
+
+impl KnownGoods {
+    fn gather(history: &History) -> Self {
+        let mut by_civ = vec![0; history.civs.len()];
+        let mut anywhere = false;
+        for region in 1..history.owner.len() as u16 {
+            let held = history.known_goods(region);
+            if held == 0 {
+                continue;
+            }
+            anywhere = true;
+            let owner = history.owner[region as usize] as usize;
+            if owner != 0 {
+                by_civ[owner] |= held;
+            }
+        }
+        Self { by_civ, anywhere }
+    }
+
+    fn has(&self, civ: u16, good: Good) -> bool {
+        self.by_civ
+            .get(civ as usize)
+            .is_some_and(|bits| bits & (1 << good as u8) != 0)
+    }
+}
+
 impl History {
     /// Each tech path gives its civ a modest edge, 5 to 25 percent once it matures.
     pub fn ages_effect(&self, civ: u16) -> Effect {
@@ -128,10 +163,12 @@ impl History {
             .fold(0.0, f64::max);
         let pace = self.world_pace(best);
         let hidden = self.secret_holders();
+        // Goods do not change while knowledge spreads, so gather them once.
+        let held = KnownGoods::gather(self);
         for id in self.alive.clone() {
-            self.learn(id, usual, best, pace, &hidden);
+            self.learn(id, usual, best, pace, &hidden, &held);
         }
-        for id in self.realms() {
+        for &id in &realms {
             self.pick_path(id, usual);
             self.change_age(id);
             self.name_discoveries(id);
@@ -193,12 +230,8 @@ impl History {
 
     /// Whether a civ has no region with this good and no trading partner that does.
     /// Nothing is lacking while the whole world has no goods at all.
-    fn lacks_good(&self, id: u16, good: &str) -> bool {
-        let has = |civ: u16| {
-            (1..self.owner.len())
-                .filter(|&r| self.owner[r] == civ)
-                .any(|r| self.goods_of(r as u16).iter().any(|g| g == good))
-        };
+    fn lacks_good(&self, id: u16, good: Good, held: &KnownGoods) -> bool {
+        let has = |civ: u16| held.has(civ, good);
         if has(id) {
             return false;
         }
@@ -209,13 +242,20 @@ impl History {
         if partners.into_iter().any(has) {
             return false;
         }
-        // Slow down only when somebody somewhere has goods to be short of.
-        (1..self.world.regions.len()).any(|r| !self.goods_of(r as u16).is_empty())
+        held.anywhere
     }
 
     /// `usual` is the average knowledge of all realms, `best` the highest.
     /// `hidden` lists the living realms keeping a tech secret.
-    fn learn(&mut self, id: u16, usual: f64, best: f64, world: f64, hidden: &[u16]) {
+    fn learn(
+        &mut self,
+        id: u16,
+        usual: f64,
+        best: f64,
+        world: f64,
+        hidden: &[u16],
+        held: &KnownGoods,
+    ) {
         let civ = self.civ(id);
         let mut gain = 0.0;
         if civ.stage == stage::TRIBE {
@@ -256,9 +296,9 @@ impl History {
             }
             // Industry needs coal, and later oil.
             let k = civ.knowledge;
-            if (3.9..4.9).contains(&k) && self.lacks_good(id, "Coal") {
+            if (3.9..4.9).contains(&k) && self.lacks_good(id, Good::Coal, held) {
                 gain *= 0.35;
-            } else if k >= 4.9 && self.lacks_good(id, "Oil") {
+            } else if k >= 4.9 && self.lacks_good(id, Good::Oil, held) {
                 gain *= 0.5;
             }
         }

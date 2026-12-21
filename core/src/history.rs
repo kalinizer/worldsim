@@ -221,6 +221,13 @@ pub struct History {
     pub persons: Vec<Person>,
     /// Ids of living persons, in id order.
     pub living: Vec<u32>,
+    /// Ids last words still has to read, in id order: `living` at the last reading,
+    /// plus anyone who ended too late to be read then. Derived state, so it is not
+    /// hashed.
+    pub(crate) living_seen: Vec<u32>,
+    /// How many persons were recorded when last words were last read. Derived
+    /// state, so it is not hashed.
+    pub(crate) persons_seen: usize,
     pub sites: Vec<Site>,
     pub climate: contract::Climate,
     pub weather: crate::climate::Weather,
@@ -337,6 +344,8 @@ impl History {
             furthest: 0,
             persons: vec![nobody()],
             living: Vec::new(),
+            living_seen: Vec::new(),
+            persons_seen: 0,
             sites: vec![nowhere()],
             climate: contract::Climate::default(),
             weather: Default::default(),
@@ -373,6 +382,8 @@ impl History {
             sent_blocs: Sent::default(),
             stats: Vec::new(),
         };
+        // Slot 0 of `persons` is a placeholder and is never read for last words.
+        history.persons_seen = history.persons.len();
         history.first_people();
         history.begin_nomads();
         history.begin_folk();
@@ -641,13 +652,17 @@ impl History {
         let here = &self.world.regions[region as usize];
         let (x, y) = (i32::from(here.x), i32::from(here.y));
         // Anything close enough to matter is within four steps over land.
+        // `near` keeps the order regions were reached in; `seen` is the same set kept
+        // sorted, so the membership test costs a binary search instead of a scan.
         let mut near = vec![region];
+        let mut seen = vec![region];
         let mut start = 0;
         for _ in 0..4 {
             let end = near.len();
             for index in start..end {
                 for &n in &self.world.regions[near[index] as usize].neighbors {
-                    if !near.contains(&n) {
+                    if let Err(at) = seen.binary_search(&n) {
+                        seen.insert(at, n);
                         near.push(n);
                     }
                 }
