@@ -247,6 +247,11 @@ export function setUp(world: World): Feature {
 
   // ---- A house ----
 
+  function houseArms(name: string, civ: number): HTMLCanvasElement | null {
+    const [main, dark] = CIV_COLORS[store.civs.get(civ)?.color ?? 0] ?? CIV_COLORS[0];
+    return armsIcon(name, main, dark);
+  }
+
   function renderHouse(name: string): void {
     heading.textContent = `House ${name}`;
     const ids = index.houses.get(name) ?? [];
@@ -293,7 +298,7 @@ export function setUp(world: World): Feature {
     const rulers = members.filter((p) => index.rulers.has(p.id)).length;
     const parts: (Node | null)[] = [
       link("‹ All people", () => { tab = "houses"; go({ kind: "list" }); }, "back"),
-      make("p", {}, ...[armsIcon(name, ...(CIV_COLORS[store.civs.get(first?.civ ?? 0)?.color ?? 0] ?? CIV_COLORS[0]))].filter((icon): icon is HTMLCanvasElement => icon !== null), `${plural(members.length, "person", "people")}, ${plural(rulers, "ruler")}.`),
+      make("p", {}, ...[houseArms(name, first?.civ ?? 0)].filter((icon): icon is HTMLCanvasElement => icon !== null), `${plural(members.length, "person", "people")}, ${plural(rulers, "ruler")}.`),
       first ? make("div", { class: "actions" }, follow("Follow this family", { kind: "house", name, civ: first.civ })) : null,
       tree.collapsed ? make("p", { class: "hint" }, `${plural(tree.collapsed, "person", "people")} in branches without rulers are folded away.`) : null,
       members.length ? holder : make("p", { class: "empty" }, NO_ONE_YET),
