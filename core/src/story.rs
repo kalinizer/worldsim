@@ -118,6 +118,8 @@ pub struct StoryState {
     houses: BTreeSet<String>,
     /// 0877: towns that grew large: their most people and the year of it, by settlement.
     cities: BTreeMap<u16, (u32, i32)>,
+    /// 0433: the last year each realm's festival was told.
+    festivals: BTreeMap<u16, i32>,
     /// 0317: pairs of realms whose trade road has a name.
     named_roads: BTreeSet<(u16, u16)>,
     /// 0296: per realm, its ruler and how many roads opened in that reign.
@@ -370,6 +372,7 @@ impl History {
         self.story_reigns(&ranks);
         self.story_meetings(&ranks);
         self.story_roads(&ranks);
+        self.story_customs(&ranks);
         self.story_relations();
         self.story_tension();
         self.story_prophecies();
@@ -1305,6 +1308,87 @@ impl History {
                 &format!("[Merchants between *{x}* and *{y}* came to call their way the {title} {way}.|The new way from *{x}* to *{y}* was known for its {}, and people called it the {title} {way}.]", good.to_lowercase()),
             );
             self.story_note(note_kind::LEGEND, &[a, b], region, &[], 0, 0, 20, text);
+        }
+    }
+
+    /// 0433 and 0461: after a run of good years a great realm holds a festival with its games,
+    /// at most once in 30 years. 0395: when one of the first three realms keeps written records, the
+    /// story says what kind of script it uses. The picks come from the realm's people, so a
+    /// people keeps its festival, games and script. Story layer only.
+    fn story_customs(&mut self, ranks: &[u16]) {
+        const APART: i32 = 30;
+        let year = self.year;
+        let great: Vec<u16> = ranks.iter().take(12).copied().collect();
+        let news: Vec<(u32, u8, u16, String, String)> = self
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.year == year)
+            .filter_map(|e| {
+                Some((
+                    e.id,
+                    e.kind,
+                    *e.civs.first()?,
+                    e.text.clone(),
+                    e.why.clone(),
+                ))
+            })
+            .filter(|(_, kind, civ, text, _)| {
+                great.contains(civ)
+                    || (*kind == event::DISCOVERY && text.contains("keep written records"))
+            })
+            .collect();
+        for (id, kind, civ, text, why) in news.into_iter().rev() {
+            let folk = self.civ(civ).folk;
+            let realm = self.civ(civ).name.clone();
+            let region = self.civ(civ).home;
+            let seed = mix(&[u64::from(self.seed), u64::from(folk)]);
+            if why == "a long run of good years" {
+                if self
+                    .story
+                    .festivals
+                    .get(&civ)
+                    .is_some_and(|&last| year - last < APART)
+                {
+                    continue;
+                }
+                self.story.festivals.insert(civ, year);
+                const FEASTS: [&str; 6] = [
+                    "the Feast of First Grain",
+                    "the Lantern Nights",
+                    "the Days of the Full Granary",
+                    "the River Festival",
+                    "the Midsummer Fires",
+                    "the Harvest Crowning",
+                ];
+                const GAMES: [&str; 6] = [
+                    "horse races",
+                    "wrestling bouts",
+                    "a ball game played with sticks",
+                    "boat races",
+                    "archery contests",
+                    "foot races through the streets",
+                ];
+                let feast = FEASTS[(seed % 6) as usize];
+                let games = GAMES[((seed >> 8) % 6) as usize];
+                let line = self.story_say(
+                    "festival",
+                    &format!("[The good years were marked in *{realm}* with {feast}, and {games} drew great crowds.|*{realm}* held {feast} that year, with {games}.]"),
+                );
+                self.story_note(note_kind::ARC, &[civ], region, &[], id, 0, 12, line);
+            } else if kind == event::DISCOVERY && text.contains("keep written records") {
+                const SCRIPTS: [&str; 3] = [
+                    "small pictures, one for each word",
+                    "signs that each stood for a sound of the tongue",
+                    "a short alphabet of letters",
+                ];
+                let script = SCRIPTS[((seed >> 16) % 3) as usize];
+                let line = self.story_say(
+                    "script",
+                    &format!("[The scribes of *{realm}* wrote with {script}.|In *{realm}* the first records were kept in {script}.]"),
+                );
+                self.story_note(note_kind::ARC, &[civ], region, &[], id, 0, 15, line);
+            }
         }
     }
 
