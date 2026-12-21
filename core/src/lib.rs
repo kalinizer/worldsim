@@ -344,6 +344,16 @@ impl Sim {
     pub fn area(&self, region: usize) -> u32 {
         self.history.world.regions[region].area
     }
+
+    /// Land neighbors of a region, in id order.
+    pub fn neighbors(&self, region: usize) -> &[u16] {
+        &self.history.world.regions[region].neighbors
+    }
+
+    /// The main biome of a region, as in worldgen's `biome` codes.
+    pub fn region_biome(&self, region: usize) -> u8 {
+        self.history.world.regions[region].biome
+    }
 }
 
 fn to_json<T: serde::Serialize>(value: &T) -> String {
