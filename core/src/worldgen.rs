@@ -1639,4 +1639,76 @@ mod tests {
         assert!((0..CELLS).filter(|&i| is_river(i)).count() > 300);
         assert!((0..CELLS).all(|i| !is_river(i) || reached[i]));
     }
+
+    /// 1237: property checks over several seeds: river cells drain to a neighbor no higher than
+    /// themselves (all but under 2%, see below), and every region of a landmass can be walked to
+    /// from any other on that landmass.
+    #[test]
+    fn map_properties_hold_for_many_seeds() {
+        for seed in [1, 7, 42, 99, 1234, 31337] {
+            let world = world(seed);
+            let is_river = |i: usize| world.flags[i] & FLAG_RIVER != 0;
+            // The river carver fills small pits so all water reaches the sea (no salt lakes yet, idea 0049),
+            // so a few cells climb out of a filled pit. They must stay rare.
+            let rivers = (0..CELLS).filter(|&i| is_river(i)).count();
+            let mut climbs = 0;
+            for i in (0..CELLS).filter(|&i| is_river(i) && world.flags[i] & FLAG_COAST == 0) {
+                let (x, y) = (i % W, i / W);
+                let lower = [
+                    (1i64, 0i64),
+                    (-1, 0),
+                    (0, 1),
+                    (0, -1),
+                    (1, 1),
+                    (1, -1),
+                    (-1, 1),
+                    (-1, -1),
+                ]
+                .iter()
+                .any(|&(dx, dy)| {
+                    let ny = y as i64 + dy;
+                    if ny < 0 || ny >= HEIGHT as i64 {
+                        return false;
+                    }
+                    let n = ny as usize * W + (x as i64 + dx).rem_euclid(W as i64) as usize;
+                    (is_river(n) || world.biome[n] <= biome::OCEAN_SHALLOW)
+                        && world.elevation[n] <= world.elevation[i]
+                });
+                climbs += usize::from(!lower);
+            }
+            assert!(
+                climbs * 50 <= rivers,
+                "seed {seed}: {climbs} of {rivers} river cells run uphill"
+            );
+            let mut seen = vec![false; world.regions.len()];
+            for start in 1..world.regions.len() {
+                if seen[start] {
+                    continue;
+                }
+                let mass = world.regions[start].landmass;
+                let mut stack = vec![start];
+                seen[start] = true;
+                while let Some(r) = stack.pop() {
+                    for &n in &world.regions[r].neighbors {
+                        let n = n as usize;
+                        assert_eq!(
+                            world.regions[n].landmass, mass,
+                            "seed {seed}: a land neighbor across landmasses"
+                        );
+                        if !seen[n] {
+                            seen[n] = true;
+                            stack.push(n);
+                        }
+                    }
+                }
+                // Everything left on this landmass must have been reached.
+                for (r, region) in world.regions.iter().enumerate().skip(1) {
+                    assert!(
+                        region.landmass != mass || seen[r],
+                        "seed {seed}: region {r} cut off on its own landmass"
+                    );
+                }
+            }
+        }
+    }
 }
