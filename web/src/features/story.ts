@@ -5,6 +5,17 @@ import { make, refill } from "../ui/dom";
 import { plainText } from "../ui/text";
 import { centuryOf, formatCentury, formatYear } from "../year";
 import {
+  chapterView,
+  chaptersOf,
+  currentChapter,
+  originalOf,
+  showChapter,
+  stepChapter,
+  type ChapterSource,
+  type StoryCard,
+  type StoryEvent,
+} from "./story-cards";
+import {
   addMark,
   ageCard,
   Chapters,
@@ -33,7 +44,6 @@ const FLIGHT_MS = 900;
 const HANDS_OFF_MS = 15_000;
 const SAVER_SPEED = 5;
 const SLOP = 12;
-const REFRESH_MS = 1000;
 
 /** Title cards, chapter names, a camera that can follow the story, bookmarks, photo mode and a screensaver. */
 export function setUp(world: World): Feature {
@@ -54,8 +64,6 @@ export function setUp(world: World): Feature {
   let touched = -1e9;
   let cardTimer = 0;
   let cardKind: "age" | "chapter" | "" = "";
-  let listed = -1;
-  let listedAt = -1e9;
 
   for (const event of store.events) chapters.add(event);
 
@@ -196,25 +204,72 @@ export function setUp(world: World): Feature {
   }
 
   // ---- Chapters ----
+  // The year the world is at picks the chapter; the pager lets the watcher read any century written so far.
 
-  const chapterList = make("ol", { class: "story-chapters", "aria-label": "Chapters" });
+  const chapter = chapterView();
+  const pagerStatus = make("p", { class: "caption story-chapter-now", "aria-live": "polite" });
+  const prevButton = make("button", { type: "button", class: "story-page" }, "‹ Previous chapter");
+  const nextButton = make("button", { type: "button", class: "story-page" }, "Next chapter ›");
+  const chapterPager = make("div", { class: "story-pager" }, prevButton, pagerStatus, nextButton);
+  const chapterBox = make("div", { class: "story-chapters" }, chapter.host, chapterPager);
+  let cards: StoryCard[] = [];
+  /** A century the watcher paged to, or null while the card follows the year. */
+  let chosenCentury: number | null = null;
+  let shownCard: StoryCard | null = null;
+  let cardDrawn = "";
+  let seenEvents = -1;
+  let seenStats = -1;
+  let seenCivs = -1;
+  let seenCentury = Number.NaN;
 
-  const chapterKey = (): number => chapters.centuries().length * 100_000 + store.events.length;
+  const chapterSource = (): ChapterSource => ({ events: store.events, stats: store.stats, year: store.year, civs: store.civs });
+
+  /** The card to show: the paged-to century, or the one the year is in. */
+  const pickedCard = (): StoryCard | null => {
+    if (chosenCentury !== null) {
+      const chosen = cards.find((card) => card.century === chosenCentury);
+      if (chosen) return chosen;
+    }
+    return currentChapter(cards, store.year);
+  };
 
   function renderChapters(): void {
-    const now = centuryOf(store.year);
-    // Newest first: that is the one the viewer is living in.
-    const done = chapters.centuries().filter((c) => c <= now).reverse();
-    listed = chapterKey();
-    listedAt = performance.now();
-    refill(
-      chapterList,
-      ...done.map((c) => {
-        const chapter = chapters.get(c, civName);
-        return make("li", {}, make("strong", {}, chapter.title), make("span", { class: "caption" }, `${formatCentury(c)}${c === now ? ", so far" : ""}. ${chapter.subtitle}`.trim()));
-      }),
-    );
-    if (done.length === 0) chapterList.replaceChildren(make("li", { class: "caption" }, "No century has a name until something happens in it."));
+    cards = chaptersOf(chapterSource());
+    seenEvents = store.events.length;
+    seenStats = store.stats.length;
+    seenCivs = store.civs.size;
+    seenCentury = centuryOf(store.year);
+    if (chosenCentury !== null && !cards.some((one) => one.century === chosenCentury)) chosenCentury = null;
+    const card = pickedCard();
+    shownCard = card;
+    cardDrawn = showChapter(chapter, card, store.year, store.civs, cardDrawn, openKeyEvent);
+    const at = card ? cards.findIndex((one) => one.century === card.century) : -1;
+    pagerStatus.textContent = card ? `${formatCentury(card.century)} · chapter ${at + 1} of ${cards.length}${chosenCentury !== null ? " · paged back" : ""}` : "";
+    prevButton.disabled = cards.length < 2;
+    nextButton.disabled = cards.length < 2;
+  }
+
+  function page(by: number): void {
+    const card = stepChapter(cards, shownCard, by);
+    if (!card) return;
+    // Going back to the living chapter lets the card follow the year again.
+    chosenCentury = card.century === currentChapter(cards, store.year)?.century ? null : card.century;
+    renderChapters();
+  }
+
+  prevButton.addEventListener("click", () => page(-1));
+  nextButton.addEventListener("click", () => page(1));
+
+  /** True when the card's records (the century being lived, its events, stats or realms) moved on. */
+  const chaptersMoved = (): boolean =>
+    store.events.length !== seenEvents ||
+    store.stats.length !== seenStats ||
+    store.civs.size !== seenCivs ||
+    centuryOf(store.year) !== seenCentury;
+
+  function openKeyEvent(event: StoryEvent): void {
+    const original = originalOf(event, store);
+    if (original) world.showEvent(original);
   }
 
   // ---- Photo mode and the screensaver ----
@@ -329,7 +384,7 @@ export function setUp(world: World): Feature {
     ),
     group("Look without the clutter", make("div", { class: "story-row" }, photoButton, saverButton), make("p", { class: "caption" }, "Photo mode hides every panel. The screensaver does too, keeps the world running and flies to big moments. Any key or mouse move ends it.")),
     group("Places", make("div", { class: "story-row" }, nameInput, addButton), markList, back, backNote),
-    group("Chapters", chapterList),
+    group("Chapters", chapterBox),
   );
 
   function show(): void {
@@ -341,6 +396,8 @@ export function setUp(world: World): Feature {
     });
     renderMarks();
     renderSeen();
+    // Opening the panel always starts on the chapter the world is living.
+    chosenCentury = null;
     renderChapters();
     body.focus();
   }
@@ -352,6 +409,7 @@ export function setUp(world: World): Feature {
       live = view.live;
       if (!changes) return;
       for (const event of changes.events) chapters.add(event);
+      if (open && chaptersMoved()) renderChapters();
       const quiet = world.god.skipping;
       if (store.furthestAge > age) {
         const first = changes.civs.find((civ) => civ.age === store.furthestAge && civ.stage > 0);
@@ -367,7 +425,6 @@ export function setUp(world: World): Feature {
         }
       }
       if (photo) setCaption();
-      if (open && performance.now() - listedAt > REFRESH_MS && listed !== chapterKey()) renderChapters();
       const idle = performance.now() - touched > HANDS_OFF_MS;
       if ((settings.fly || saver) && !quiet && live && idle && performance.now() - lastFlight > FLY_GAP_MS) {
         const target = flightTarget(changes.events);
