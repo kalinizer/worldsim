@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    contract::{biome, event, path, status},
+    contract::{biome, event, government as gov, path, status},
     economy::Good,
     effects::Effect,
     hash::StateHasher,
@@ -55,6 +55,25 @@ const TANKS: usize = 10;
 /// How many realms get an event for taking up a kind.
 const LOGGED: u8 = 3;
 
+/// Kinds of host a realm keeps, in `WarfareState::host`.
+const HOST_NONE: u8 = 0;
+/// Lords and their men, called for a season and gone when it ends.
+const HOST_LEVY: u8 = 1;
+/// Soldiers kept in pay, in peace as in war.
+const HOST_STANDING: u8 = 2;
+/// Years between two stories about the soldiers of one realm.
+const HOST_QUIET: i32 = 80;
+/// Years at war before levies start to melt away.
+const LEVY_PATIENCE: i32 = 4;
+/// Strength of a levy host in its first year of war, and how fast it fades.
+const LEVY_ARMS: f64 = 1.10;
+const LEVY_FADE: f64 = 0.025;
+const LEVY_FLOOR: f64 = 0.96;
+/// A paid army is smaller, but it drills in peace and is always ready.
+const STANDING_ARMS: f64 = 1.18;
+/// Its pay and its stores come out of the treasury every year.
+const STANDING_UPKEEP: f64 = 0.92;
+
 #[derive(Default)]
 pub struct WarfareState {
     /// By civ id. `UNSET` until the realm is first seen.
@@ -63,6 +82,12 @@ pub struct WarfareState {
     adopters: [u8; 13],
     /// Per civ: who took its capital, when, and the town's name.
     grudges: BTreeMap<u16, (u16, i32, String)>,
+    /// Per civ: the kind of host it keeps. See `favored_host`.
+    host: Vec<u8>,
+    /// Per civ: the year of its last story about soldiers.
+    told: Vec<i32>,
+    /// Whether the world has seen its first standing army.
+    first_standing: bool,
 }
 
 impl WarfareState {
@@ -75,6 +100,11 @@ impl WarfareState {
             hasher.i32(*year);
             hasher.str(place);
         }
+        hasher.bytes(&self.host);
+        for year in &self.told {
+            hasher.i32(*year);
+        }
+        hasher.u16(u16::from(self.first_standing));
     }
 }
 
@@ -109,6 +139,10 @@ impl History {
         if self.warfare.arms.len() < wanted {
             self.warfare.arms.resize(wanted, UNSET);
         }
+        if self.warfare.host.len() < wanted {
+            self.warfare.host.resize(wanted, HOST_NONE);
+            self.warfare.told.resize(wanted, 0);
+        }
         self.warfare
             .grudges
             .retain(|&civ, _| self.alive.contains(&civ));
@@ -117,6 +151,8 @@ impl History {
                 self.inherit_arms(id);
             }
             self.advance_arms(id);
+            self.keep_host(id);
+            self.keep_levies(id);
         }
     }
 
@@ -325,7 +361,134 @@ impl History {
             effect.arms *= 1.0 + bonus;
             effect.governs *= 1.0 + bonus;
         }
+        let host = host_effect(
+            self.warfare
+                .host
+                .get(civ as usize)
+                .copied()
+                .unwrap_or(HOST_NONE),
+            self.war_years(civ),
+        );
+        effect.arms *= host.arms;
+        effect.wealth *= host.wealth;
+        effect.stability += host.stability;
         effect
+    }
+
+    /// How long the realm has fought in its longest running war, or 0 in peace.
+    fn war_years(&self, id: u16) -> i32 {
+        let mut longest = 0;
+        for (&(a, b), pact) in &self.pacts {
+            if a != id && b != id {
+                continue;
+            }
+            if let Some(war) = &pact.war {
+                longest = longest.max(self.year - war.started);
+            }
+        }
+        longest
+    }
+
+    /// Keeps each realm's host in line with its government, and tells of a change now
+    /// and then. Crowns trust levies; republics and empires pay soldiers who stay.
+    fn keep_host(&mut self, id: u16) {
+        let favored = favored_host(self.civ(id).government);
+        let slot = id as usize;
+        let before = self.warfare.host[slot];
+        if before == favored {
+            return;
+        }
+        // A new government does not change its soldiers overnight.
+        let odds = if self.war_years(id) > 0 { 0.5 } else { 0.25 };
+        if before != HOST_NONE && !self.dice.warfare.chance(odds) {
+            return;
+        }
+        self.warfare.host[slot] = favored;
+        let first = favored == HOST_STANDING && !self.warfare.first_standing;
+        let quiet = self.year - self.warfare.told[slot] >= HOST_QUIET;
+        if before == HOST_NONE {
+            self.warfare.told[slot] = self.year;
+            if !first {
+                return;
+            }
+        } else if !quiet && !first {
+            return;
+        }
+        self.warfare.told[slot] = self.year;
+        if first {
+            self.warfare.first_standing = true;
+        }
+        self.tell_host(id, favored, first);
+    }
+
+    /// Levies are farmers. A war that runs past the harvest bleeds them away, and
+    /// the realm that keeps them out pays for it.
+    fn keep_levies(&mut self, id: u16) {
+        if self.warfare.host[id as usize] != HOST_LEVY {
+            return;
+        }
+        if self.war_years(id) < LEVY_PATIENCE {
+            return;
+        }
+        if self.year - self.warfare.told[id as usize] < HOST_QUIET {
+            return;
+        }
+        self.warfare.told[id as usize] = self.year;
+        let (name, region) = self.host_seat(id);
+        let text = match self.dice.warfare.below(4) {
+            0 => format!("*{name}* kept its levies in the field past the harvest."),
+            1 => format!("The farms of *{name}* went untended while its levies stayed at war."),
+            2 => format!("Levies of *{name}* grumbled as the war outlasted their season."),
+            _ => format!("*{name}* held its levies together through another winter of war."),
+        };
+        self.log_why(
+            event::WAR,
+            &[id],
+            region,
+            false,
+            text,
+            0,
+            "a war that would not end",
+        );
+    }
+
+    /// Tells of a realm raising levies or taking soldiers into permanent pay.
+    fn tell_host(&mut self, id: u16, kind: u8, first: bool) {
+        let (name, region) = self.host_seat(id);
+        let text = if kind == HOST_STANDING {
+            match self.dice.warfare.below(4) {
+                0 => format!("*{name}* hired a standing army of paid soldiers."),
+                1 => format!("*{name}* kept its standing army in pay through every season."),
+                2 => format!("A standing army took service under *{name}*."),
+                _ => format!("*{name}* set up a standing army, ready in peace or war."),
+            }
+        } else {
+            match self.dice.warfare.below(4) {
+                0 => format!("*{name}* called its levies to the banners."),
+                1 => format!("The lords of *{name}* brought their levies to the field."),
+                2 => format!("*{name}* mustered its levies from farms and towns."),
+                _ => format!("War drums gathered the levies of *{name}*."),
+            }
+        };
+        let why = if kind == HOST_STANDING {
+            "a state rich enough to pay its soldiers"
+        } else {
+            "a crown that trusts its lords and their men"
+        };
+        let event = self.log_why(event::WAR, &[id], region, first, text, 0, why);
+        if first {
+            self.mark_epoch(event);
+        }
+    }
+
+    /// A realm's capital region, or its home if the court has no seat.
+    fn host_seat(&self, id: u16) -> (String, u16) {
+        let civ = self.civ(id);
+        let region = match self.settlements.get(civ.capital as usize) {
+            Some(town) if civ.capital != 0 => town.region,
+            _ => civ.home,
+        };
+        (civ.name.clone(), region)
     }
 
     /// Who took this civ's capital in the last 40 years, if anyone.
@@ -370,6 +533,48 @@ fn capital(text: &str) -> String {
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
     })
+}
+
+/// The kind of host a government leans towards. Crowns trust lords and their men;
+/// republics and the states that copy them pay for soldiers who stay.
+fn favored_host(government: u8) -> u8 {
+    match government {
+        gov::REPUBLIC | gov::EMPIRE | gov::DEMOCRACY | gov::DICTATORSHIP => HOST_STANDING,
+        _ => HOST_LEVY,
+    }
+}
+
+/// What a kind of host does to a realm's strength and its purse.
+fn host_effect(kind: u8, war_years: i32) -> Effect {
+    let mut effect = Effect::NONE;
+    let years = f64::from(war_years.max(0));
+    match kind {
+        HOST_LEVY => {
+            // Farmers with spears: many in the first season, fewer every year after,
+            // while the harvest they left behind pays the bill.
+            effect.arms = if war_years == 0 {
+                1.02
+            } else {
+                (LEVY_ARMS - LEVY_FADE * (years - 1.0).max(0.0)).max(LEVY_FLOOR)
+            };
+            effect.wealth = 1.0 - 0.01 * (years - 1.0).clamp(0.0, 6.0);
+            if war_years >= 3 {
+                effect.stability = -0.01;
+            }
+        }
+        HOST_STANDING => {
+            // Paid, drilled and ready on any day of the year, at a price.
+            effect.arms = if war_years > 0 {
+                STANDING_ARMS + 0.02
+            } else {
+                STANDING_ARMS
+            };
+            effect.wealth = STANDING_UPKEEP;
+            effect.stability = 0.01;
+        }
+        _ => {}
+    }
+    effect
 }
 
 /// Texts per kind of line and era 1 (medieval) to 5 (drones). `{p}` in capture lines is a town.
@@ -581,6 +786,40 @@ mod tests {
             .iter()
             .take_while(|k| knowledge >= k.knowledge - 0.3)
             .count() as u8
+    }
+
+    #[test]
+    fn levies_fade_while_standing_armies_hold() {
+        let levy_first = host_effect(HOST_LEVY, 1);
+        let levy_long = host_effect(HOST_LEVY, 10);
+        let standing = host_effect(HOST_STANDING, 0);
+        assert!(
+            levy_first.arms > levy_long.arms,
+            "levies never fade: {} then {}",
+            levy_first.arms,
+            levy_long.arms
+        );
+        assert!(
+            standing.arms > levy_long.arms,
+            "spent levies outfight a paid army"
+        );
+        assert!(standing.wealth < 1.0, "a standing army costs nothing");
+        assert!(
+            levy_long.wealth < levy_first.wealth,
+            "long levies cost nothing"
+        );
+        assert_eq!(host_effect(HOST_NONE, 5).arms, 1.0);
+    }
+
+    #[test]
+    fn crowns_trust_levies_and_republics_pay_soldiers() {
+        assert_eq!(favored_host(gov::CHIEFDOM), HOST_LEVY);
+        assert_eq!(favored_host(gov::MONARCHY), HOST_LEVY);
+        assert_eq!(favored_host(gov::THEOCRACY), HOST_LEVY);
+        assert_eq!(favored_host(gov::REPUBLIC), HOST_STANDING);
+        assert_eq!(favored_host(gov::EMPIRE), HOST_STANDING);
+        assert_eq!(favored_host(gov::DEMOCRACY), HOST_STANDING);
+        assert_eq!(favored_host(gov::DICTATORSHIP), HOST_STANDING);
     }
 
     #[test]
