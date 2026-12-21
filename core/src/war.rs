@@ -57,6 +57,8 @@ impl History {
         // Friends of the defender count too.
         let theirs = self.strength(defender);
         let edge = edge * theirs / (theirs + self.help_for(defender, attacker));
+        // A promise to keep the defender independent weighs on the attacker as well.
+        let edge = edge * self.guarantee_deterrence(defender, attacker);
         let civ = self.civ(attacker);
         if edge < 0.9 || civ.stability < 0.4 || civ.weariness > 0.5 {
             return;
@@ -144,6 +146,8 @@ impl History {
         }
         // The web of alliance blocs may widen a small war into a bigger one.
         self.alliance_web(attacker, defender, &name);
+        // Those who promised to keep the defender independent may take up its war.
+        self.call_guarantors(attacker, defender, focus, &name);
     }
 
     pub fn begin_war(&mut self, attacker: u16, defender: u16, name: String) {
@@ -463,6 +467,7 @@ impl History {
         let gain = 0.25 * (self.civ(loser).knowledge - self.civ(winner).knowledge).max(0.0);
         self.civ_mut(winner).knowledge += gain;
         self.end_civ(loser);
+        self.guarantees_after_peace(loser);
     }
 
     pub fn make_peace(&mut self, key: (u16, u16)) {
@@ -532,6 +537,7 @@ impl History {
         self.trace_set(trace::DEFEAT, u32::from(loser), peace);
         self.note_peace(winner, loser, gained, years);
         self.envoys_after_peace(winner, loser, gained, years, peace);
+        self.guarantees_after_peace(loser);
     }
 
     /// Ends every war of a civ, for example before it splits apart.
