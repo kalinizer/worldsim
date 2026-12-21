@@ -2010,7 +2010,7 @@ impl History {
             &format!("[Farmers of *{realm}* near *{place}* dug up a pot of old coins of *{old}*, buried {ago} centuries before, in the days of the {battle}.|At *{place}* a plough struck a hoard of coins of *{old}*, hidden {ago} centuries ago when the {battle} was fought.]"),
         );
         self.story_note(
-            note_kind::LEGEND,
+            note_kind::ARC,
             &[holder, loser],
             region,
             &[],
@@ -2165,7 +2165,7 @@ impl History {
                 "battlefield",
                 &format!("[After the {battle}, where {dead} fell, the ground there was called {field}.|The {battle} left {dead} dead, and people named the place {field}.]"),
             );
-            self.story_note(note_kind::LEGEND, &[], region, &[], 0, 0, 16, line);
+            self.story_note(note_kind::ARC, &[], region, &[], 0, 0, 16, line);
         }
     }
 
