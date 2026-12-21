@@ -5,6 +5,7 @@ import type { Moment } from "../store";
 import { make } from "../ui/dom";
 import { formatYear } from "../year";
 import { decadeOf, Recorder, type Recorded } from "./timeline-record";
+import { addMark } from "./timeline-marks";
 import "./timeline.css";
 
 const ICON = "M9 2.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM9 5v4l2.6 1.6";
@@ -42,10 +43,14 @@ export function setUp(world: World): Feature {
   const note = make("div", { class: "tl-note" });
   const play = make("button", { type: "button", class: "tl-play", "aria-label": "Replay history", "aria-pressed": "false" }, "Play");
   const back = make("button", { type: "button", class: "tl-back" }, "Back to now");
+  // 0019: mark a year and come back to it later.
+  const mark = make("button", { type: "button", class: "tl-back", title: "Remember this year on the timeline" }, "Mark year");
+  const markList = make("select", { class: "tl-marks", "aria-label": "Marked years", hidden: true });
+  let marks: { year: number; at: number }[] = [];
   const bar = make(
     "section",
     { id: "timeline", class: "panel", "aria-label": "Timeline", hidden: true },
-    make("div", { class: "tl-top" }, year, note, play, back),
+    make("div", { class: "tl-top" }, year, note, play, back, mark, markList),
     make("div", { class: "tl-track" }, chart, ticks, slider, tip),
   );
   document.body.append(bar);
@@ -236,6 +241,16 @@ export function setUp(world: World): Feature {
     requestAnimationFrame(step);
   });
   back.addEventListener("click", returnToNow);
+  mark.addEventListener("click", () => {
+    marks = addMark(marks, looking ? shownYear : store.year, performance.now());
+    markList.replaceChildren(make("option", { value: "" }, `${marks.length} marked`), ...marks.map((m) => make("option", { value: String(m.year) }, formatYear(m.year))));
+    markList.hidden = false;
+  });
+  markList.addEventListener("change", () => {
+    const value = markList.value;
+    markList.value = "";
+    if (value !== "") lookAt(Number(value));
+  });
   slider.addEventListener("input", () => {
     pause();
     go(Number(slider.value));

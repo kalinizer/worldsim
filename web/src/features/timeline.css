@@ -170,3 +170,13 @@
     bottom: 188px;
   }
 }
+
+/* 0019: the list of marked years, beside the mark button. */
+.tl-marks {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: 12px var(--sans);
+}
