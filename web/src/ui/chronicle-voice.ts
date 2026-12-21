@@ -25,3 +25,39 @@ export function voiceOf(stats: readonly { year: number; furthestAge: number }[],
 export function centuryStart(century: number): number {
   return century > 0 ? (century - 1) * 100 + 1 : 1 + century * 100;
 }
+
+/** 0875: what a century's events felt like to those who wrote them down. */
+export interface Tally {
+  golden: number;
+  falls: number;
+  wars: number;
+  total: number;
+}
+
+export const emptyTally = (): Tally => ({ golden: 0, falls: 0, wars: 0, total: 0 });
+
+const WAR = 0;
+const COLLAPSE = 4;
+
+export function tallyEvent(t: Tally, event: { type: number; major: boolean; text: string }): void {
+  t.total++;
+  if (/golden age/i.test(event.text)) t.golden++;
+  if (event.type === COLLAPSE && event.major) t.falls++;
+  if (event.type === WAR && event.major) t.wars++;
+}
+
+/** 0875: the tone a century's record is written in: proud in golden ages, bitter in decline,
+ * anxious in wartime, or null for an ordinary century. */
+export function toneOf(t: Tally): string | null {
+  if (t.total < 5) return null;
+  if (t.golden >= 2 && t.golden > t.falls) return "in a proud hand";
+  if (t.falls >= 3 && t.falls > t.golden * 2) return "in a bitter hand";
+  if (t.wars >= 4) return "in an anxious hand";
+  return null;
+}
+
+/** The voice line under a century heading, with its tone when it has one. */
+export const voiceLine = (voice: string, t: Tally): string => {
+  const tone = toneOf(t);
+  return tone ? `${voice}, ${tone}` : voice;
+};

@@ -3,7 +3,7 @@ import { nextReading, type Reading, readingClasses, readingLabel } from "./readi
 import { EVENT_COLORS } from "../map/palette";
 import type { Store } from "../store";
 import { centuryOf, formatCentury, formatYear } from "../year";
-import { centuryStart, voiceOf } from "./chronicle-voice";
+import { centuryStart, emptyTally, tallyEvent, voiceLine, voiceOf, type Tally } from "./chronicle-voice";
 import { BIG_EVENTS, matches, type Filter } from "./chronicle-filter";
 import { dot, element, make, refill } from "./dom";
 import { eventIcon, pinIcon } from "./icons";
@@ -20,6 +20,10 @@ interface Century {
   section: HTMLElement;
   list: HTMLElement;
   count: HTMLElement;
+  /** 0875: the voice line and what the century's events felt like. */
+  voice: HTMLElement;
+  said: string;
+  tally: Tally;
 }
 
 /** The full log: search, filters, centuries and a jump to where each event happened. */
@@ -186,13 +190,17 @@ export class Chronicle {
     if (!century) {
       const count = make("span", { class: "caption" });
       const list = make("ul");
-      const voice = make("span", { class: "caption log-voice" }, voiceOf(this.#store.stats, centuryStart(number)));
+      const said = voiceOf(this.#store.stats, centuryStart(number));
+      const voice = make("span", { class: "caption log-voice" }, said);
       const section = make("section", {}, make("h3", {}, formatCentury(number), " ", count, " ", voice), list);
-      century = { section, list, count };
+      century = { section, list, count, voice, said, tally: emptyTally() };
       this.#centuries.set(number, century);
       if (side === "top") this.#scroll.prepend(section);
       else this.#scroll.append(section);
     }
+    tallyEvent(century.tally, event);
+    const line = voiceLine(century.said, century.tally);
+    if (century.voice.textContent !== line) century.voice.textContent = line;
     const row = make(
       "button",
       { type: "button", class: event.epoch ? "log-row epoch" : "log-row", title: "Show on the map", "data-id": String(event.id), "aria-pressed": String(event.id === this.#picked) },
