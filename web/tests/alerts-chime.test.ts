@@ -63,3 +63,14 @@ describe("city growth cue (0262)", () => {
     for (const n of cues.grow) expect(n.level).toBeLessThanOrEqual(0.05);
   });
 });
+
+describe("disaster rumble (0790)", () => {
+  it("rumbles for a big quake or eruption only", async () => {
+    const { rumbles, CUES: cues } = await import("../src/features/alerts-chime");
+    expect(rumbles([{ type: 6, major: true, text: "An earthquake leveled Ash." }])).toBe(true);
+    expect(rumbles([{ type: 6, major: true, text: "The mountain above Varrow erupted." }])).toBe(true);
+    expect(rumbles([{ type: 6, major: false, text: "An earthquake shook Ash." }])).toBe(false);
+    expect(rumbles([{ type: 6, major: true, text: "A great flood drowned the lowlands." }])).toBe(false);
+    for (const n of cues.rumble) expect(n.frequency).toBeLessThan(80);
+  });
+});

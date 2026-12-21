@@ -26,7 +26,7 @@ export const CHIME_NOTES: readonly (readonly [number, number])[] = [
   [880, 0.14],
 ];
 
-export type Cue = "chime" | "fanfare" | "horn" | "bells" | "toll" | "click" | "grow";
+export type Cue = "chime" | "fanfare" | "horn" | "bells" | "toll" | "click" | "grow" | "rumble";
 
 /** Each note of a cue: pitch in hertz, start in seconds, length in seconds, wave and level. */
 interface Note {
@@ -50,6 +50,8 @@ export const CUES: Readonly<Record<Cue, readonly Note[]>> = {
   // 1029: a slow, low bell tolling for a sickness that spreads.
   // 1019: a very short, quiet tick for a pressed button.
   click: [note(1760, 0, 0.04, "sine", 0.05)],
+  // 0790: a distant rumble for a great quake or eruption: two low, rough tones that die away slowly.
+  rumble: [note(41.2, 0, 2.2, "sawtooth", 0.06), note(55, 0.12, 1.9, "triangle", 0.09), note(46.25, 0.5, 1.6, "sine", 0.08)],
   // 0262: a very quiet rising pluck when a town grows into a city or a city into a bigger one.
   grow: [note(523.25, 0, 0.35, "sine", 0.05), note(783.99, 0.09, 0.45, "sine", 0.04)],
   toll: [0, 1.1, 2.2].flatMap((at) => [note(146.83, at, 1.8, "sine", 0.16), note(146.83 * 2.4, at, 0.8, "sine", 0.04)]),
@@ -104,3 +106,9 @@ export function grownCities(settlements: readonly { id: number; size: number; en
   }
   return out;
 }
+
+const DISASTER = 6;
+const SHAKE = /quake|earthquake|erupt|volcano|ash|tremor|shook/i;
+
+/** 0790: whether a year's events hold a big quake or eruption worth a rumble. */
+export const rumbles = (events: readonly { type: number; major: boolean; text: string }[]): boolean => events.some((e) => e.type === DISASTER && e.major && SHAKE.test(e.text));

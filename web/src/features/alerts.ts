@@ -8,7 +8,7 @@ import { formatYear } from "../year";
 import { endedIn, endText, glideAt, involves, type Follow, type Ground, placeOf, remember, successorOf, type Spot } from "./alerts-follow";
 import { type AlertSettings, counts, greatPowers, loadSettings, Moments, saveSettings, SHOW_MS } from "./alerts-logic";
 import { badgeText, Tray } from "./alerts-tray";
-import { CUE_GAP_MS, type Cue, grownCities, loadChime, playChime, playCue, saveChime, tolls } from "./alerts-chime";
+import { CUE_GAP_MS, type Cue, grownCities, loadChime, rumbles, playChime, playCue, saveChime, tolls } from "./alerts-chime";
 import "./alerts.css";
 
 const BELL = "M9 2.5a4 4 0 0 0-4 4c0 4-1.5 5-1.5 5h11s-1.5-1-1.5-5a4 4 0 0 0-4-4zM7.5 14a1.5 1.5 0 0 0 3 0";
@@ -447,6 +447,7 @@ export function setUp(world: World): Feature {
           sick = struck;
           if (store.furthestAge > age) sound("fanfare");
           else if (spread) sound("toll");
+          else if (rumbles(changes.events)) sound("rumble");
           else if (changes.events.some((e) => e.type === 0 && e.major && e.civs.length >= 2 && e.civs.every((c) => powers.has(c)))) sound("horn");
           else {
             for (const civ of store.realms().slice(0, 5)) {
