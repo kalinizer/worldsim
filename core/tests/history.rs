@@ -11,6 +11,9 @@ use world_sim_core::Sim;
 
 const YEARS: u32 = 5_500;
 
+/// How often the long golden run records a state hash.
+const CHECKPOINT_YEARS: u32 = 250;
+
 /// What the page would know after reading every change so far.
 #[derive(Default)]
 struct Page {
@@ -213,19 +216,81 @@ fn unknown_civs_have_no_details() {
     assert_eq!(sim.civ_detail_json(60_000), "null");
 }
 
+/// Compares checkpoint hashes when the file was saved.
+///
+/// The file is optional, so a branch without it still checks the final hash.
+fn check_checkpoints(saved: Option<&str>, actual: &[String]) {
+    let Some(saved) = saved else {
+        return;
+    };
+    let saved: Vec<&str> = saved.lines().collect();
+    assert_eq!(
+        saved.len(),
+        actual.len(),
+        "the checkpoint file has a different number of checkpoints"
+    );
+    for (index, (want, got)) in saved.iter().zip(actual).enumerate() {
+        assert_eq!(
+            want,
+            got,
+            "the 5,500-year history changed by year {}",
+            (index as u32 + 1) * CHECKPOINT_YEARS
+        );
+    }
+}
+
 /// The golden run ends before the first realm, so this one covers the later ages.
+///
+/// A checkpoint hash is saved every 250 years, one `year hash` line each, with
+/// the year counted from the start of the run. That says where a changed
+/// history diverged, which the final hash alone cannot.
 #[test]
 fn golden_long_run_matches() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/seed42-5500y.hash");
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let path = golden.join("seed42-5500y.hash");
+    let checkpoints_path = golden.join("seed42-5500y-checkpoints.txt");
+    let update = env::var_os("UPDATE_GOLDEN").is_some();
+    let saved_checkpoints = if update {
+        None
+    } else {
+        fs::read_to_string(&checkpoints_path).ok()
+    };
     let mut sim = Sim::new(42);
-    for _ in 0..YEARS {
+    let mut checkpoints = Vec::new();
+    for year in 1..=YEARS {
         sim.tick();
+        if year % CHECKPOINT_YEARS == 0 {
+            checkpoints.push(format!("{year} {}", sim.state_hash()));
+        }
     }
     let actual = sim.state_hash() + "\n";
-    if env::var_os("UPDATE_GOLDEN").is_some() {
+    if update {
         fs::write(&path, actual).unwrap();
+        fs::write(&checkpoints_path, checkpoints.join("\n") + "\n").unwrap();
     } else {
         let expected = fs::read_to_string(&path).expect("no saved hash yet: run with --update");
         assert_eq!(expected, actual, "the 5,500-year history changed");
+        check_checkpoints(saved_checkpoints.as_deref(), &checkpoints);
     }
+}
+
+#[test]
+fn checkpoints_are_compared_only_when_saved() {
+    let actual = vec!["250 aaaa".to_owned(), "500 bbbb".to_owned()];
+    check_checkpoints(None, &actual);
+    check_checkpoints(Some("250 aaaa\n500 bbbb\n"), &actual);
+}
+
+#[test]
+#[should_panic(expected = "the 5,500-year history changed by year 500")]
+fn a_changed_checkpoint_names_its_year() {
+    let actual = vec!["250 aaaa".to_owned(), "500 bbbb".to_owned()];
+    check_checkpoints(Some("250 aaaa\n500 cccc\n"), &actual);
+}
+
+#[test]
+#[should_panic(expected = "different number of checkpoints")]
+fn a_short_checkpoint_file_fails() {
+    let actual = vec!["250 aaaa".to_owned(), "500 bbbb".to_owned()];
+    check_checkpoints(Some("250 aaaa\n"), &actual);
 }
