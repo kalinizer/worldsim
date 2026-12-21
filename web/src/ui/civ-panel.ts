@@ -92,7 +92,7 @@ export class CivPanel {
       civ.endedYear === null
         ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}${civ.golden ? " · Golden age" : ""}`
         : `Ended ${formatYear(civ.endedYear)}`;
-    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#treasury(civ, detail), ...this.#grain(civ, detail), ...this.#learning(civ), ...this.#events(civ, detail), ...this.#relations(detail));
+    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#treasury(civ, detail), ...this.#grain(civ, detail), ...this.#learning(civ), ...this.#politics(civ), ...this.#events(civ, detail), ...this.#relations(detail));
   }
 
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
@@ -324,6 +324,24 @@ export class CivPanel {
     return [heading("What it learned", make("span", { class: "caption brass" }, plural(learned.length, "step"))), make("ol", { class: "timeline" }, ...rows)];
   }
 
+  /** 0558: the realm's politics up close: its newest coronations, councils, plots and reforms. */
+  #politics(civ: Civ): HTMLElement[] {
+    const recent = politicsOf(this.#store.events, civ.id, 6);
+    if (recent.length === 0) return [];
+    return [
+      heading("Politics lately", make("span", { class: "caption brass" }, plural(recent.length, "event"))),
+      make(
+        "ul",
+        { class: "events" },
+        ...recent.map((event) => {
+          const row = make("button", { type: "button", "data-key": `pol-${event.id}` }, make("span", { class: "caption" }, formatYear(event.year)), eventText(event.text));
+          row.addEventListener("click", () => this.#actions.showEvent(event));
+          return make("li", {}, row);
+        }),
+      ),
+    ];
+  }
+
   #events(civ: Civ, detail: CivDetail): HTMLElement[] {
     const events = detail.keyEvents.flatMap((id) => this.#store.event(id) ?? []);
     const all = make("button", { type: "button", class: "link", "data-key": "history" }, "Full history");
@@ -419,4 +437,16 @@ export function grainWord(price: number): string {
 export function inflationText(inflation: number | undefined): string | null {
   if (!inflation || inflation < 0.1) return null;
   return inflation >= 0.45 ? "The coin was debased lately, and prices are climbing." : "Prices still feel an old debasement of the coin.";
+}
+
+const POLITICS = 9;
+
+/** 0558: a realm's newest political events (type Politics), newest first. */
+export function politicsOf(events: readonly HistoryEvent[], civ: number, most: number): HistoryEvent[] {
+  const out: HistoryEvent[] = [];
+  for (let i = events.length - 1; i >= 0 && out.length < most; i--) {
+    const e = events[i]!;
+    if (e.type === POLITICS && e.civs[0] === civ) out.push(e);
+  }
+  return out;
 }
