@@ -193,9 +193,15 @@ impl History {
             let place = self.region_name(region).to_owned();
             let pick = (year.rem_euclid(GOOD_LINES.len() as i32) as usize + usize::from(owner))
                 % GOOD_LINES.len();
-            let text = GOOD_LINES[pick]
-                .replace("{civ}", &name)
-                .replace("{place}", &place);
+            // Long realm and region names can push a line past the event limit. Take the
+            // first wording that fits whole, so no name is cut in half.
+            let text = (0..GOOD_LINES.len())
+                .map(|step| GOOD_LINES[(pick + step) % GOOD_LINES.len()])
+                .map(|line| line.replace("{civ}", &name).replace("{place}", &place))
+                .find(|text| text.chars().count() <= 120);
+            let Some(text) = text else {
+                continue;
+            };
             let told = self.log_why(
                 event::ECONOMY,
                 &[owner],

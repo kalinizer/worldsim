@@ -1,7 +1,7 @@
 //! Resources, wealth, money, industry and crashes.
 
 use crate::{
-    contract::{age, biome, event, land_state, size, stage, status},
+    contract::{START_YEAR, age, biome, event, land_state, size, stage, status},
     effects::Effect,
     hash::StateHasher,
     history::History,
@@ -96,6 +96,54 @@ const FACTORY: u8 = 8;
 /// Marks on a region: a find was already told.
 const FOUND: u8 = 1;
 
+// ---- Economic golden ages ----
+
+/// Years of peace, strong trade and wealth a realm needs before a golden age.
+const BOOM_YEARS: u32 = 25;
+/// Years between two economic golden ages of one realm, start to start.
+const GOLDEN_GAP: i32 = 160;
+/// Most economic golden ages one world has.
+const MOST_GOLDEN: u32 = 20;
+/// One more golden age may begin per this many years of history.
+const GOLDEN_PACE: i32 = 250;
+/// Chance per ready realm and year.
+const GOLDEN_RATE: f64 = 0.015;
+/// Foreign trade routes, or trade partners, that count as strong trade.
+const STRONG_TRADE: u8 = 2;
+/// How much a golden age multiplies the wealth a realm aims for. The design
+/// allows 1.1 to 1.3.
+const GOLDEN_LIFT: f64 = 1.2;
+/// Shortest and longest an economic golden age lasts.
+const GOLDEN_YEARS: (i32, i32) = (30, 80);
+
+/// Why a realm's boom began, and why it ended, as the event log tells it.
+const GOLDEN_START_WHY: &str = "long peace and strong trade";
+const GOLDEN_END_WHY: &str = "the boom ran its course";
+const GOLDEN_WAR_WHY: &str = "war scattered its trade";
+const GOLDEN_FALL_WHY: &str = "the realm fell";
+
+const GOLDEN_START: [&str; 4] = [
+    "*{c}* entered an economic golden age. Its markets and trade roads flourished.",
+    "Long peace and busy trade began an economic golden age in *{c}*.",
+    "Wealth poured into *{c}*, and an economic golden age began in *{t}*.",
+    "Merchants of *{c}* prospered, and the realm entered a golden age of trade.",
+];
+const GOLDEN_END: [&str; 3] = [
+    "The economic golden age of *{c}* ended, and its markets grew quiet.",
+    "The boom in *{c}* passed, and prices settled.",
+    "Traders of *{c}* saw the golden years end, and the roads grew thin.",
+];
+const GOLDEN_WAR: [&str; 3] = [
+    "War with *{e}* ended the economic golden age of *{c}*.",
+    "The war with *{e}* scattered the trade and wealth of *{c}*.",
+    "Fighting *{e}* drained the markets of *{c}*, and the boom ended.",
+];
+const GOLDEN_FALL: [&str; 3] = [
+    "With the fall of *{c}*, its economic golden age ended.",
+    "The markets of *{c}* did not outlive the realm.",
+    "The wealth of *{c}* was lost with the realm.",
+];
+
 #[derive(Clone)]
 struct Books {
     /// Multiplies the wealth a civ aims for. Below 1 after a crash, above in a boom.
@@ -113,6 +161,14 @@ struct Books {
     insured: bool,
     /// Year of the last logged insurance claim, or 0 for none.
     claim_year: i32,
+    /// Years in a row of peace, strong trade and wealth.
+    boom: u32,
+    /// Year its economic golden age began, or 0 for none.
+    golden_since: i32,
+    /// Year its economic golden age ends.
+    golden_until: i32,
+    /// Year of its last economic golden age, so two stay far apart.
+    last_golden: i32,
 }
 
 impl Default for Books {
@@ -129,6 +185,10 @@ impl Default for Books {
             rel: 1.0,
             insured: false,
             claim_year: 0,
+            boom: 0,
+            golden_since: 0,
+            golden_until: 0,
+            last_golden: 0,
         }
     }
 }
@@ -148,6 +208,8 @@ pub struct EconomyState {
     firsts: u8,
     /// How many insurance notes have been logged so far.
     insurance_told: u8,
+    /// How many economic golden ages have begun, keeping them rare.
+    golden_total: u32,
 }
 
 impl EconomyState {
@@ -165,10 +227,15 @@ impl EconomyState {
             hasher.bytes(&[b.money, b.deeds, b.partners, b.wars, u8::from(b.seen)]);
             hasher.bytes(&[u8::from(b.insured)]);
             hasher.i32(b.claim_year);
+            hasher.u32(b.boom);
+            hasher.i32(b.golden_since);
+            hasher.i32(b.golden_until);
+            hasher.i32(b.last_golden);
         }
         hasher.i32(self.next_crash);
         hasher.u16(self.bubble);
         hasher.bytes(&[self.firsts, self.insurance_told]);
+        hasher.u32(self.golden_total);
     }
 }
 
@@ -477,6 +544,7 @@ impl History {
         self.run_bubbles();
         self.do_deeds();
         self.develop_regions();
+        self.watch_economic_golden_ages();
     }
 
     fn count_ties(&mut self) {
@@ -777,6 +845,164 @@ impl History {
         if world || named.len() > 1 || self.dice.economy.chance(0.5) {
             self.log(event::ECONOMY, &named, home, world, text);
         }
+    }
+
+    // ---- Economic golden ages ----
+
+    /// Notices realms with years of peace, strong trade and wealth, and begins or
+    /// ends their economic golden ages.
+    fn watch_economic_golden_ages(&mut self) {
+        let year = self.year;
+        let realms = self.realms();
+        let average =
+            realms.iter().map(|&id| self.civ(id).wealth).sum::<f64>() / realms.len().max(1) as f64;
+        for &id in &realms {
+            if self.economy.books[id as usize].golden_until > year {
+                continue;
+            }
+            let (wealth, stability) = {
+                let civ = self.civ(id);
+                (civ.wealth, civ.stability)
+            };
+            let (wars, partners) = {
+                let books = &self.economy.books[id as usize];
+                (books.wars, books.partners)
+            };
+            let foreign = self.routes.foreign_routes(id);
+            let busy = foreign >= STRONG_TRADE || partners >= STRONG_TRADE;
+            let booming = wealth >= 1.15 * average && stability > 0.55 && busy;
+            let (boom, spaced) = {
+                let books = &mut self.economy.books[id as usize];
+                books.boom = if wars > 0 {
+                    0
+                } else if booming {
+                    books.boom.saturating_add(1)
+                } else {
+                    books.boom.saturating_sub(2)
+                };
+                (
+                    books.boom,
+                    books.last_golden == 0 || year - books.last_golden >= GOLDEN_GAP,
+                )
+            };
+            if boom < BOOM_YEARS || !spaced {
+                continue;
+            }
+            let allowed = self.economy.golden_total < MOST_GOLDEN
+                && i32::try_from(self.economy.golden_total).unwrap_or(i32::MAX)
+                    <= (year - START_YEAR) / GOLDEN_PACE;
+            if allowed && self.dice.economy.chance(GOLDEN_RATE) {
+                self.begin_economic_golden(id);
+            }
+        }
+        self.end_economic_golden_ages();
+    }
+
+    fn begin_economic_golden(&mut self, id: u16) {
+        let year = self.year;
+        let length = self.dice.economy.between(GOLDEN_YEARS.0, GOLDEN_YEARS.1);
+        let (name, town, region) = {
+            let civ = self.civ(id);
+            let (town, region) = if civ.capital != 0 {
+                let seat = &self.settlements[civ.capital as usize];
+                (seat.name.clone(), seat.region)
+            } else {
+                (self.region_name(civ.home).to_owned(), civ.home)
+            };
+            (civ.name.clone(), town, region)
+        };
+        let pick = self.dice.economy.below(GOLDEN_START.len() as u32) as usize;
+        let text = fill(GOLDEN_START[pick], &name, &town, "");
+        let event = self.log_why(
+            event::ECONOMY,
+            &[id],
+            region,
+            true,
+            text,
+            0,
+            GOLDEN_START_WHY,
+        );
+        self.mark_key(id, event);
+        let books = &mut self.economy.books[id as usize];
+        books.boom = 0;
+        books.golden_since = year;
+        books.golden_until = year + length;
+        books.last_golden = year;
+        self.economy.golden_total += 1;
+    }
+
+    /// Ends golden ages that ran their course, met a war or lost their realm.
+    fn end_economic_golden_ages(&mut self) {
+        let year = self.year;
+        let ending: Vec<u16> = self
+            .economy
+            .books
+            .iter()
+            .enumerate()
+            .filter(|(index, books)| {
+                books.golden_until != 0
+                    && (self.civs[*index].ended.is_some()
+                        || books.golden_until <= year
+                        || books.wars > 0)
+            })
+            .map(|(index, _)| index as u16)
+            .collect();
+        for id in ending {
+            self.close_economic_golden(id);
+        }
+    }
+
+    fn close_economic_golden(&mut self, id: u16) {
+        let alive = self.is_alive(id);
+        let enemy = if alive && self.economy.books[id as usize].wars > 0 {
+            self.war_enemy(id)
+        } else {
+            0
+        };
+        let (name, town, region) = if alive {
+            let name = self.civ(id).name.clone();
+            let (town, region, _) = self.capital_of(id);
+            (name, town, region)
+        } else {
+            let civ = self.civ(id);
+            (
+                civ.name.clone(),
+                self.region_name(civ.home).to_owned(),
+                civ.home,
+            )
+        };
+        let enemy_name = if enemy != 0 {
+            self.civ(enemy).name.clone()
+        } else {
+            String::new()
+        };
+        let (set, why): (&[&str], &str) = if !alive {
+            (&GOLDEN_FALL, GOLDEN_FALL_WHY)
+        } else if enemy != 0 {
+            (&GOLDEN_WAR, GOLDEN_WAR_WHY)
+        } else {
+            (&GOLDEN_END, GOLDEN_END_WHY)
+        };
+        let pick = self.dice.economy.below(set.len() as u32) as usize;
+        let text = fill(set[pick], &name, &town, &enemy_name);
+        self.log_why(event::ECONOMY, &[id], region, false, text, 0, why);
+        let books = &mut self.economy.books[id as usize];
+        books.golden_since = 0;
+        books.golden_until = 0;
+    }
+
+    /// The civ this one is at war with, lowest pair key first, or 0.
+    fn war_enemy(&self, id: u16) -> u16 {
+        self.pacts
+            .iter()
+            .find_map(|(&(a, b), pact)| {
+                (pact.status == status::WAR && (a == id || b == id)).then_some(if a == id {
+                    b
+                } else {
+                    a
+                })
+            })
+            .unwrap_or(0)
     }
 
     /// Logs a small event, but only now and then: most such deeds happen unremarked.
@@ -1207,9 +1433,11 @@ impl History {
             stability -= 0.04;
         }
         let arms = if c.treasury < 0.0 { 0.9 } else { 1.0 } * (1.0 + 0.1 * rich);
+        let golden = b.golden_until > self.year;
         Effect {
             stability: stability.clamp(-0.2, 0.08),
             arms: arms.clamp(0.8, 1.15),
+            wealth: if golden { GOLDEN_LIFT } else { 1.0 },
             ..Effect::NONE
         }
     }
@@ -1236,4 +1464,11 @@ impl History {
         }
         food
     }
+}
+
+/// Fills a realm, town and enemy into an event text. Templates keep the asterisks.
+fn fill(text: &str, civ: &str, town: &str, enemy: &str) -> String {
+    text.replace("{c}", civ)
+        .replace("{t}", town)
+        .replace("{e}", enemy)
 }
