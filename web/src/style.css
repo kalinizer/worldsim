@@ -186,6 +186,14 @@ main {
   grid-column: 1 / -1;
 }
 
+/* 0027: how long a typical world takes to watch, under the settings. */
+#seed-form .run-estimate {
+  grid-column: 1 / -1;
+  max-width: 300px;
+  margin: 0;
+  color: var(--text-muted);
+}
+
 #seed-form input {
   min-width: 0;
   padding: 6px 10px;

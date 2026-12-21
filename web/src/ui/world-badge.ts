@@ -3,9 +3,10 @@ import { parseSeed } from "../seed";
 import { seedWords } from "../seed-words";
 import { settingsSearch } from "../settings";
 import type { Store } from "../store";
-import { element } from "./dom";
+import { element, make } from "./dom";
 import { WorldSettingsSection } from "./world-settings";
 import { CLIMATE_ERAS } from "./text";
+import { runEstimate } from "./run-estimate";
 
 /** World name and seed. Clicking it opens a small form to visit another seed. */
 export function setUpWorldBadge(seed: number, settings: WorldSettings): void {
@@ -15,6 +16,7 @@ export function setUpWorldBadge(seed: number, settings: WorldSettings): void {
 
   const section = new WorldSettingsSection(settings);
   form.append(section.element);
+  form.append(make("p", { class: "caption run-estimate" }, runEstimate(5, "Chronicle"), " ", runEstimate(100, "Centuries")));
 
   const open = (show: boolean) => {
     form.hidden = !show;
