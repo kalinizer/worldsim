@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     contract::{
         Arc, CastEntry, Chapter, PersonTies, START_YEAR, StoryChanges, StoryNote, Tension, Tie,
-        age, arc_kind, event, faith_kind, government, land_state, note_kind, person_kind,
-        route_kind, stage, status,
+        age, arc_kind, climate_era, event, faith_kind, government, land_state, note_kind,
+        person_kind, route_kind, stage, status,
     },
     diplomacy::{pair, year_text},
     history::History,
@@ -120,6 +120,11 @@ pub struct StoryState {
     cities: BTreeMap<u16, (u32, i32)>,
     /// 0433: the last year each realm's festival was told.
     festivals: BTreeMap<u16, i32>,
+    /// 0118: each climate era the world has had, with the year it began.
+    climate_past: Vec<(i32, u8)>,
+    /// 0118: kinds of old climate already found, and the last year one was told.
+    climate_read: BTreeSet<u8>,
+    climate_told: i32,
     /// 0317: pairs of realms whose trade road has a name.
     named_roads: BTreeSet<(u16, u16)>,
     /// 0296: per realm, its ruler and how many roads opened in that reign.
@@ -373,6 +378,7 @@ impl History {
         self.story_meetings(&ranks);
         self.story_roads(&ranks);
         self.story_customs(&ranks);
+        self.story_old_climates(&ranks);
         self.story_relations();
         self.story_tension();
         self.story_prophecies();
@@ -1390,6 +1396,57 @@ impl History {
                 self.story_note(note_kind::ARC, &[civ], region, &[], id, 0, 15, line);
             }
         }
+    }
+
+    /// 0118: once a great realm reaches the Industrial Age, its scholars may find signs of a
+    /// climate long gone: scratches of old ice, thin tree rings, raised shorelines. Each kind of
+    /// past era is found once per world, only if it lasted a century and ended at least 300 years
+    /// before, and the world hears of it at most once in 40 years. Story layer only.
+    fn story_old_climates(&mut self, ranks: &[u16]) {
+        let year = self.year;
+        let era = self.climate.era;
+        if self.story.climate_past.last().map(|&(_, e)| e) != Some(era) {
+            self.story.climate_past.push((year, era));
+        }
+        if year - self.story.climate_told < 40 {
+            return;
+        }
+        // The oldest era unlike today's that ended long enough ago to leave only traces.
+        let past = &self.story.climate_past;
+        let Some((began, old)) = past.iter().enumerate().find_map(|(i, &(began, e))| {
+            let ended = past.get(i + 1).map_or(year, |&(next, _)| next);
+            (e != era
+                && e != climate_era::MILD
+                && ended - began >= 100
+                && year - ended >= 300
+                && !self.story.climate_read.contains(&e))
+            .then_some((began, e))
+        }) else {
+            return;
+        };
+        let Some(&civ) = ranks
+            .iter()
+            .take(12)
+            .find(|&&civ| self.civ(civ).age >= age::INDUSTRIAL)
+        else {
+            return;
+        };
+        self.story.climate_read.insert(old);
+        self.story.climate_told = year;
+        let realm = self.civ(civ).name.clone();
+        let centuries = ((year - began) / 100).max(3);
+        let (sign, what) = match old {
+            climate_era::ICE_AGE => ("scratches of old ice on the hill stones", "an age of ice"),
+            climate_era::COLD => ("tree rings packed thin and tight", "a long cold"),
+            climate_era::WARM => ("old shorelines far above the sea", "a warm age"),
+            _ => ("dry riverbeds where no river runs", "a burning age"),
+        };
+        let line = self.story_say(
+            "old climate",
+            &format!("[Scholars of *{realm}* read {sign}: the world had known {what} some {centuries} centuries before.|In *{realm}* the learned found {sign}, the mark of {what} some {centuries} centuries gone.]"),
+        );
+        let region = self.civ(civ).home;
+        self.story_note(note_kind::LEGEND, &[civ], region, &[], 0, 0, 14, line);
     }
 
     /// Status changes per pair, for the relationship strip (1311).
