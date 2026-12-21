@@ -122,6 +122,8 @@ pub struct StoryState {
     festivals: BTreeMap<u16, i32>,
     /// 0499: faiths whose calendar has been told, counted like `faiths_seen`.
     calendars_seen: usize,
+    /// 0814: realms that nearly fell and held on: the year of their last stand and their peak lands then.
+    near_falls: BTreeMap<u16, (i32, u32)>,
     /// 0816: the year each great realm was last at war, or was founded.
     peace_since: BTreeMap<u16, i32>,
     /// 0669: realms whose golden age has been marked with a parade, until the year it ends.
@@ -393,6 +395,7 @@ impl History {
         self.story_calendars();
         self.story_hoards(&ranks);
         self.story_peace_and_parades(&ranks);
+        self.story_near_falls();
         self.story_fields();
         self.story_relations();
         self.story_tension();
@@ -692,6 +695,15 @@ impl History {
                     t.stand_arc = arc;
                 }
             } else if track.stand_arc != 0 && !at_war && year - track.last_war >= 10 {
+                let began = self
+                    .story
+                    .arcs
+                    .iter()
+                    .find(|a| a.id == track.stand_arc)
+                    .map_or(year, |a| a.start_year);
+                self.story
+                    .near_falls
+                    .insert(id, (began, track.peak_regions));
                 let name = self.civ(id).name.clone();
                 self.story_end_arc(
                     track.stand_arc,
@@ -2007,6 +2019,46 @@ impl History {
             12,
             line,
         );
+    }
+
+    /// 0814: what nearly happened. When a realm that held on after a last stand grows back to a
+    /// third of the land it once had, or is still standing a century later, the story recalls how
+    /// close it came.
+    fn story_near_falls(&mut self) {
+        let year = self.year;
+        let back: Vec<(u16, i32, bool)> = self
+            .story
+            .near_falls
+            .iter()
+            .filter(|&(&id, &(when, peak))| {
+                self.is_alive(id)
+                    && year - when >= 30
+                    && (self.civ(id).regions * 3 >= peak || year - when >= 100)
+            })
+            .map(|(&id, &(when, peak))| (id, when, self.civ(id).regions * 3 >= peak))
+            .collect();
+        for (id, when, strong) in back {
+            self.story.near_falls.remove(&id);
+            let name = self.civ(id).name.clone();
+            let line = self.story_say(
+                "near fall",
+                &if strong {
+                    format!("[Few in *{name}* now remembered how close it came to falling in {}.|*{name}* had nearly fallen in {}; now it was strong again.]", year_text(when), year_text(when))
+                } else {
+                    format!("[A century on, *{name}* still stood, though it had nearly fallen in {}.|*{name}* had nearly fallen in {}, and it was still standing.]", year_text(when), year_text(when))
+                },
+            );
+            self.story_note(
+                note_kind::TURNING_POINT,
+                &[id],
+                self.civ(id).home,
+                &[],
+                0,
+                0,
+                22,
+                line,
+            );
+        }
     }
 
     /// 0816: a great realm that reaches a hundred, two hundred or three hundred years without war
