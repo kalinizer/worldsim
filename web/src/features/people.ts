@@ -1,4 +1,5 @@
 import type { Person } from "../contract";
+import { armsIcon } from "../ui/coat-of-arms";
 import type { Feature, World } from "../feature";
 import { make, refill } from "../ui/dom";
 import { civColor, eventText, plainText, plural } from "../ui/text";
@@ -157,7 +158,9 @@ export function setUp(world: World): Feature {
     const rows = index.houseRows(year);
     const items = rows.slice(0, shown).map((row: HouseRow) => {
       const civ = store.civs.get(row.civ);
+      const [main, dark] = CIV_COLORS[civ?.color ?? 0] ?? CIV_COLORS[0];
       const button = make("button", { type: "button", class: "house-row", "data-key": `h${row.name}` },
+        ...[armsIcon(row.name, main, dark)].filter((icon): icon is HTMLCanvasElement => icon !== null),
         make("b", {}, `House ${row.name}`),
         make("small", {}, `${civ?.name ?? "Unknown realm"} · ${plural(row.rulers, "ruler")} · ${formatYear(row.from)} to ${row.alive ? "now" : formatYear(row.to)}`));
       button.style.setProperty("--color", civColor(civ));
@@ -290,7 +293,7 @@ export function setUp(world: World): Feature {
     const rulers = members.filter((p) => index.rulers.has(p.id)).length;
     const parts: (Node | null)[] = [
       link("‹ All people", () => { tab = "houses"; go({ kind: "list" }); }, "back"),
-      make("p", {}, `${plural(members.length, "person", "people")}, ${plural(rulers, "ruler")}.`),
+      make("p", {}, ...[armsIcon(name, ...(CIV_COLORS[store.civs.get(first?.civ ?? 0)?.color ?? 0] ?? CIV_COLORS[0]))].filter((icon): icon is HTMLCanvasElement => icon !== null), `${plural(members.length, "person", "people")}, ${plural(rulers, "ruler")}.`),
       first ? make("div", { class: "actions" }, follow("Follow this family", { kind: "house", name, civ: first.civ })) : null,
       tree.collapsed ? make("p", { class: "hint" }, `${plural(tree.collapsed, "person", "people")} in branches without rulers are folded away.`) : null,
       members.length ? holder : make("p", { class: "empty" }, NO_ONE_YET),

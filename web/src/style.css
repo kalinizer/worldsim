@@ -1537,3 +1537,6 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
   max-width: 280px;
 }
 .pinned-civ small { color: var(--text-secondary); }
+
+/* 0432: a royal house's arms, drawn pixel for pixel. */
+.arms-icon { width: 24px; height: 24px; image-rendering: pixelated; float: left; margin-right: 8px; }
