@@ -24,6 +24,20 @@ const MOST_STRIKES: u8 = 8;
 const COALITION_GRACE: i32 = 8;
 const ALLIANCE_GRACE: i32 = 20;
 const NUMBERS: [&str; 7] = ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
+/// Years a guarantee of independence usually stands before either side lets it lapse.
+const GUARANTEE_TERM: (i32, i32) = (50, 130);
+/// Years after one ends before the same guarantor may promise the same realm again.
+const GUARANTEE_REST: i32 = 20;
+/// Most guarantees standing at once.
+const MOST_GUARANTEES: usize = 5;
+/// Knowledge a realm needs before it thinks of shielding another.
+const GUARANTEE_KNOWLEDGE: f64 = 2.0;
+/// How much stronger than its client a guarantor must be.
+const GUARANTEE_STRENGTH: f64 = 2.0;
+/// Why a guarantee was given, in the words of its event.
+const GIVEN_WHY: &str = "a promise to keep a realm independent";
+/// Why a guarantor took up a war, in the words of its event.
+const FIGHT_WHY: &str = "a guarantee of independence";
 
 /// What a bloc needs beyond the record the page sees. Parallel to `blocs`.
 #[derive(Clone, Copy)]
@@ -64,6 +78,17 @@ pub struct Puppet {
     pub until: i32,
 }
 
+/// One realm's promise to keep another independent. The two need not share a border.
+pub struct Guarantee {
+    pub patron: u16,
+    pub client: u16,
+    pub since: i32,
+    /// Last year the promise holds.
+    pub until: i32,
+    /// The event that told of the promise, so a war fought over it can name its cause.
+    pub event: u32,
+}
+
 pub struct BlocState {
     /// Indexed by id. Slot 0 is a placeholder.
     pub blocs: Vec<Bloc>,
@@ -90,6 +115,10 @@ pub struct BlocState {
     pub food: BTreeMap<u16, f64>,
     pub grudges: Vec<Grudge>,
     pub puppets: Vec<Puppet>,
+    /// Standing guarantees of independence, oldest first.
+    pub guarantees: Vec<Guarantee>,
+    /// Years before a patron may guarantee the same realm again, by pair.
+    pub guarantee_rest: BTreeMap<(u16, u16), i32>,
 }
 
 impl Default for BlocState {
@@ -120,6 +149,8 @@ impl Default for BlocState {
             food: BTreeMap::new(),
             grudges: Vec::new(),
             puppets: Vec::new(),
+            guarantees: Vec::new(),
+            guarantee_rest: BTreeMap::new(),
         }
     }
 }
@@ -179,6 +210,18 @@ impl BlocState {
             hasher.u16(puppet.lord);
             hasher.i32(puppet.until);
         }
+        for guarantee in &self.guarantees {
+            hasher.u16(guarantee.patron);
+            hasher.u16(guarantee.client);
+            hasher.i32(guarantee.since);
+            hasher.i32(guarantee.until);
+            hasher.u32(guarantee.event);
+        }
+        for (&(patron, client), &year) in &self.guarantee_rest {
+            hasher.u16(patron);
+            hasher.u16(client);
+            hasher.i32(year);
+        }
     }
 }
 
@@ -211,6 +254,7 @@ impl History {
     /// Runs every year.
     pub fn bind_blocs(&mut self) {
         self.prune_blocs();
+        self.keep_guarantees();
         self.pull_together_and_apart();
         match self.year.rem_euclid(8) {
             1 => self.raise_alliances(),
@@ -258,6 +302,18 @@ impl History {
         if self.side_of(civ).is_some() {
             effect.stability -= 0.04;
         }
+        // A realm under another's shield feels safer; one standing surety for others grows bold.
+        let guaranteed = self.blocs.guarantees.iter().any(|g| g.client == civ);
+        if guaranteed {
+            effect.stability += 0.03;
+        }
+        let patrons = self
+            .blocs
+            .guarantees
+            .iter()
+            .filter(|g| g.patron == civ)
+            .count();
+        effect.temper += 0.04 * (patrons.min(2) as f64);
         effect
     }
 
@@ -470,6 +526,276 @@ impl History {
             }
         }
         true
+    }
+
+    /// Keeps standing guarantees, ends the ones that cannot be kept, and offers new ones.
+    fn keep_guarantees(&mut self) {
+        self.prune_guarantees();
+        self.defend_guarantees();
+        self.offer_guarantees();
+    }
+
+    fn prune_guarantees(&mut self) {
+        let year = self.year;
+        let guarantees = std::mem::take(&mut self.blocs.guarantees);
+        for guarantee in guarantees {
+            let (patron, client) = (guarantee.patron, guarantee.client);
+            // A promise dies with either realm, when the client is taken over, when its term
+            // runs out, or when the two fall out.
+            let holds = self.live(patron)
+                && self.live(client)
+                && self.civ(client).overlord == 0
+                && year < guarantee.until
+                && self.status_between(patron, client) != status::WAR;
+            if holds {
+                self.blocs.guarantees.push(guarantee);
+            } else {
+                self.blocs
+                    .guarantee_rest
+                    .insert((patron, client), year + GUARANTEE_REST);
+            }
+        }
+        self.blocs.guarantee_rest.retain(|_, until| *until > year);
+    }
+
+    /// A strong realm that is friendly with a much weaker one may promise to keep it independent.
+    fn offer_guarantees(&mut self) {
+        if self.blocs.guarantees.len() >= MOST_GUARANTEES {
+            return;
+        }
+        let year = self.year;
+        let realms = self.realms();
+        for &patron in &realms {
+            if self.civ(patron).knowledge < GUARANTEE_KNOWLEDGE
+                || self.civ(patron).overlord != 0
+                || self
+                    .blocs
+                    .guarantees
+                    .iter()
+                    .filter(|guarantee| guarantee.patron == patron)
+                    .count()
+                    >= 2
+                || !self.dice.blocs.chance(0.01)
+            {
+                continue;
+            }
+            let mine = self.power(patron);
+            // The weakest friend needs the promise most, and is likeliest to be attacked.
+            let client = realms
+                .iter()
+                .copied()
+                .filter(|&client| {
+                    client != patron
+                        && self.civ(client).overlord == 0
+                        && self.power(client) * GUARANTEE_STRENGTH < mine
+                        && self
+                            .blocs
+                            .guarantees
+                            .iter()
+                            .all(|guarantee| guarantee.client != client)
+                        && self
+                            .blocs
+                            .guarantee_rest
+                            .get(&(patron, client))
+                            .is_none_or(|&until| year >= until)
+                        && self
+                            .warmth_between(patron, client)
+                            .is_some_and(|warmth| warmth > 0.25)
+                        && !matches!(
+                            self.status_between(patron, client),
+                            status::RIVAL | status::WAR
+                        )
+                })
+                .min_by(|&a, &b| {
+                    self.power(a)
+                        .partial_cmp(&self.power(b))
+                        .expect("power is a number")
+                        .then(a.cmp(&b))
+                });
+            let Some(client) = client else { continue };
+            self.make_guarantee(patron, client);
+            return;
+        }
+    }
+
+    fn make_guarantee(&mut self, patron: u16, client: u16) {
+        let term = self.dice.blocs.between(GUARANTEE_TERM.0, GUARANTEE_TERM.1);
+        let until = self.year + term;
+        let (p, c) = (self.civ(patron).name.clone(), self.civ(client).name.clone());
+        let text = match self.dice.blocs.below(4) {
+            0 => format!("*{p}* promised to keep *{c}* independent."),
+            1 => format!("*{p}* guaranteed the borders of *{c}*."),
+            2 => format!("*{c}* came under the protection of *{p}*."),
+            _ => format!("*{p}* swore to defend *{c}* from conquest."),
+        };
+        let region = self.civ(client).home;
+        let event = self.log_why(
+            event::DIPLOMACY,
+            &[patron, client],
+            region,
+            false,
+            text,
+            0,
+            GIVEN_WHY,
+        );
+        self.blocs.guarantees.push(Guarantee {
+            patron,
+            client,
+            since: self.year,
+            until,
+            event,
+        });
+    }
+
+    /// How much guarantees of the defender's independence hold an attacker back. 1 is none.
+    pub fn guarantee_deterrence(&self, defender: u16, attacker: u16) -> f64 {
+        let mut deterrence = 1.0;
+        for guarantee in &self.blocs.guarantees {
+            if guarantee.client != defender || guarantee.patron == attacker {
+                continue;
+            }
+            let patron = guarantee.patron;
+            if !self.live(patron)
+                || !self.guarantor_free(patron, attacker)
+                || self.status_between(patron, attacker) == status::WAR
+            {
+                continue;
+            }
+            let ratio = self.strength(patron) / self.strength(attacker).max(1.0);
+            deterrence *= 1.0 - (0.2 * ratio).min(0.35);
+        }
+        deterrence.max(0.3)
+    }
+
+    /// Whether a guarantor is free to fight a realm: it shares a border with it, and no pact,
+    /// truce or promise stands in the way.
+    fn guarantor_free(&self, patron: u16, against: u16) -> bool {
+        let Some(pact) = self.pacts.get(&pair(patron, against)) else {
+            return false;
+        };
+        pact.border > 0
+            && pact.war.is_none()
+            && self.year >= pact.truce
+            && self.year >= pact.nap_until
+            && pact.status != status::ALLIED
+    }
+
+    /// A guarantor may step into a war already being fought over its client, if it is free.
+    fn defend_guarantees(&mut self) {
+        let standing: Vec<(u16, u16, u32)> = self
+            .blocs
+            .guarantees
+            .iter()
+            .map(|guarantee| (guarantee.patron, guarantee.client, guarantee.event))
+            .collect();
+        for (patron, client, event) in standing {
+            if !self.live(patron) || !self.live(client) {
+                continue;
+            }
+            let mut enemies: Vec<u16> = self
+                .pacts
+                .iter()
+                .filter_map(|(&(a, b), pact)| {
+                    let enemy = if a == client {
+                        b
+                    } else if b == client {
+                        a
+                    } else {
+                        return None;
+                    };
+                    let war = pact.war.as_ref()?;
+                    (war.attacker != client && self.is_alive(enemy)).then_some(enemy)
+                })
+                .collect();
+            enemies.sort_unstable();
+            let Some(&enemy) = enemies
+                .iter()
+                .find(|&&enemy| self.guarantor_free(patron, enemy))
+            else {
+                continue;
+            };
+            let ratio = self.strength(patron) / self.strength(enemy).max(1.0);
+            if !self.dice.blocs.chance((0.9 * ratio).clamp(0.25, 0.95)) {
+                continue;
+            }
+            let pact = &self.pacts[&pair(client, enemy)];
+            let name = pact
+                .war
+                .as_ref()
+                .map(|war| war.name.clone())
+                .unwrap_or_default();
+            let focus = pact.focus;
+            self.begin_war(patron, enemy, name);
+            self.log_guarantee_war(patron, enemy, client, focus, event);
+        }
+    }
+
+    /// Writes the event of a guarantor going to war for its client.
+    fn log_guarantee_war(
+        &mut self,
+        patron: u16,
+        attacker: u16,
+        client: u16,
+        focus: u16,
+        cause: u32,
+    ) {
+        let (p, c, a) = (
+            self.civ(patron).name.clone(),
+            self.civ(client).name.clone(),
+            self.civ(attacker).name.clone(),
+        );
+        let text = match self.dice.blocs.below(4) {
+            0 => format!("*{p}* joined the war to keep *{c}* independent."),
+            1 => format!("*{p}* took up arms for *{c}*, as it had promised."),
+            2 => format!("*{p}* fought *{a}* over the independence of *{c}*."),
+            _ => format!("*{a}* had to face *{p}* as well, for the sake of *{c}*."),
+        };
+        self.log_why(
+            event::WAR,
+            &[patron, attacker, client],
+            focus,
+            false,
+            text,
+            cause,
+            FIGHT_WHY,
+        );
+    }
+
+    /// Guarantors of an attacked realm may enter the war, if no pact or truce holds them back.
+    pub fn call_guarantors(&mut self, attacker: u16, defender: u16, focus: u16, name: &str) {
+        let guarantors: Vec<(u16, u32)> = self
+            .blocs
+            .guarantees
+            .iter()
+            .filter(|guarantee| guarantee.client == defender && guarantee.patron != attacker)
+            .map(|guarantee| (guarantee.patron, guarantee.event))
+            .collect();
+        for (patron, event) in guarantors {
+            if !self.live(patron) || !self.guarantor_free(patron, attacker) {
+                continue;
+            }
+            let ratio = self.strength(patron) / self.strength(attacker).max(1.0);
+            if !self.dice.war.chance((0.9 * ratio).clamp(0.25, 0.95)) {
+                continue;
+            }
+            self.begin_war(patron, attacker, name.to_owned());
+            self.log_guarantee_war(patron, attacker, defender, focus, event);
+        }
+    }
+
+    /// A beaten realm keeps no promises, and no one keeps promises to it.
+    pub fn guarantees_after_peace(&mut self, loser: u16) {
+        let year = self.year;
+        let guarantees = std::mem::take(&mut self.blocs.guarantees);
+        for guarantee in guarantees {
+            if guarantee.patron == loser || guarantee.client == loser {
+                self.blocs
+                    .guarantee_rest
+                    .insert((guarantee.patron, guarantee.client), year + GUARANTEE_REST);
+            } else {
+                self.blocs.guarantees.push(guarantee);
+            }
+        }
     }
 
     fn keep_grudges_and_puppets(&mut self) {
