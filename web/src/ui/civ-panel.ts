@@ -2,6 +2,8 @@ import { SPIRAL } from "../story-book";
 import type { Civ, CivDetail, HistoryEvent, Lands, Relation } from "../contract";
 import type { Store } from "../store";
 import { learningOf } from "./civ-learning";
+import { mascotIcon, mascotOf } from "./mascots";
+import { CIV_COLORS } from "../map/palette";
 import { formatYear } from "../year";
 import { TRADITIONS } from "../map/deep/traditions";
 import { dot, element, make, refill } from "./dom";
@@ -156,6 +158,11 @@ export class CivPanel {
       }
     }
     if (folk) row("Builds with", TRADITIONS[folk.culture]?.name ?? "");
+    if (folk) {
+      // 0469: the people's animal, drawn in the realm's colors.
+      const [main, dark] = CIV_COLORS[civ.color] ?? CIV_COLORS[0];
+      row("Sign", mascotIcon(folk.id, main, dark), ` ${mascotOf(folk.id).name}`);
+    }
     if (folk) row("A saying", make("q", { class: "civ-saying" }, proverbOf(folk.culture, folk.id)));
     if (PATHS[civ.path]) row("Tech path", PATHS[civ.path]!);
     const lord = civ.overlord ? store.civs.get(civ.overlord) : undefined;

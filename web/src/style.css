@@ -1428,3 +1428,6 @@ body.shot #error {
 .stability-fill.bad {
   background: var(--war);
 }
+
+/* 0469: a people's animal sign in the realm panel, 8x8 drawn at twice its size. */
+.mascot-icon { width: 16px; height: 16px; vertical-align: -3px; image-rendering: pixelated; }
