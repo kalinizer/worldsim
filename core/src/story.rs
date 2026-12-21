@@ -129,6 +129,8 @@ pub struct StoryState {
     falls: Vec<(u16, i32, u16)>,
     /// When a systems collapse was last told.
     collapse_told: i32,
+    /// 0742: pairs whose stronger side's scribes have called the other barbarians.
+    barbarians: BTreeSet<(u16, u16)>,
     /// 0814: realms that nearly fell and held on: the year of their last stand and their peak lands then.
     near_falls: BTreeMap<u16, (i32, u32)>,
     /// 0816: the year each great realm was last at war, or was founded.
@@ -393,6 +395,7 @@ impl History {
         self.story_score(&ranks);
         self.story_civs(&ranks);
         self.story_wars(&ranks);
+        self.story_barbarians();
         self.story_battles(&ranks);
         self.story_reigns(&ranks);
         self.story_meetings(&ranks);
@@ -2084,6 +2087,51 @@ impl History {
                 0,
                 0,
                 13,
+                line,
+            );
+        }
+    }
+
+    /// 0742: an empire or kingdom at war with a tribe or a realm two ages behind it writes of its
+    /// enemy only as barbarians. Its own chronicle is one-sided; the story says so, once per pair.
+    fn story_barbarians(&mut self) {
+        let year = self.year;
+        let new: Vec<(u16, u16)> = self
+            .story
+            .wars
+            .iter()
+            .filter(|(_, w)| w.started == year)
+            .map(|(&k, _)| k)
+            .collect();
+        for (a, b) in new {
+            let (ca, cb) = (self.civ(a), self.civ(b));
+            let looks_down = |high: &crate::history::Civ, low: &crate::history::Civ| {
+                high.stage >= stage::KINGDOM
+                    && (low.stage <= stage::CHIEFDOM || high.age >= low.age + 2)
+            };
+            let (high, low) = if looks_down(ca, cb) {
+                (a, b)
+            } else if looks_down(cb, ca) {
+                (b, a)
+            } else {
+                continue;
+            };
+            if !self.story.barbarians.insert((high, low)) {
+                continue;
+            }
+            let (proud, other) = (self.civ(high).name.clone(), self.civ(low).name.clone());
+            let line = self.story_say(
+                "barbarians",
+                &format!("[The scribes of *{proud}* wrote of the *{other}* only as barbarians, and wrote down none of their names.|In the annals of *{proud}* the *{other}* were barbarians from the edge of the world. The *{other}* told it otherwise.]"),
+            );
+            self.story_note(
+                note_kind::ARC,
+                &[high, low],
+                self.civ(low).home,
+                &[],
+                0,
+                0,
+                9,
                 line,
             );
         }
