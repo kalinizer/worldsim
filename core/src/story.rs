@@ -2669,10 +2669,11 @@ impl History {
             .take(4)
             .map(|(_, _, _, _, text)| text.clone())
             .collect();
+        // Four lines of events and endings at most, so the leader and the chronicler fit in six.
         for &arc in &arcs {
             let a = &self.story.arcs[arc as usize - 1];
             if let Some(end) = a.end_year.filter(|&end| end > year - CHAPTER_YEARS)
-                && summary.len() < 6
+                && summary.len() < 4
             {
                 summary.push(format!("{} ended in {}.", a.title, year_text(end)));
             }
@@ -2681,6 +2682,27 @@ impl History {
             summary.push(format!(
                 "At the chapter's end *{}* was the greatest power in the world.",
                 self.civ(leader).name
+            ));
+        }
+        // 0839: the chapter is signed by a living thinker or artist, from the greatest realm first.
+        let leader = ranks.first().copied().unwrap_or(0);
+        let writer = self
+            .persons
+            .iter()
+            .skip(1)
+            .filter(|p| {
+                p.died_year.is_none()
+                    && (p.kind == person_kind::THINKER || p.kind == person_kind::ARTIST)
+            })
+            .max_by_key(|p| (p.civ == leader, p.born_year, p.id))
+            .map(|p| (p.name.clone(), p.civ));
+        if let Some((name, civ)) = writer
+            && civ != 0
+            && summary.len() < 6
+        {
+            summary.push(format!(
+                "So it was written by {name} of *{}*.",
+                self.civ(civ).name
             ));
         }
         let mut people: Vec<(u32, (u8, u16, String))> =
