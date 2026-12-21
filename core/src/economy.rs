@@ -549,6 +549,17 @@ impl History {
             .is_some_and(|slot| slot.contains(&code))
     }
 
+    /// One bit per good a region holds that people already know about, indexed by
+    /// `Good` as a number. Cheaper than `goods_of` when only the presence matters.
+    pub fn known_goods(&self, region: u16) -> u32 {
+        let Some(slot) = self.economy.goods.get(region as usize) else {
+            return 0;
+        };
+        slot.iter()
+            .filter(|&&code| code != 0 && self.visible(Good::ALL[code as usize - 1]))
+            .fold(0, |bits, &code| bits | 1 << (code - 1))
+    }
+
     /// What a region is known for, best first, such as "Iron".
     pub fn goods_of(&self, region: u16) -> Vec<String> {
         let Some(slot) = self.economy.goods.get(region as usize) else {
