@@ -54,6 +54,8 @@ struct Grid {
     /// 0 is blocked.
     land: Vec<u8>,
     sea: Vec<u8>,
+    /// The surface current at each node, as (east, north).
+    flow: Vec<(f64, f64)>,
 }
 
 fn cell_cost(world: &World, i: usize) -> u32 {
@@ -129,7 +131,27 @@ impl Grid {
                 sea[node] = if shallow == cells { 8 } else { 10 };
             }
         }
-        Grid { land, sea }
+        let flow = (0..NODES)
+            .map(|node| {
+                let (x, y) = center(node);
+                crate::worldgen::current(f64::from(x), f64::from(y))
+            })
+            .collect();
+        Grid { land, sea, flow }
+    }
+
+    /// How much a sea step of this direction fights the current at `node`: 0 with it, 1 against.
+    fn against(&self, node: usize, dx: i32, dy: i32, diagonal: bool) -> f64 {
+        let (east, north) = self.flow[node];
+        let (dx, dy) = (f64::from(dx), f64::from(dy));
+        let span = if diagonal {
+            std::f64::consts::SQRT_2
+        } else {
+            1.0
+        };
+        // Map rows run south, so a step north is a negative dy.
+        let along = (dx * east - dy * north) / span;
+        (-along).clamp(0.0, 1.0)
     }
 
     fn costs(&self, sea: bool) -> &[u8] {
@@ -215,8 +237,14 @@ impl Grid {
                     continue;
                 }
                 let m = my as usize * GRID_W + around(mx);
-                let step =
+                let base =
                     if diagonal { 11 } else { 8 } * (u32::from(cost[n]) + u32::from(cost[m]));
+                // Water running with the current is cheaper to sail than against it.
+                let step = if sea {
+                    base + (f64::from(base) * 0.5 * self.against(n, dx, dy, diagonal)) as u32
+                } else {
+                    base
+                };
                 if g[n] + step < g[m] {
                     g[m] = g[n] + step;
                     parent[m] = n;
@@ -1295,6 +1323,26 @@ fn length_of(a: (u16, u16), b: (u16, u16)) -> u32 {
 #[cfg(test)]
 mod tests {
     use crate::{Sim, contract::route_kind};
+
+    #[test]
+    fn a_sea_step_against_the_current_costs_more() {
+        let grid = super::Grid {
+            land: vec![0; super::NODES],
+            sea: vec![8; super::NODES],
+            flow: vec![(1.0, 0.0); super::NODES],
+        };
+        assert_eq!(grid.against(0, 1, 0, false), 0.0);
+        assert_eq!(grid.against(0, -1, 0, false), 1.0);
+        assert_eq!(grid.against(0, 0, 1, false), 0.0);
+        assert_eq!(grid.against(0, 0, -1, false), 0.0);
+        let north = super::Grid {
+            flow: vec![(0.0, 1.0); super::NODES],
+            ..grid
+        };
+        // North is up the map, so a step north goes with a northward current.
+        assert_eq!(north.against(0, 0, -1, false), 0.0);
+        assert_eq!(north.against(0, 0, 1, false), 1.0);
+    }
 
     /// Sea routes stay on water between their first and last point.
     #[test]
