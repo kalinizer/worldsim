@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    contract::{biome, bloc_kind, event, path, status},
+    contract::{biome, bloc_kind, event, path, person_kind, status},
     economy::Good,
     effects::Effect,
     hash::StateHasher,
@@ -16,6 +16,20 @@ use crate::{
 
 /// Marks a realm whose level has not been set yet.
 const UNSET: u8 = 255;
+
+/// The note campaigns.rs leaves on the general it appoints. It is the only way to
+/// find that person from here, and a realm keeps one general at a time.
+const GENERAL_NOTE: &str = "general of ";
+/// Battles won before the world calls a general great.
+const FAMOUS_WINS: u16 = 20;
+/// Battles won before a general's first battle is told by name.
+const FIRST_STORY_WINS: u16 = 5;
+/// Odds that a general's first telling happens at all.
+const STORY_ODDS: f64 = 0.5;
+/// Odds that a beaten general falls in a battle.
+const FALL_ODDS: f64 = 0.008;
+/// Most renown that counts towards a general's edge in battle.
+const RENOWN_CAP: u16 = 20;
 
 struct Kind {
     name: &'static str,
@@ -63,6 +77,21 @@ pub struct WarfareState {
     adopters: [u8; 13],
     /// Per civ: who took its capital, when, and the town's name.
     grudges: BTreeMap<u16, (u16, i32, String)>,
+    /// The named general leading each realm's war, by civ. At most one per realm.
+    captains: BTreeMap<u16, u32>,
+    /// What each general has done, by person id.
+    records: BTreeMap<u32, Record>,
+}
+
+/// A general's battles and the name he made from them.
+#[derive(Default)]
+struct Record {
+    won: u16,
+    lost: u16,
+    /// Two for every battle won, less one for each defeat. 0 to 255.
+    renown: u16,
+    /// Whether the world has already called him its greatest captain.
+    famed: bool,
 }
 
 impl WarfareState {
@@ -74,6 +103,17 @@ impl WarfareState {
             hasher.u16(*enemy);
             hasher.i32(*year);
             hasher.str(place);
+        }
+        for (&civ, &person) in &self.captains {
+            hasher.u16(civ);
+            hasher.u32(person);
+        }
+        for (&person, record) in &self.records {
+            hasher.u32(person);
+            hasher.u16(record.won);
+            hasher.u16(record.lost);
+            hasher.u16(record.renown);
+            hasher.bytes(&[u8::from(record.famed)]);
         }
     }
 }
@@ -393,6 +433,205 @@ impl History {
             .find(|text| text.chars().count() <= 120)
             .unwrap_or_else(|| "The fighting ended in a treaty.".to_owned());
         Some(text)
+    }
+
+    // ---- Named generals ----
+
+    /// Takes up the generals the wars appoint and lets go of the fallen, once a year.
+    pub fn lead_the_war(&mut self) {
+        let stale: Vec<u16> = self
+            .warfare
+            .captains
+            .iter()
+            .filter(|&(&civ, &person)| !self.is_alive(civ) || !self.is_general(person))
+            .map(|(&civ, _)| civ)
+            .collect();
+        for civ in stale {
+            if let Some(person) = self.warfare.captains.remove(&civ) {
+                self.warfare.records.remove(&person);
+            }
+        }
+        for civ in self.realms() {
+            if self.warfare.captains.contains_key(&civ) {
+                continue;
+            }
+            if let Some(person) = self.appointed_general(civ) {
+                self.warfare.captains.insert(civ, person);
+                self.warfare.records.entry(person).or_default();
+            }
+        }
+    }
+
+    /// Whether a person is a general in command: alive, in the army, and still honored.
+    fn is_general(&self, id: u32) -> bool {
+        self.persons.get(id as usize).is_some_and(|person| {
+            person.died_year.is_none()
+                && person.kind == person_kind::CONQUEROR
+                && person.note.starts_with(GENERAL_NOTE)
+        })
+    }
+
+    /// The general campaigns.rs appointed for a realm. It keeps one at a time, and
+    /// leaves only a note on the person to find him by.
+    fn appointed_general(&self, civ: u16) -> Option<u32> {
+        self.living
+            .iter()
+            .copied()
+            .find(|&id| self.person(id).civ == civ && self.is_general(id))
+    }
+
+    /// The general in command of a realm's war, if it has one.
+    fn captain(&self, civ: u16) -> Option<u32> {
+        self.warfare
+            .captains
+            .get(&civ)
+            .copied()
+            .filter(|&id| self.is_general(id))
+    }
+
+    /// The name of a realm's general, for events. None when it has none.
+    pub fn captain_name(&self, civ: u16) -> Option<String> {
+        self.captain(civ).map(|id| self.full_name(id))
+    }
+
+    /// How much a general and the name he has made sway a battle, 1.0 to 1.2.
+    pub fn captain_edge(&self, civ: u16) -> f64 {
+        1.0 + 0.01 * f64::from(self.captain_renown(civ).min(RENOWN_CAP))
+    }
+
+    /// The renown a realm's general has won, or 0 when it has none.
+    pub fn captain_renown(&self, civ: u16) -> u16 {
+        self.captain(civ)
+            .and_then(|id| self.warfare.records.get(&id))
+            .map_or(0, |record| record.renown)
+    }
+
+    /// One battle between two realms. The general who led the winning side earns
+    /// renown, the beaten one may fall, and now and then the battle is told by name.
+    /// `taken` is true when the attacker carried the region.
+    pub fn lead_battle(&mut self, attacker: u16, defender: u16, region: u16, taken: bool) {
+        let (winner, loser) = if taken {
+            (attacker, defender)
+        } else {
+            (defender, attacker)
+        };
+        if !self.is_alive(winner) || !self.is_alive(loser) {
+            return;
+        }
+        let champion = self.captain(winner);
+        let beaten = self.captain(loser);
+        if let Some(person) = champion {
+            let record = self.warfare.records.entry(person).or_default();
+            record.won = record.won.saturating_add(1);
+            record.renown = record.renown.saturating_add(2);
+        }
+        if let Some(person) = beaten {
+            let record = self.warfare.records.entry(person).or_default();
+            record.lost = record.lost.saturating_add(1);
+            record.renown = record.renown.saturating_sub(1);
+        }
+        if let Some(person) = beaten {
+            let lost = self
+                .warfare
+                .records
+                .get(&person)
+                .map_or(0, |record| record.lost);
+            // A general who keeps losing is likelier to die in the field.
+            let odds = FALL_ODDS * (1.0 + 0.05 * f64::from(lost));
+            if self.dice.warfare.chance(odds) {
+                self.fall_in_battle(person, loser, region, winner);
+            }
+        }
+        if let Some(person) = champion {
+            let (won, famed) = self
+                .warfare
+                .records
+                .get(&person)
+                .map_or((0, false), |record| (record.won, record.famed));
+            if won == FAMOUS_WINS && !famed {
+                self.fame_of(person, winner);
+                if let Some(record) = self.warfare.records.get_mut(&person) {
+                    record.famed = true;
+                }
+            } else if won == FIRST_STORY_WINS && self.dice.warfare.chance(STORY_ODDS) {
+                self.tell_battle(person, winner, loser, region, taken);
+            }
+        }
+    }
+
+    /// Tells of one battle, named for its place and for the general who won it.
+    fn tell_battle(&mut self, person: u32, civ: u16, foe: u16, region: u16, taken: bool) {
+        let general = self.full_name(person);
+        let name = self.civ(civ).name.clone();
+        let enemy = self.civ(foe).name.clone();
+        let place = self.region_name(region).to_owned();
+        let texts = if taken {
+            vec![
+                format!("*{general}* won the Battle of {place} for *{name}* against *{enemy}*."),
+                format!("The Battle of {place} went to *{general}* and *{name}*."),
+                format!("*{general}* led *{name}* at {place}, and *{enemy}* broke."),
+                format!("*{general}* of *{name}* held the field at {place} against *{enemy}*."),
+            ]
+        } else {
+            vec![
+                format!("*{enemy}* broke against *{general}* at the Battle of {place}."),
+                format!(
+                    "The Battle of {place} went to *{general}*, who kept the field for *{name}*."
+                ),
+                format!("*{general}* of *{name}* threw back *{enemy}* at {place}."),
+                format!("*{general}* kept {place}, and the host of *{enemy}* fell back."),
+            ]
+        };
+        if let Some(text) = self.tell_one(&texts) {
+            self.log(event::WAR, &[civ, foe], region, false, text);
+        }
+    }
+
+    /// A beaten general dies of the battle. The war goes on without him.
+    fn fall_in_battle(&mut self, person: u32, civ: u16, region: u16, foe: u16) {
+        let general = self.full_name(person);
+        let name = self.civ(civ).name.clone();
+        let enemy = self.civ(foe).name.clone();
+        let place = self.region_name(region).to_owned();
+        let texts = vec![
+            format!("*{general}*, general of *{name}*, fell at the Battle of {place}."),
+            format!("The Battle of {place} killed *{general}*, who led the armies of *{name}*."),
+            format!("*{general}* of *{name}* died of wounds taken at {place} against *{enemy}*."),
+        ];
+        if let Some(text) = self.tell_one(&texts) {
+            let event = self.log(event::WAR, &[civ, foe], region, false, text);
+            self.mark_key(civ, event);
+        }
+        self.end_person(person);
+        self.warfare.captains.remove(&civ);
+        self.warfare.records.remove(&person);
+    }
+
+    /// A general has won enough battles to be spoken of as great.
+    fn fame_of(&mut self, person: u32, civ: u16) {
+        let general = self.full_name(person);
+        let name = self.civ(civ).name.clone();
+        let home = self.civ(civ).home;
+        let texts = vec![
+            format!("*{general}* of *{name}* was called the greatest captain of the age."),
+            format!(
+                "{FAMOUS_WINS} battles won, and *{general}* of *{name}* had a name armies feared."
+            ),
+            format!("Soldiers of *{name}* followed *{general}* and asked no further questions."),
+        ];
+        if let Some(text) = self.tell_one(&texts) {
+            let event = self.log(event::WAR, &[civ], home, true, text);
+            self.mark_key(civ, event);
+        }
+    }
+
+    /// Picks one of the texts that fits in an event, starting from a roll of the warfare dice.
+    fn tell_one(&mut self, texts: &[String]) -> Option<String> {
+        let start = self.dice.warfare.below(texts.len() as u32) as usize;
+        (0..texts.len())
+            .map(|i| &texts[(start + i) % texts.len()])
+            .find(|text| text.chars().count() <= 120)
+            .cloned()
     }
 }
 

@@ -9,6 +9,8 @@ use crate::{
 
 impl History {
     pub fn fight_wars(&mut self) {
+        self.lead_the_war();
+        self.keep_capitals();
         for id in self.realms() {
             let civ = self.civ_mut(id);
             civ.weariness = (civ.weariness - 0.025).max(0.0);
@@ -198,7 +200,10 @@ impl History {
         // One side can have a good year.
         let tide = self.dice.war.range(0.65, 1.5);
         let (edge_a, edge_b) = (self.general_edge(key.0), self.general_edge(key.1));
-        let odds = a * tide * edge_a / (a * tide * edge_a + b * edge_b);
+        // A general's name, once he has won battles, is worth a little more than his skill.
+        let side_a = a * tide * edge_a * self.captain_edge(key.0);
+        let side_b = b * edge_b * self.captain_edge(key.1);
+        let odds = side_a / (side_a + side_b);
         // Modern wars move faster and wear both sides out sooner.
         let pace = self.war_pace(key);
         let battles = (f64::from(1 + (border / 9).min(8)) * pace).round() as u32;
@@ -226,9 +231,11 @@ impl History {
                 self.on_capture(region, winner, loser);
                 self.capture(region, winner, loser, None);
                 self.after_capture(region, winner);
+                self.lead_battle(winner, loser, region, true);
             } else {
                 self.repulsed(region, winner, loser);
                 self.landscape_repulsed(region, winner, loser);
+                self.lead_battle(winner, loser, region, false);
             }
         }
         if !self.is_alive(key.0) || !self.is_alive(key.1) {
@@ -407,6 +414,19 @@ impl History {
         }
     }
 
+    /// Moves the court of any realm whose capital town now belongs to someone else.
+    /// A town can leave a realm by a lease or a bought tract, not only by war, and the
+    /// court must not sit in a foreign town.
+    fn keep_capitals(&mut self) {
+        for id in self.alive.clone() {
+            let capital = self.civ(id).capital;
+            if capital == 0 || self.settlements[capital as usize].civ == id {
+                continue;
+            }
+            self.move_capital(id);
+        }
+    }
+
     /// Moves the court to the most crowded town left. False if there is none.
     pub fn move_capital(&mut self, id: u16) -> bool {
         let mut best: Option<(u32, u16)> = None;
@@ -440,13 +460,32 @@ impl History {
             war: "",
             years: age,
         };
-        let text = match self.war_line(Line::Conquest, winner, &fields) {
-            Some(text) => text,
-            None => match self.dice.war.below(3) {
+        let named = if self.captain_renown(winner) >= 8 {
+            self.captain_name(winner)
+        } else {
+            None
+        };
+        let named = named.and_then(|general| {
+            [
+                format!("*{general}* took the last seat of *{l}*, and *{w}* ended its realm."),
+                format!("*{l}* fell to *{w}*, and *{general}* led the last campaign."),
+                format!(
+                    "The last army of *{l}* broke, and *{general}* took its capital for *{w}*."
+                ),
+            ]
+            .into_iter()
+            .find(|text| text.chars().count() <= 120)
+        });
+        let text = if let Some(text) = named {
+            text
+        } else if let Some(text) = self.war_line(Line::Conquest, winner, &fields) {
+            text
+        } else {
+            match self.dice.war.below(3) {
                 0 => format!("*{w}* conquered *{l}* and took all its land."),
                 1 => format!("*{l}* fell to *{w}* after {age} years."),
                 _ => format!("The last ruler of *{l}* surrendered the crown to *{w}*."),
-            },
+            }
         };
         // A lost capital is the nearer cause, if there was one.
         let lost = self.trace_of(trace::LOST_CAPITAL, u32::from(loser), 60);
@@ -506,10 +545,27 @@ impl History {
         let text = if gained >= 3 {
             self.civ_mut(loser).stability -= 0.08;
             self.civ_mut(winner).fortune += 0.05;
-            match (era, roll) {
+            let named = if self.captain_renown(winner) >= 8 && roll == 0 {
+                self.captain_name(winner)
+            } else {
+                None
+            };
+            let named = named.and_then(|general| {
+                [
+                    format!(
+                        "*{w}* won the {name}, and *{general}* brought its armies home in triumph."
+                    ),
+                    format!("*{general}* won the {name} for *{w}*, and *{l}* sued for peace."),
+                    format!("The {name} ended with *{general}* holding the field for *{w}*."),
+                ]
+                .into_iter()
+                .find(|text| text.chars().count() <= 120)
+            });
+            match (named, era) {
                 (Some(text), _) => text,
-                (None, 0) => format!("*{w}* won the {name} against *{l}*."),
-                (None, _) => format!("*{l}* sued for peace, and *{w}* kept what it had taken."),
+                (None, Some(text)) => text,
+                (None, None) if roll == 0 => format!("*{w}* won the {name} against *{l}*."),
+                (None, None) => format!("*{l}* sued for peace, and *{w}* kept what it had taken."),
             }
         } else {
             match (era, roll) {
