@@ -25,6 +25,7 @@ import {
 } from "./story-logic";
 import { WatchClock, watchedText } from "./watch-clock";
 import { stampText } from "./stamp";
+import { RECORD_SECONDS, videoName, videoType } from "./record-logic";
 import { seedsText } from "../seed";
 import { CONTRACT_VERSION } from "../contract";
 import "./story.css";
@@ -235,7 +236,32 @@ export function setUp(world: World): Feature {
   const bare = make("button", { type: "button", class: "story-leave story-shot" }, "Save without borders");
   shot.addEventListener("click", () => void save(true)());
   bare.addEventListener("click", () => void save(false)());
-  const bar = make("div", { class: "story-bar", hidden: true }, caption, shot, bare, leave);
+  // 0884: a short video of the map as history runs, saved as a file.
+  const record = make("button", { type: "button", class: "story-leave story-shot" }, "Record video");
+  record.addEventListener("click", () => {
+    const canvas = document.getElementById("map") as HTMLCanvasElement | null;
+    const type = typeof MediaRecorder === "undefined" ? null : videoType((t) => MediaRecorder.isTypeSupported(t));
+    if (!canvas || !type || !canvas.captureStream) {
+      record.textContent = "Video not supported here";
+      return;
+    }
+    const from = formatYear(store.year);
+    const chunks: Blob[] = [];
+    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type });
+    recorder.ondataavailable = (event) => chunks.push(event.data);
+    recorder.onstop = () => {
+      const url = URL.createObjectURL(new Blob(chunks, { type }));
+      make("a", { href: url, download: videoName(info.name, from, formatYear(store.year), type) }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      record.disabled = false;
+      record.textContent = "Record video";
+    };
+    recorder.start();
+    record.disabled = true;
+    record.textContent = `Recording ${RECORD_SECONDS} seconds`;
+    setTimeout(() => recorder.stop(), RECORD_SECONDS * 1000);
+  });
+  const bar = make("div", { class: "story-bar", hidden: true }, caption, shot, bare, record, leave);
   document.body.append(bar);
 
   let photo = false;
