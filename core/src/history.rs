@@ -273,6 +273,12 @@ pub struct History {
     /// Named fights since the last `take_changes`, and how many there have been.
     pub battles_out: Vec<contract::Battle>,
     pub battle_count: u32,
+    /// 0622: every attack this year as (attacker, defender, region, taken). Reporting only.
+    pub fronts: Vec<(u16, u16, u16, bool)>,
+    /// The id of each side's army in a running war, by (civ, enemy), and how many there have been.
+    pub army_ids: BTreeMap<(u16, u16), u32>,
+    pub army_count: u32,
+    sent_armies: Option<Vec<contract::Army>>,
 }
 
 impl History {
@@ -400,6 +406,10 @@ impl History {
             stats: Vec::new(),
             battles_out: Vec::new(),
             battle_count: 0,
+            fronts: Vec::new(),
+            army_ids: BTreeMap::new(),
+            army_count: 0,
+            sent_armies: None,
         };
         if map_seed == seed {
             history.first_people();
@@ -979,7 +989,15 @@ impl History {
             blocs: self.sent_blocs.news(&self.blocs.blocs),
             stats: std::mem::take(&mut self.stats),
             climate: self.climate.clone(),
-            armies: None,
+            armies: {
+                let now = self.armies_now();
+                if self.sent_armies.as_ref() == Some(&now) {
+                    None
+                } else {
+                    self.sent_armies = Some(now.clone());
+                    Some(now)
+                }
+            },
             battles: std::mem::take(&mut self.battles_out),
             story: self.story.take(),
             projects: {

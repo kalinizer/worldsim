@@ -1,7 +1,9 @@
 //! Wars start, move borders and end.
 
+use std::collections::BTreeMap;
+
 use crate::{
-    contract::{biome, event, size, stage, status},
+    contract::{age, biome, event, size, stage, status},
     diplomacy::{War, pair},
     history::{History, pair_key, trace},
     warfare::{Fields, Line},
@@ -13,6 +15,7 @@ impl History {
             let civ = self.civ_mut(id);
             civ.weariness = (civ.weariness - 0.025).max(0.0);
         }
+        self.fronts.clear();
         let pairs: Vec<(u16, u16)> = self.pacts.keys().copied().collect();
         for key in pairs {
             // Either side may have fallen to someone else earlier this year.
@@ -211,7 +214,9 @@ impl History {
                 * self.ease_of_attack(region, winner)
                 * self.reach_to(winner, region)
                 * self.campaign_odds(winner, loser, region);
-            if self.dice.war.chance(chance) {
+            let taken = self.dice.war.chance(chance);
+            self.fronts.push((winner, loser, region, taken));
+            if taken {
                 if let Some(war) = self.pacts.get_mut(&key).and_then(|pact| pact.war.as_mut()) {
                     war.taken[side] += 1;
                 }
@@ -249,6 +254,98 @@ impl History {
             self.settle_terms();
             self.hold_conference();
         }
+    }
+
+    /// 0622: the armies in the field this year, one per side that attacked in a war, standing
+    /// where it last struck. Built from this year's fronts after the fact: reporting only,
+    /// no dice and nothing hashed.
+    pub fn armies_now(&mut self) -> Vec<crate::contract::Army> {
+        let mut last: BTreeMap<(u16, u16), (u16, bool)> = BTreeMap::new();
+        for &(civ, enemy, region, taken) in &self.fronts {
+            if self.is_alive(civ) && self.is_alive(enemy) {
+                last.insert((civ, enemy), (region, taken));
+            }
+        }
+        // A side keeps its army id for the whole war; a new war raises a new army.
+        let at_war = |h: &History, (a, b): (u16, u16)| {
+            h.pacts
+                .get(&pair(a, b))
+                .is_some_and(|pact| pact.status == status::WAR)
+        };
+        let keep: Vec<(u16, u16)> = self
+            .army_ids
+            .keys()
+            .copied()
+            .filter(|&key| at_war(self, key) || last.contains_key(&key))
+            .collect();
+        self.army_ids.retain(|key, _| keep.contains(key));
+        let strongest = last
+            .keys()
+            .map(|&(civ, _)| self.strength(civ))
+            .fold(0.0_f64, f64::max);
+        let mut out = Vec::new();
+        for (&(civ, enemy), &(target, taken)) in &last {
+            let id = match self.army_ids.get(&(civ, enemy)) {
+                Some(&id) => id,
+                None => {
+                    self.army_count += 1;
+                    self.army_ids.insert((civ, enemy), self.army_count);
+                    self.army_count
+                }
+            };
+            let land = &self.world.regions[target as usize];
+            let beside = land
+                .neighbors
+                .iter()
+                .copied()
+                .find(|&n| self.owner[n as usize] == civ);
+            let overseas = !taken && beside.is_none();
+            let region = if taken {
+                target
+            } else {
+                beside.unwrap_or(target)
+            };
+            let besieging = if taken {
+                0
+            } else {
+                self.settlements_of(enemy)
+                    .into_iter()
+                    .find(|&town| self.settlements[town as usize].region == target)
+                    .unwrap_or(0)
+            };
+            let age = self.civ(civ).age;
+            let kind = if overseas {
+                3
+            } else if age >= age::INFORMATION {
+                5
+            } else if age >= age::INDUSTRIAL {
+                4
+            } else if besieging != 0 {
+                2
+            } else if age >= age::MEDIEVAL {
+                1
+            } else {
+                0
+            };
+            let strength = if strongest > 0.0 {
+                (self.strength(civ) / strongest) as f32
+            } else {
+                1.0
+            };
+            out.push(crate::contract::Army {
+                id,
+                civ,
+                enemy,
+                region,
+                toward: target,
+                strength,
+                kind,
+                general: self.general_of(civ),
+                besieging,
+            });
+        }
+        out.sort_by_key(|army| army.id);
+        out
     }
 
     /// Picks a region to fight over. Ones already half surrounded are likelier, so fronts stay tidy.
