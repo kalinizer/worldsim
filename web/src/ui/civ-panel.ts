@@ -175,6 +175,8 @@ export class CivPanel {
       row("Stability", bar, ` ${stabilityWord(detail.stability)}`);
     }
     if (detail.goods.length) row("Goods", detail.goods.join(", "));
+    if (detail.exports?.length) row("Sells", detail.exports.join(", "));
+    if (detail.imports?.length) row("Buys", detail.imports.join(", "));
     return rows.length ? [make("dl", { class: "facts" }, ...rows)] : [];
   }
 

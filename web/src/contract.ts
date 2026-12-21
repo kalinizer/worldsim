@@ -407,6 +407,10 @@ export interface CivDetail {
   tellings: Telling[];
   troubles: string[];
   goods: string[];
+  /** Goods its own lands yield, most common first, at most 5 (0346). */
+  exports: string[];
+  /** Goods its trade partners and allies yield that its lands lack, at most 5 (0346). */
+  imports: string[];
   /** What it is up to. Empty for tribes and the dead. */
   plan: string;
   /** How ordinary people live, worked out by the core from the realm's real state. */

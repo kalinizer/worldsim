@@ -1,5 +1,7 @@
 //! Resources, wealth, money, industry and crashes.
 
+use std::collections::BTreeMap;
+
 use crate::{
     contract::{age, biome, event, land_state, size, stage, status},
     effects::Effect,
@@ -459,6 +461,50 @@ impl History {
             .filter(|&good| self.visible(good))
             .map(|good| good.name().to_owned())
             .collect()
+    }
+
+    /// 0346: the goods a realm's lands yield, most common first, at most 5. For the panel.
+    pub fn exports_of(&self, civ: u16) -> Vec<String> {
+        let mut count: BTreeMap<String, u32> = BTreeMap::new();
+        for region in self.regions_of(civ) {
+            for good in self.goods_of(region) {
+                *count.entry(good).or_default() += 1;
+            }
+        }
+        let mut list: Vec<(String, u32)> = count.into_iter().collect();
+        list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        list.into_iter().take(5).map(|(good, _)| good).collect()
+    }
+
+    /// 0346: goods that realms it trades with or is allied to yield and it does not, most
+    /// common first, at most 5. For the panel.
+    pub fn imports_of(&self, civ: u16) -> Vec<String> {
+        let own: Vec<String> = self.exports_of(civ);
+        let mut have: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for region in self.regions_of(civ) {
+            have.extend(self.goods_of(region));
+        }
+        let mut count: BTreeMap<String, u32> = BTreeMap::new();
+        for (&(a, b), pact) in &self.pacts {
+            if pact.status != status::TRADE && pact.status != status::ALLIED {
+                continue;
+            }
+            let other = if a == civ {
+                b
+            } else if b == civ {
+                a
+            } else {
+                continue;
+            };
+            for good in self.exports_of(other) {
+                if !have.contains(&good) && !own.contains(&good) {
+                    *count.entry(good).or_default() += 1;
+                }
+            }
+        }
+        let mut list: Vec<(String, u32)> = count.into_iter().collect();
+        list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        list.into_iter().take(5).map(|(good, _)| good).collect()
     }
 
     /// Runs every year.

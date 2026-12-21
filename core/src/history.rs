@@ -1084,6 +1084,8 @@ impl History {
             tellings: self.tellings_of(id),
             troubles: self.troubles_of(id),
             goods: self.goods_of(civ.home),
+            exports: self.exports_of(id),
+            imports: self.imports_of(id),
             plan: self.plan_text(id),
             life: self.life_of(id),
         })

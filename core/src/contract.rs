@@ -563,6 +563,10 @@ pub struct CivDetail {
     pub tellings: Vec<Telling>,
     pub troubles: Vec<String>,
     pub goods: Vec<String>,
+    /// 0346: goods its own lands yield, most common first, at most 5.
+    pub exports: Vec<String>,
+    /// 0346: goods its trade partners and allies yield that its own lands lack, at most 5.
+    pub imports: Vec<String>,
     /// What it is up to, such as "Wants the land of *Ithaan*". Empty for tribes and the dead.
     pub plan: String,
     /// How ordinary people live in the realm, worked out from its real state.
