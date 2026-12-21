@@ -3,10 +3,11 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    contract::{Folk, age, biome, event, land_state, size, stage},
+    contract::{Folk, age, biome, event, government, land_state, size, stage},
     effects::Effect,
+    faith::faith_ref,
     hash::StateHasher,
-    history::{History, trace},
+    history::{History, pair_key, trace},
     records::hash_records,
 };
 
@@ -21,6 +22,12 @@ const MOST_RENAMES: u16 = 48;
 const MOST_HABITS: usize = 5;
 /// A world tells of at most this many borrowed dishes.
 const MOST_CUISINE_TOLD: u16 = 80;
+/// How often an empire looks through last year's captures for people to move.
+const DEPORT_ODDS: f64 = 0.3;
+/// Room a region needs before deported people are settled there.
+const DEPORT_ROOM: f64 = 60.0;
+/// Share of the moved who live through the march.
+const DEPORT_SURVIVAL: f64 = 0.96;
 /// Dishes a people can pick up from a neighbor or trade partner.
 const DISHES: [&str; 16] = [
     "flatbread",
@@ -1123,6 +1130,160 @@ impl History {
         self.log_why(event::CULTURE, &[civ], source, grand, text, cause, why);
     }
 
+    // ---- Deportation ----
+
+    /// Empires now and then move the people of a town they have just taken to
+    /// their own heartland. Runs early in the year, when the settlement holders
+    /// still show last year's captures.
+    pub fn deport_captives(&mut self) {
+        if !self.dice.folk.chance(DEPORT_ODDS) {
+            return;
+        }
+        let taken = self.last_captures();
+        if taken.is_empty() {
+            return;
+        }
+        let (town, empire, loser) = taken[self.dice.folk.below(taken.len() as u32) as usize];
+        let source = self.settlements[town as usize].region;
+        let carried = self.folk_of[source as usize];
+        // Moving a people that is already the empire's own would not break it.
+        if carried == 0 || carried == self.civ(empire).folk {
+            return;
+        }
+        self.deport(source, empire, loser);
+    }
+
+    /// Towns that changed hands last year, with the realm that took them and the
+    /// one that held them before. Only empires, and only realms worth taking from.
+    fn last_captures(&self) -> Vec<(u16, u16, u16)> {
+        let last_year = self.year - 1;
+        let mut taken = Vec::new();
+        for town in 1..self.settlements.len() as u16 {
+            let settlement = &self.settlements[town as usize];
+            let held = settlement.holders.len();
+            if held < 2 || settlement.ended.is_some() {
+                continue;
+            }
+            let (now, before) = (settlement.holders[held - 1], settlement.holders[held - 2]);
+            let empire = now.civ;
+            if now.since_year != last_year
+                || empire != settlement.civ
+                || self.owner[settlement.region as usize] != empire
+                || self.civ(empire).government != government::EMPIRE
+                || self.civ(before.civ).stage == stage::TRIBE
+            {
+                continue;
+            }
+            taken.push((town, empire, before.civ));
+        }
+        taken
+    }
+
+    /// Takes people out of a captured region to an imperial core, and tells of it.
+    /// The ones who stay keep their tongue; enough newcomers can change the one
+    /// of the place they come to.
+    fn deport(&mut self, source: u16, empire: u16, loser: u16) {
+        let Some(target) = self.deport_target(source, empire) else {
+            return;
+        };
+        let room = (self.capacity(target) - self.people[target as usize]).max(0.0);
+        let share = self.dice.folk.range(0.25, 0.55);
+        let leaving =
+            (self.people[source as usize] * share).min(room + 0.3 * self.people[target as usize]);
+        if leaving < 30.0 {
+            return;
+        }
+        let arriving = leaving * DEPORT_SURVIVAL;
+        let before = self.people[target as usize];
+        self.people[source as usize] -= leaving;
+        self.people[target as usize] += arriving;
+        let carried = self.folk_of[source as usize];
+        if carried != 0 && arriving >= 0.5 * before {
+            self.set_folk(target, carried);
+        }
+        // Uprooted people are restless for a while, which `folk_effect` reads.
+        self.grow_trackers();
+        let until = &mut self.folk.nationalist_until[empire as usize];
+        *until = (*until).max(self.year + 20);
+
+        let realm = self.civ(empire).name.clone();
+        let folk = self.folk.folks[carried as usize].name.clone();
+        let place = self.region_name(source).to_owned();
+        let there = self.region_name(target).to_owned();
+        let faith = {
+            let (from, to) = (
+                self.faith_of[source as usize],
+                self.faith_of[target as usize],
+            );
+            (from != 0 && from != to).then(|| faith_ref(&self.faith.faiths[from as usize]))
+        };
+        let mut texts = vec![
+            format!("The *{realm}* deported the *{folk}* of {place} to {there}."),
+            format!("*{realm}* uprooted the *{folk}* from {place} and settled them at {there}."),
+            format!("Soldiers of *{realm}* drove the *{folk}* out of {place} to {there}."),
+        ];
+        if let Some(faith) = faith {
+            texts.push(format!(
+                "The *{realm}* moved the *{folk}* of {place} to {there}, and {faith} with them."
+            ));
+        }
+        // Start at a random wording, then take the first that fits the line.
+        let start = self.dice.folk.below(texts.len() as u32) as usize;
+        let text = texts[start..]
+            .iter()
+            .chain(texts[..start].iter())
+            .find(|text| text.chars().count() <= 120)
+            .cloned()
+            .unwrap_or_else(|| format!("*{realm}* deported a captured people from {place}."));
+        let war = self.trace_of(trace::WAR, pair_key(empire, loser), 60);
+        let defeat = self.trace_of(trace::DEFEAT, u32::from(loser), 60);
+        let cause = if war != 0 { war } else { defeat };
+        // A move worth noticing is a real share of the empire's people, in any age.
+        let major = arriving >= 0.05 * self.civ(empire).population.max(1.0);
+        self.log_why(
+            event::CULTURE,
+            &[empire, loser],
+            source,
+            major,
+            text,
+            cause,
+            "to break a conquered people",
+        );
+    }
+
+    /// Where deported people go: the capital when it has room, or else the
+    /// roomiest land of the empire that shares its leading people.
+    fn deport_target(&mut self, source: u16, empire: u16) -> Option<u16> {
+        let lead = self.civ(empire).folk;
+        let capital = self.civ(empire).capital;
+        let core = if capital == 0 {
+            0
+        } else {
+            self.settlements[capital as usize].region
+        };
+        let mut best: Option<(f64, u16)> = None;
+        for region in 1..self.owner.len() as u16 {
+            if region == source || self.owner[region as usize] != empire {
+                continue;
+            }
+            let room = self.capacity(region) - self.people[region as usize];
+            if room < DEPORT_ROOM {
+                continue;
+            }
+            let mut score = room * self.dice.folk.range(0.7, 1.3);
+            if region == core {
+                score *= 1.8;
+            }
+            if lead != 0 && self.folk_of[region as usize] == lead {
+                score *= 1.3;
+            }
+            if best.is_none_or(|(most, _)| score > most) {
+                best = Some((score, region));
+            }
+        }
+        best.map(|(_, region)| region)
+    }
+
     // ---- Cuisine ----
 
     /// A people's cuisine picks up a dish from a neighbor or a trade partner.
@@ -1331,6 +1492,7 @@ impl History {
 mod tests {
     use super::*;
     use crate::{
+        contract::Holder,
         names::Namer,
         rng::{Rng, Stream},
         worldgen::World,
@@ -1375,5 +1537,100 @@ mod tests {
             }
         }
         assert!(moved > 0);
+    }
+
+    /// A realm with land and a second realm to have lost it to.
+    fn two_realms(history: &mut History) -> (u16, Vec<u16>, u16) {
+        for _ in 0..1_500 {
+            history.tick();
+        }
+        let empire = history
+            .realms()
+            .into_iter()
+            .max_by_key(|&id| history.regions_of(id).len())
+            .expect("a realm");
+        let regions = history.regions_of(empire);
+        assert!(regions.len() >= 3, "the realm is too small to move people");
+        let other = history
+            .realms()
+            .into_iter()
+            .find(|&id| id != empire)
+            .expect("a second realm");
+        (empire, regions, other)
+    }
+
+    #[test]
+    fn only_an_empire_has_captives() {
+        let mut history = history(7);
+        let (empire, _, loser) = two_realms(&mut history);
+        history.civ_mut(empire).government = government::EMPIRE;
+        let town = history.settlements_of(empire)[0];
+        let region = history.settlements[town as usize].region;
+        assert_eq!(history.owner[region as usize], empire);
+        let year = history.year;
+        // As if the empire took this town from the other realm last year.
+        let settlement = &mut history.settlements[town as usize];
+        settlement.holders.clear();
+        settlement.holders.push(Holder {
+            civ: loser,
+            since_year: year - 9,
+        });
+        settlement.holders.push(Holder {
+            civ: empire,
+            since_year: year - 1,
+        });
+        assert!(
+            history
+                .last_captures()
+                .iter()
+                .any(|&(t, e, l)| t == town && e == empire && l == loser)
+        );
+        history.civ_mut(empire).government = government::MONARCHY;
+        assert!(!history.last_captures().iter().any(|&(t, _, _)| t == town));
+    }
+
+    #[test]
+    fn deportation_moves_a_conquered_people_to_the_empire() {
+        let mut history = history(7);
+        let (empire, regions, loser) = two_realms(&mut history);
+        history.civ_mut(empire).government = government::EMPIRE;
+        let source = regions[0];
+        let lead = history.civ(empire).folk;
+        let stranger = (1..history.folk.folks.len() as u16)
+            .find(|&folk| history.folk.folks[folk as usize].ended_year.is_none() && folk != lead)
+            .expect("a second living people");
+        // Crowd the captured land and empty the rest, so the newcomers dominate.
+        history.folk_of[source as usize] = stranger;
+        history.people[source as usize] = 3_000.0;
+        for &region in &regions[1..] {
+            history.people[region as usize] = 1.0;
+        }
+        let held: Vec<(u16, f64)> = regions
+            .iter()
+            .map(|&region| (region, history.people[region as usize]))
+            .collect();
+        let before: f64 = history.people.iter().sum();
+        history.take_changes();
+        history.deport(source, empire, loser);
+        let after: f64 = history.people.iter().sum();
+        assert!(after < before, "nobody died on the march");
+        assert!(after > 0.9 * before, "too many died: {before} -> {after}");
+        assert!(history.people[source as usize] < 3_000.0, "nobody left");
+        let (dest, gained) = held
+            .iter()
+            .map(|&(region, was)| (region, history.people[region as usize] - was))
+            .fold(
+                (0, f64::MIN),
+                |best, now| if now.1 > best.1 { now } else { best },
+            );
+        assert!(gained > 0.0, "nobody arrived");
+        assert_eq!(
+            history.folk_of[dest as usize], stranger,
+            "the newcomers did not change the tongue of {dest}"
+        );
+        let events = history.take_changes().events;
+        assert_eq!(events.len(), 1, "one story per deportation");
+        assert!(events[0].text.chars().count() <= 120, "{}", events[0].text);
+        assert!(events[0].text.ends_with('.'), "{}", events[0].text);
     }
 }
