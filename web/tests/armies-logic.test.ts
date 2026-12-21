@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Army } from "../src/contract";
-import { along, ARMY_GRIDS, armyLabel, DIGITS, DUST, markerPlace, strengthDigit } from "../src/features/armies-logic";
+import { along, ARMY_GRIDS, armyLabel, DIGITS, DUST, markerPlace, SIEGE_RING, strengthDigit } from "../src/features/armies-logic";
 import { paintSprite } from "../src/sprites/paint";
 
 const army = (over: Partial<Army> = {}): Army => ({ id: 1, civ: 2, enemy: 3, region: 10, toward: 11, strength: 0.5, kind: 0, general: 0, besieging: 0, ...over });
@@ -46,5 +46,14 @@ describe("army places and badges", () => {
 
   it("labels say who fights whom", () => {
     expect(armyLabel(army({ kind: 3, strength: 1 }), "Ura", "Kel")).toBe("Fleet of Ura against Kel, strength 9 of 9");
+  });
+});
+
+describe("siege works (0247)", () => {
+  it("are a 12 by 12 ring with an empty middle", () => {
+    expect(SIEGE_RING).toHaveLength(12);
+    for (const row of SIEGE_RING) expect(row).toHaveLength(12);
+    expect(SIEGE_RING[5]!.slice(3, 9)).toBe("......");
+    expect(() => paintSprite(SIEGE_RING, "#ff0000", "#880000")).not.toThrow();
   });
 });

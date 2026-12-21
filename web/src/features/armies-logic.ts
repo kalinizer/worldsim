@@ -38,6 +38,23 @@ export const DUST: readonly (readonly string[])[] = [
   [".3....3.", "3......3", "..4..4..", ".4....4.", ".4....4.", "..4..4..", "3......3", ".3....3."],
 ];
 
+/** 0247: siege works: a ring of stakes and earth around a besieged town, 12x12 with the town
+ * in the empty middle. 1 ink, 3 stone, 8 dark earth. */
+export const SIEGE_RING: readonly string[] = [
+  "....1..1....",
+  "..18888881..",
+  ".18......81.",
+  ".8........8.",
+  "18........81",
+  ".8........8.",
+  ".8........8.",
+  "18........81",
+  ".8........8.",
+  ".18......81.",
+  "..18888881..",
+  "....1..1....",
+];
+
 /** How long one frame of dust shows, in ms. */
 export const DUST_FRAME_MS = 220;
 

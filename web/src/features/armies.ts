@@ -4,7 +4,7 @@ import type { Feature, View, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
 import { pixelTexture } from "../map/view";
 import { paintSprite } from "../sprites/paint";
-import { ARMY_GRIDS, armyLabel, DIGITS, DUST, DUST_FRAME_MS, markerPlace, strengthDigit } from "./armies-logic";
+import { ARMY_GRIDS, armyLabel, DIGITS, DUST, DUST_FRAME_MS, markerPlace, SIEGE_RING, strengthDigit } from "./armies-logic";
 
 /** How long a marker takes to walk to where it stands this year, in ms. */
 const MARCH_MS = 600;
@@ -18,14 +18,16 @@ interface Marker {
   since: number;
 }
 
-/** 0622, 0623, 0655: armies in the field stand on the map in their realm's colors, walk toward the
- * land they fight for, carry a strength digit, and raise dust where a battle was fought this year.
+/** 0622, 0623, 0655, 0247: armies in the field stand on the map in their realm's colors, walk toward the
+ * land they fight for, carry a strength digit, and raise dust where a battle was fought this year. Besieged towns get a ring of siege works.
  * Only the present has armies: the page does not keep them for the past. */
 export function setUp(world: World): Feature {
   const { map, store, info } = world;
   const root = new Container();
   const dustLayer = new Container();
-  map.layer("ground").addChild(root, dustLayer);
+  const siegeLayer = new Container();
+  map.layer("ground").addChild(siegeLayer, root, dustLayer);
+  const rings = new Map<number, Sprite>();
   const textures = new Map<string, Texture>();
   const markers = new Map<number, Marker>();
   let armies: Army[] = [];
@@ -75,6 +77,23 @@ export function setUp(world: World): Feature {
       marker.badge.texture = texture(`digit${digit}`, DIGITS[digit]!, 0);
       marker.root.label = armyLabel(army, store.civs.get(army.civ)?.name ?? "a realm", store.civs.get(army.enemy)?.name ?? "a realm");
     }
+    // 0247: siege works stand around every town under siege.
+    const besieged = new Set(armies.map((army) => army.besieging).filter((town) => town !== 0));
+    for (const town of besieged) {
+      if (rings.has(town)) continue;
+      const place = store.settlements.get(town);
+      if (!place) continue;
+      const ring = new Sprite(texture("siege", SIEGE_RING, 0));
+      ring.anchor.set(0.5);
+      ring.position.set(place.x + 0.5, place.y + 0.5);
+      siegeLayer.addChild(ring);
+      rings.set(town, ring);
+    }
+    for (const [town, ring] of rings) {
+      if (besieged.has(town)) continue;
+      ring.destroy();
+      rings.delete(town);
+    }
     for (const [id, marker] of markers) {
       if (live.has(id)) continue;
       marker.root.destroy({ children: true });
@@ -118,11 +137,13 @@ export function setUp(world: World): Feature {
       }
       root.visible = view.live;
       dustLayer.visible = view.live;
+      siegeLayer.visible = view.live;
       animate(now);
     },
     draw(view: View) {
       root.visible = view.live;
       dustLayer.visible = view.live;
+      siegeLayer.visible = view.live;
     },
   };
 }
