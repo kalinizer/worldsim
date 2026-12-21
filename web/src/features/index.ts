@@ -41,6 +41,7 @@ import { setUp as wars } from "./wars";
 import { setUp as speech } from "./speech";
 import { setUp as region } from "./region";
 import { setUp as disasterMarks } from "./disaster-marks";
+import { setUp as landmarks } from "./landmarks";
 import { setUp as sailChart } from "./sail-chart";
 import { setUp as offscreen } from "./offscreen";
 import { setUp as battlefields } from "./battlefields";
@@ -87,6 +88,7 @@ export const FEATURES: readonly SetUp[] = [
   speech,
   region,
   disasterMarks,
+  landmarks,
   sailChart,
   offscreen,
   minimap,
