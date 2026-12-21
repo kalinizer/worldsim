@@ -4,6 +4,7 @@ import type { Feature, View, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
 import { pixelTexture } from "../map/view";
 import { paintSprite } from "../sprites/paint";
+import { mascotOf } from "../ui/mascots";
 import { ARMY_GRIDS, armyLabel, DIGITS, DUST, DUST_FRAME_MS, markerPlace, SIEGE_RING, strengthDigit } from "./armies-logic";
 
 /** How long a marker takes to walk to where it stands this year, in ms. */
@@ -13,6 +14,8 @@ interface Marker {
   root: Container;
   body: Sprite;
   badge: Sprite;
+  /** 0469: the people's animal, carried above the army like a standard. */
+  sign: Sprite;
   from: { x: number; y: number };
   to: { x: number; y: number };
   since: number;
@@ -61,11 +64,15 @@ export function setUp(world: World): Feature {
         body.anchor.set(0.5);
         const badge = new Sprite();
         badge.position.set(4, -6);
+        const sign = new Sprite();
+        sign.anchor.set(0.5, 1);
+        sign.position.set(-3, -4);
+        sign.scale.set(0.75);
         const holder = new Container();
-        holder.addChild(body, badge);
+        holder.addChild(body, badge, sign);
         holder.position.set(spot.x, spot.y);
         root.addChild(holder);
-        marker = { root: holder, body, badge, from: spot, to: spot, since: now };
+        marker = { root: holder, body, badge, sign, from: spot, to: spot, since: now };
         markers.set(army.id, marker);
       } else if (marker.to.x !== spot.x || marker.to.y !== spot.y) {
         marker.from = { x: marker.root.x, y: marker.root.y };
@@ -75,6 +82,9 @@ export function setUp(world: World): Feature {
       marker.body.texture = texture(`army${army.kind}`, ARMY_GRIDS[army.kind] ?? ARMY_GRIDS[0]!, color);
       const digit = strengthDigit(army.strength);
       marker.badge.texture = texture(`digit${digit}`, DIGITS[digit]!, 0);
+      const folk = store.civs.get(army.civ)?.folk ?? 0;
+      const sign = mascotOf(folk);
+      marker.sign.texture = texture(`sign-${sign.name}`, sign.grid, color);
       marker.root.label = armyLabel(army, store.civs.get(army.civ)?.name ?? "a realm", store.civs.get(army.enemy)?.name ?? "a realm");
     }
     // 0247: siege works stand around every town under siege.
