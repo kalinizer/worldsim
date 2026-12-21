@@ -107,7 +107,14 @@ export function setUp(world: World): Feature {
         ? make(
             "ul",
             { class: "city-list city-built" },
-            ...built.map((thing) => make("li", {}, make("div", { class: "city-owner" }, `${thing.name}, a ${thing.word}`, make("time", {}, builtYearText(thing))))),
+            ...built.map((thing) =>
+              make(
+                "li",
+                {},
+                make("div", { class: "city-owner" }, `${thing.name}, a ${thing.word}`, make("time", {}, builtYearText(thing))),
+                thing.progress === undefined ? null : make("progress", { class: "city-progress", max: "100", value: String(Math.round(thing.progress * 100)), "aria-label": `${thing.name} is ${Math.round(thing.progress * 100)} percent built` }),
+              ),
+            ),
           )
         : null,
       owners.length > 0 ? make("h3", {}, owners.length === 1 ? "Held by" : "Held by, newest first") : null,

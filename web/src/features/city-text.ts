@@ -57,12 +57,14 @@ export interface BuiltThing {
   /** The year it was finished, or when it is due. */
   year: number;
   done: boolean;
+  /** 0218: how far along a work still being built is, 0 to 1. Missing once done. */
+  progress?: number;
 }
 
 /** What went up at a town's region in the last hundred years, newest first, then what is being built there. */
 export function builtThisCentury(
   sites: Iterable<Pick<Site, "kind" | "name" | "region" | "builtYear" | "endedYear">>,
-  projects: readonly Pick<BuildProject, "kind" | "name" | "region" | "finishYear">[],
+  projects: readonly (Pick<BuildProject, "kind" | "name" | "region" | "finishYear"> & Partial<Pick<BuildProject, "startYear">>)[],
   region: number,
   year: number,
 ): BuiltThing[] {
@@ -76,7 +78,7 @@ export function builtThisCentury(
   done.sort((a, b) => b.year - a.year || a.name.localeCompare(b.name));
   const going = projects
     .filter((project) => project.region === region && BUILT_WORDS[project.kind] !== undefined)
-    .map((project) => ({ name: project.name, word: BUILT_WORDS[project.kind]!, year: project.finishYear, done: false }));
+    .map((project) => ({ name: project.name, word: BUILT_WORDS[project.kind]!, year: project.finishYear, done: false, progress: workDone(project.startYear ?? year, project.finishYear, year) }));
   return [...going, ...done];
 }
 
@@ -131,4 +133,10 @@ export function foundingLegend(town: Pick<Settlement, "id" | "name">, founder: s
 /** 0233: "Founded by *Name* in 340 BCE", from the oldest holder, or the year alone. */
 export function founderText(foundedYear: number, founder: string | null): string {
   return founder ? `By *${founder}*, ${formatYear(foundedYear)}` : formatYear(foundedYear);
+}
+
+/** 0218: the share of a work done by `year`, from its start to the year it is due, 0 to 1. */
+export function workDone(start: number, finish: number, year: number): number {
+  if (finish <= start) return year >= finish ? 1 : 0;
+  return Math.min(1, Math.max(0, (year - start) / (finish - start)));
 }

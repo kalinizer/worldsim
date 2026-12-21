@@ -1516,3 +1516,6 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
 
 /* 1104: reset and random side by side. */
 .settings-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* 0218: how far a work is built. */
+.city-progress { width: 100%; height: 4px; margin-top: 4px; accent-color: var(--brass); }

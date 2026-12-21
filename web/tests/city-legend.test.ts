@@ -16,3 +16,15 @@ describe("founding legends (0233)", () => {
     expect(founderText(12, null)).not.toMatch(/By/);
   });
 });
+
+describe("works in progress (0218)", () => {
+  it("measures how far along a work is", async () => {
+    const { workDone, builtThisCentury } = await import("../src/features/city-text");
+    expect(workDone(100, 120, 110)).toBe(0.5);
+    expect(workDone(100, 120, 90)).toBe(0);
+    expect(workDone(100, 120, 130)).toBe(1);
+    expect(workDone(100, 100, 100)).toBe(1);
+    const things = builtThisCentury([], [{ kind: 1, name: "The Great Ziggurat", region: 3, startYear: 100, finishYear: 140 }], 3, 130);
+    expect(things[0]!.progress).toBe(0.75);
+  });
+});
