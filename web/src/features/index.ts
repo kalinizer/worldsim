@@ -30,6 +30,7 @@ import { setUp as collapse } from "./collapse";
 import { setUp as hamlets } from "./hamlets";
 import { setUp as towers } from "./towers";
 import { setUp as tombs } from "./tombs";
+import { setUp as ghostBorders } from "./ghost-borders";
 import { setUp as battlefields } from "./battlefields";
 import { setUp as spotlight } from "./spotlight";
 import { setUp as quakeShake } from "./quake-shake";
@@ -63,6 +64,7 @@ export const FEATURES: readonly SetUp[] = [
   hamlets,
   towers,
   tombs,
+  ghostBorders,
   minimap,
   spotlight,
   quakeShake,
