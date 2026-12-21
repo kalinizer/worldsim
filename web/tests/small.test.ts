@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 import { DEFAULT_SEED, readSeed } from "../src/seed";
 import { splitYear } from "../src/year";
 import { regionLine } from "../src/ui/tooltip";
-import { formatPeople } from "../src/ui/text";
 
 test.each([
   [-2999, "3,000", "BCE"],
@@ -36,10 +35,10 @@ test("land under the pointer reads as owner, people, folk and faith", () => {
     folks: new Map([[3, { name: "Ura" }]]),
     faiths: new Map([[5, { name: "the Sun Path" }]]),
   } as unknown as Parameters<typeof regionLine>[2];
-  expect(regionLine(1, lands, store)).toBe(`Kesh · ${formatPeople(12400)} people · Ura · the Sun Path`);
+  expect(regionLine(1, lands, store)).toBe("Kesh · about 12,000 people · Ura · the Sun Path");
   expect(regionLine(2, lands, store)).toBeNull();
   expect(regionLine(0, lands, store)).toBeNull();
   // 0293: owned land says how built up it is.
   const built = { ...lands, development: Uint8Array.from([0, 100, 0]) };
-  expect(regionLine(1, built, store)).toBe(`Kesh · ${formatPeople(12400)} people · Ura · the Sun Path · Farmed land`);
+  expect(regionLine(1, built, store)).toBe("Kesh · about 12,000 people · Ura · the Sun Path · Farmed land");
 });

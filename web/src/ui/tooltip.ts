@@ -2,7 +2,7 @@ import type { Lands, Settlement } from "../contract";
 import type { Store } from "../store";
 import { formatYear } from "../year";
 import { dot, element, make, refill } from "./dom";
-import { DEV_WORDS, SIZES, civColor, formatPeople } from "./text";
+import { DEV_WORDS, SIZES, aboutPeople, civColor, formatPeople } from "./text";
 
 /** A small card next to the pointer that describes a settlement. */
 export class Tooltip {
@@ -69,7 +69,7 @@ export function regionLine(region: number, lands: Pick<Lands, "owner" | "populat
   const owner = lands.owner[region] ?? 0;
   const people = lands.population[region] ?? 0;
   if (!region || (owner === 0 && people === 0)) return null;
-  const parts = [owner ? (store.civs.get(owner)?.name ?? "Unknown") : "No one's land", `${formatPeople(people)} people`];
+  const parts = [owner ? (store.civs.get(owner)?.name ?? "Unknown") : "No one's land", `${aboutPeople(people)} people`];
   const folk = store.folks.get(lands.folk[region] ?? 0);
   if (folk) parts.push(folk.name);
   const faith = store.faiths.get(lands.faith[region] ?? 0);

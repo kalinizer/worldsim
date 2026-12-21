@@ -34,6 +34,14 @@ export function formatPeople(count: number): string {
   return `${(count / 1_000_000).toFixed(2)}M`;
 }
 
+/** 0195: a head count the way people say it: "about 40,000", "about 1.2 million". Two significant
+ * figures above a hundred; small counts stay exact. For hover cards and prose, not tables. */
+export function aboutPeople(count: number): string {
+  if (count < 100) return count.toLocaleString("en-US");
+  if (count >= 1_000_000) return `about ${Number((count / 1_000_000).toPrecision(2)).toLocaleString("en-US")} million`;
+  return `about ${Number(count.toPrecision(2)).toLocaleString("en-US")}`;
+}
+
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 }
