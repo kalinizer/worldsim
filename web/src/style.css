@@ -1491,3 +1491,11 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
   color: var(--text-primary);
   pointer-events: none;
 }
+
+/* 0848: war pages. */
+.war-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.war-row { display: grid; gap: 2px; width: 100%; text-align: left; padding: 8px; background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); }
+.war-row[aria-expanded="true"] { border-color: var(--war); }
+.war-side { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.war-page { padding: 4px 8px 10px; }
+.war-fights { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 2px; }
