@@ -555,6 +555,8 @@ pub struct CivDetail {
     pub treasury_history: Vec<f64>,
     /// 0364: the price of grain once per decade, 100 a fair year, the same length as `population_history`.
     pub grain_price_history: Vec<u16>,
+    /// 0322: how much the coin has lost to debasement, 0 for honest money, about 0.6 just after one.
+    pub inflation: f64,
     /// 0553: how firmly the realm holds together, 0 (falling apart) to 1 (steady).
     pub stability: f64,
     pub settlement_count: u32,

@@ -10,3 +10,13 @@ describe("price of grain in a word (0364)", () => {
     expect(grainWord(240)).toBe("Hunger prices");
   });
 });
+
+describe("inflation line (0322)", () => {
+  it("says nothing for honest money and warns after a debasement", async () => {
+    const { inflationText } = await import("../src/ui/civ-panel");
+    expect(inflationText(0)).toBeNull();
+    expect(inflationText(undefined)).toBeNull();
+    expect(inflationText(0.6)).toMatch(/debased lately/);
+    expect(inflationText(0.2)).toMatch(/old debasement/);
+  });
+});

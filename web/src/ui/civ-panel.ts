@@ -288,7 +288,7 @@ export class CivPanel {
   }
 
   /** 0364: the price of grain over the last centuries. */
-  #grain(civ: Civ, { grainPriceHistory }: CivDetail): HTMLElement[] {
+  #grain(civ: Civ, { grainPriceHistory, inflation }: CivDetail): HTMLElement[] {
     const values = (grainPriceHistory ?? []).filter((v) => v > 0);
     if (civ.stage === 0 || values.length < 2) return [];
     const years = (values.length - 1) * 10;
@@ -303,6 +303,7 @@ export class CivPanel {
         make("span", { class: "caption" }, `Highest ${Math.max(...values)}`),
         make("span", { class: "caption" }, `Now ${last}, where 100 is a fair year`),
       ),
+      ...(inflationText(inflation) ? [make("p", { class: "caption bad" }, inflationText(inflation)!)] : []),
     ];
   }
 
@@ -412,4 +413,10 @@ export function purseText(years: number): string {
 /** 0364: the price of grain in a word, 100 being a fair year. */
 export function grainWord(price: number): string {
   return price >= 200 ? "Hunger prices" : price >= 150 ? "Dear" : price > 110 ? "Rising" : price >= 90 ? "Fair" : "Cheap";
+}
+
+/** 0322: a line about debased coin, or null for honest money. */
+export function inflationText(inflation: number | undefined): string | null {
+  if (!inflation || inflation < 0.1) return null;
+  return inflation >= 0.45 ? "The coin was debased lately, and prices are climbing." : "Prices still feel an old debasement of the coin.";
 }

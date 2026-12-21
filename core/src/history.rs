@@ -1176,6 +1176,7 @@ impl History {
                 .map(|&p| f64::from(p) / 10.0)
                 .collect(),
             grain_price_history: civ.grain_record.clone(),
+            inflation: (self.inflation_of(id) * 100.0).round() / 100.0,
             stability: (civ.stability.clamp(0.0, 1.0) * 100.0).round() / 100.0,
             settlement_count: settlements.len() as u32,
             walled_count: walled as u32,

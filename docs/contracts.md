@@ -433,6 +433,8 @@ interface CivDetail {
   treasuryHistory: number[];
   /** 0364: the price of grain once per decade, 100 a fair year, the same length as `populationHistory`. 0 where nothing was measured. */
   grainPriceHistory: number[];
+  /** 0322: how much the coin has lost to debasement, 0 for honest money, about 0.6 just after one. */
+  inflation: number;
   /** How firmly the realm holds together, 0 (falling apart) to 1 (steady). */
   stability: number;
   settlementCount: number;

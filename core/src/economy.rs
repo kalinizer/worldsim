@@ -115,6 +115,11 @@ struct Books {
     insured: bool,
     /// Year of the last logged insurance claim, or 0 for none.
     claim_year: i32,
+    /// 0321, 0322: how much the coin has lost to debasement, 0 for honest money. It eats the income
+    /// and fades by a twentieth a year.
+    inflation: f64,
+    /// No second debasement before this year.
+    debased_until: i32,
 }
 
 impl Default for Books {
@@ -131,6 +136,8 @@ impl Default for Books {
             rel: 1.0,
             insured: false,
             claim_year: 0,
+            inflation: 0.0,
+            debased_until: 0,
         }
     }
 }
@@ -167,6 +174,8 @@ impl EconomyState {
             hasher.bytes(&[b.money, b.deeds, b.partners, b.wars, u8::from(b.seen)]);
             hasher.bytes(&[u8::from(b.insured)]);
             hasher.i32(b.claim_year);
+            hasher.f64(b.inflation);
+            hasher.i32(b.debased_until);
         }
         hasher.i32(self.next_crash);
         hasher.u16(self.bubble);
@@ -603,17 +612,59 @@ impl History {
                     + 0.0006 * (regions - 10.0).max(0.0)
                     + 0.015 * weariness.min(2.0)
                     + 0.08 * civ.treasury.min(0.0)
+                    + 0.03 * books.inflation
                     + if insured { 0.002 } else { 0.0 };
                 civ.treasury = (civ.treasury + change).clamp(-3.0, 6.0);
             }
             let b = &mut self.economy.books[id as usize];
+            b.inflation *= 0.95;
             b.seen = true;
             b.rel = wealth / usual;
             b.dip += (1.0 - b.dip) * 0.05;
             if !tribe {
+                self.maybe_debase(id);
                 self.maybe_default(id);
             }
         }
+    }
+
+    /// 0321: a ruler deep in debt mixes base metal into the coin. The debt shrinks at once, and
+    /// inflation eats the income for decades after (0322).
+    fn maybe_debase(&mut self, id: u16) {
+        let b = &self.economy.books[id as usize];
+        if self.civs[id as usize].treasury > -1.0
+            || b.money & COINS == 0
+            || self.year < b.debased_until
+            || !self.dice.economy.chance(0.04)
+        {
+            return;
+        }
+        let year = self.year;
+        let b = &mut self.economy.books[id as usize];
+        b.inflation += 0.6;
+        b.debased_until = year + 40;
+        self.civs[id as usize].treasury += 0.8;
+        let (name, home) = (
+            self.civs[id as usize].name.clone(),
+            self.civs[id as usize].home,
+        );
+        let text = match self.dice.economy.below(3) {
+            0 => format!("*{name}* mixed copper into its silver coin to pay its debts."),
+            1 => format!(
+                "The mint of *{name}* struck thinner coins, and prices rose in every market."
+            ),
+            _ => format!("*{name}* paid its soldiers in debased coin, and bread grew dear."),
+        };
+        self.log(event::ECONOMY, &[id], home, false, text);
+        self.set_why(0, "the debts were larger than the treasury");
+    }
+
+    /// 0322: how much a realm's coin has lost to debasement, 0 for honest money.
+    pub fn inflation_of(&self, id: u16) -> f64 {
+        self.economy
+            .books
+            .get(id as usize)
+            .map_or(0.0, |b| b.inflation)
     }
 
     fn maybe_default(&mut self, id: u16) {
