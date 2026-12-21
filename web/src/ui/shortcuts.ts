@@ -8,6 +8,8 @@ export const PAGE_KEYS: readonly (readonly [string, string])[] = [
   ["Hold Z", "Slow down to watch, while held"],
   ["J", "Skip the quiet years"],
   ["V, Shift+V", "Next and previous map mode"],
+  ["Arrow keys", "Move the map, faster with Shift"],
+  ["+ and -", "Zoom in and out"],
   ["H", "Open or close the history log"],
   ["/", "Search the history log"],
   ["U", "Screenshot mode"],

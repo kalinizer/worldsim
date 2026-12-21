@@ -1,4 +1,5 @@
 import type { FromWorker, HistoryEvent, Lands, Settlement, ToWorker, WorldInfo } from "./contract";
+import { ARROW_STEP, arrowPan, keyZoom } from "./ui/arrow-keys";
 import { SidePanels, type Feature, type Place, type View, type World } from "./feature";
 import { FEATURES } from "./features";
 import { loadMapFonts } from "./fonts";
@@ -481,6 +482,14 @@ window.addEventListener("keydown", (event) => {
     openChronicle(!chronicle?.isOpen);
   } else if (event.key === "u" || event.key === "U") {
     setShot(!document.body.classList.contains("shot"));
+  } else if (arrowPan(event.key) && (event.target === document.body || event.target instanceof HTMLCanvasElement)) {
+    // 1267: the camera moves with the arrow keys, faster with Shift; + and - zoom.
+    event.preventDefault();
+    const [dx, dy] = arrowPan(event.key, ARROW_STEP * (window.devicePixelRatio || 1), event.shiftKey)!;
+    map?.camera.pan(dx, dy);
+    map?.relabel();
+  } else if (keyZoom(event.key)) {
+    map?.zoomBy(keyZoom(event.key)!);
   } else if (event.key === "?") {
     shortcuts.toggle();
   } else if (event.key === "v" || event.key === "V") {
