@@ -54,3 +54,5 @@
 }
 .city-open:hover, .city-open:focus-visible { background: var(--brass); color: var(--canvas); }
 @media (prefers-reduced-motion: reduce) { .city-picture { transition: none; } }
+/* 0155: the good's 8x8 icon, drawn at twice its size with crisp pixels. */
+.city-goods .good-icon { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; image-rendering: pixelated; }

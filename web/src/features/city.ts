@@ -2,6 +2,7 @@ import type { CityDetail, Settlement } from "../contract";
 import type { Feature, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
 import { dot, make, refill } from "../ui/dom";
+import { goodIcon } from "../ui/goods-icons";
 import { eventIcon, sparkline } from "../ui/icons";
 import { eventText, formatPeople, SIZES } from "../ui/text";
 import { formatYear } from "../year";
@@ -82,7 +83,7 @@ export function setUp(world: World): Feature {
     if (folk) facts.push(make("dt", {}, "Folk"), make("dd", {}, dot(CIV_COLORS[folk.color]?.[0] ?? CIV_COLORS[0]![0]), folk.name));
     if (detail?.roles?.length) facts.push(make("dt", {}, "Known as"), make("dd", { class: "city-roles" }, detail.roles.map((r, i) => (i === 0 ? r[0]!.toUpperCase() + r.slice(1) : r)).join(", ")));
     if (detail && detail.goods.length > 0) {
-      facts.push(make("dt", {}, "Goods"), make("dd", { class: "city-goods" }, ...detail.goods.map((good) => make("span", {}, good))));
+      facts.push(make("dt", {}, "Goods"), make("dd", { class: "city-goods" }, ...detail.goods.map((good) => make("span", {}, ...[goodIcon(good)].filter((icon): icon is HTMLCanvasElement => icon !== null), good))));
     }
     if (detail) life.update(s, detail);
     const owners = detail ? holdings(detail, s).slice().reverse() : [];
