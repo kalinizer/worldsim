@@ -6,6 +6,15 @@ export interface SkipEnd {
   reason: string;
 }
 
+/** How long the core has to answer a question about the god game before the page gives up on it. */
+export const GOD_TIMEOUT_MS = 15_000;
+
+interface Query<T> {
+  resolve: (answer: T) => void;
+  reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 /** Talks to the worker about the god game. The core decides everything, this only asks. */
 export class GodLink {
   /** The newest frame, or null while nobody plays god. */
@@ -14,16 +23,19 @@ export class GodLink {
   acts: readonly PastAct[] = [];
   skipping = false;
   readonly #send: (message: ToWorker) => void;
-  readonly #waiting = new Map<number, (answer: never) => void>();
+  readonly #waiting = new Map<number, Query<never>>();
   readonly #enders: ((end: SkipEnd) => void)[] = [];
+  readonly #timeout: number;
   #last = 0;
 
   constructor(
     readonly setup: GodSetup,
     readonly seed: number,
     send: (message: ToWorker) => void,
+    timeout = GOD_TIMEOUT_MS,
   ) {
     this.#send = send;
+    this.#timeout = timeout;
   }
 
   act(act: GodAct): Promise<Outcome> {
@@ -52,6 +64,20 @@ export class GodLink {
     this.#enders.push(listener);
   }
 
+  /**
+   * Gives up on every question still waiting for the core, as when the worker
+   * reported an error or went away. Late answers are then simply ignored.
+   */
+  fail(reason: string): void {
+    this.skipping = false;
+    const waiting = [...this.#waiting.values()];
+    this.#waiting.clear();
+    for (const query of waiting) {
+      clearTimeout(query.timer);
+      query.reject(new Error(reason));
+    }
+  }
+
   /** Takes a message from the worker. Returns whether it was about the god game. */
   receive(message: FromWorker): boolean {
     switch (message.kind) {
@@ -75,14 +101,22 @@ export class GodLink {
   }
 
   #ask<T>(message: (requestId: number) => ToWorker): Promise<T> {
-    return new Promise((resolve) => {
-      this.#waiting.set(++this.#last, resolve as (answer: never) => void);
-      this.#send(message(this.#last));
+    return new Promise((resolve, reject) => {
+      const requestId = ++this.#last;
+      const timer = setTimeout(() => {
+        this.#waiting.delete(requestId);
+        reject(new Error("The core did not answer."));
+      }, this.#timeout);
+      this.#waiting.set(requestId, { resolve: resolve as (answer: never) => void, reject, timer });
+      this.#send(message(requestId));
     });
   }
 
   #answer(requestId: number, answer: unknown): void {
-    this.#waiting.get(requestId)?.(answer as never);
+    const query = this.#waiting.get(requestId);
+    if (!query) return;
     this.#waiting.delete(requestId);
+    clearTimeout(query.timer);
+    query.resolve(answer as never);
   }
 }
