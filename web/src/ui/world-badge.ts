@@ -1,5 +1,6 @@
 import type { WorldSettings } from "../contract";
 import { parseSeed } from "../seed";
+import { seedWords } from "../seed-words";
 import { settingsSearch } from "../settings";
 import type { Store } from "../store";
 import { element } from "./dom";
@@ -20,6 +21,7 @@ export function setUpWorldBadge(seed: number, settings: WorldSettings): void {
     button.setAttribute("aria-expanded", String(show));
     if (show) {
       input.value = String(seed);
+      input.title = `Also spelled ${seedWords(seed)}. Words work here too.`;
       input.select();
     }
   };
@@ -34,7 +36,7 @@ export function setUpWorldBadge(seed: number, settings: WorldSettings): void {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const next = parseSeed(input.value.trim());
-    input.setCustomValidity(next === null ? "Enter a whole number from 0 to 4294967295." : "");
+    input.setCustomValidity(next === null ? "Enter a whole number from 0 to 4294967295, or four seed words." : "");
     if (next === null) input.reportValidity();
     else location.search = `?seed=${next}${settingsSearch(section.value())}`;
   });

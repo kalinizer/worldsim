@@ -6,6 +6,7 @@ import { GodLink } from "./god-link";
 import { takeLoad } from "./god-saves";
 import { MapView, type MapMode } from "./map/view";
 import { freshHistorySeed, readSeed, seedsText } from "./seed";
+import { seedWords } from "./seed-words";
 import { readSettings, setRequested } from "./settings";
 import { Store } from "./store";
 import "./style.css";
@@ -302,6 +303,7 @@ async function start(message: Ready): Promise<void> {
   info = world;
   element("world-name").textContent = world.name;
   element("seed").textContent = seedsText(world.seed, world.settings?.history);
+  element("seed").title = `Map seed in words: ${seedWords(world.seed)}`;
   document.title = `${world.name} · World history sim`;
   await fonts;
   map = await MapView.create(document.body, { ...message, width: world.width, height: world.height }, world, store, {
