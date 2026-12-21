@@ -90,6 +90,8 @@ pub struct BlocState {
     pub food: BTreeMap<u16, f64>,
     pub grudges: Vec<Grudge>,
     pub puppets: Vec<Puppet>,
+    /// Year until which a realm called into a war is not called again, by civ.
+    pub called: BTreeMap<u16, i32>,
 }
 
 impl Default for BlocState {
@@ -120,6 +122,7 @@ impl Default for BlocState {
             food: BTreeMap::new(),
             grudges: Vec::new(),
             puppets: Vec::new(),
+            called: BTreeMap::new(),
         }
     }
 }
@@ -178,6 +181,10 @@ impl BlocState {
             hasher.u16(puppet.civ);
             hasher.u16(puppet.lord);
             hasher.i32(puppet.until);
+        }
+        for (&civ, &until) in &self.called {
+            hasher.u16(civ);
+            hasher.i32(until);
         }
     }
 }
@@ -421,6 +428,12 @@ impl History {
         {
             self.blocs.camps = [0; 2];
         }
+        let year = self.year;
+        let called = std::mem::take(&mut self.blocs.called);
+        self.blocs.called = called
+            .into_iter()
+            .filter(|&(civ, until)| until > year && self.is_alive(civ))
+            .collect();
         self.keep_grudges_and_puppets();
     }
 
@@ -1012,8 +1025,135 @@ impl History {
         }
     }
 
-    // ---- Unions ----
+    /// Alliances and coalitions can widen a war: when a realm is attacked, partners of its
+    /// blocs may join in. Called from `war.rs` right after a declaration.
+    pub fn alliance_web(&mut self, attacker: u16, defender: u16, war_name: &str) {
+        // World wars already gather their sides, so leave them to `run_world_war`.
+        if self.blocs.war.is_some() {
+            return;
+        }
+        // The realm attacked calls on its web first; the attacker's partners come later.
+        if self.call_web(defender, attacker, war_name, true) {
+            return;
+        }
+        self.call_web(attacker, defender, war_name, false);
+    }
 
+    /// Maybe one partner of `side` joins its war against `foe`. True when one did.
+    fn call_web(&mut self, side: u16, foe: u16, war_name: &str, defending: bool) -> bool {
+        let year = self.year;
+        let candidates: Vec<u16> = self
+            .web_members(side)
+            .into_iter()
+            .filter(|&member| {
+                member != foe
+                    && self.live(member)
+                    && self.civ(member).overlord != foe
+                    && !self.in_union_with(member, foe)
+                    && self
+                        .pacts
+                        .get(&pair(member, foe))
+                        .is_some_and(|pact| pact.border > 0)
+                    && !matches!(
+                        self.status_between(member, foe),
+                        status::WAR | status::ALLIED
+                    )
+                    && self
+                        .blocs
+                        .called
+                        .get(&member)
+                        .is_none_or(|&until| until <= year)
+            })
+            .collect();
+        if candidates.is_empty() {
+            return false;
+        }
+        // More partners, and warmer ones, make a web likelier to answer.
+        let keen = candidates
+            .iter()
+            .map(|&member| self.affinity(member, side))
+            .fold(f64::MIN, f64::max);
+        let odds = (0.06 + 0.04 * candidates.len() as f64 + 0.15 * keen.max(0.0))
+            .min(if defending { 0.35 } else { 0.2 });
+        if !self.dice.blocs.chance(odds) {
+            return false;
+        }
+        // A sworn ally comes first, then the warmest, then the lowest id.
+        let pulled = *candidates
+            .iter()
+            .min_by(|&&a, &&b| {
+                let rank = |member: u16| {
+                    (
+                        u8::from(self.status_between(member, side) != status::ALLIED),
+                        -self.affinity(member, side),
+                        member,
+                    )
+                };
+                rank(a).partial_cmp(&rank(b)).expect("ranks are numbers")
+            })
+            .expect("candidates are not empty");
+        let sworn = self.status_between(pulled, side) == status::ALLIED;
+        self.begin_war(pulled, foe, war_name.to_owned());
+        self.civ_mut(pulled).weariness += 0.05;
+        self.nudge(pulled, side, 0.85, 0.2);
+        let until = year + self.dice.blocs.between(15, 35);
+        self.blocs.called.insert(pulled, until);
+        let (pn, sn, fn_) = (
+            self.civ(pulled).name.clone(),
+            self.civ(side).name.clone(),
+            self.civ(foe).name.clone(),
+        );
+        let roll = self.dice.blocs.below(3);
+        let text = if defending {
+            match (roll, sworn) {
+                (0, true) => {
+                    format!("*{pn}* honored its alliance and joined *{sn}* against *{fn_}*.")
+                }
+                (0, false) => format!(
+                    "*{pn}* answered the call of *{sn}* and joined the war against *{fn_}*."
+                ),
+                (1, _) => format!("The web of alliances pulled *{pn}* into war with *{fn_}*."),
+                _ => format!("*{pn}* was drawn into the war between *{sn}* and *{fn_}*."),
+            }
+        } else {
+            match roll {
+                0 => format!("*{pn}* joined *{sn}* in its war against *{fn_}*."),
+                1 => format!("An old pact brought *{pn}* into the war on the side of *{sn}*."),
+                _ => format!("*{pn}* took up arms beside *{sn}* against *{fn_}*."),
+            }
+        };
+        let region = self.civ(pulled).home;
+        self.log(event::WAR, &[pulled, side, foe], region, false, text);
+        true
+    }
+
+    /// The members of the alliances and coalitions a realm belongs to, in id order.
+    fn web_members(&self, civ: u16) -> Vec<u16> {
+        let mut members = Vec::new();
+        for bloc in &self.blocs.blocs {
+            if bloc.ended_year.is_some()
+                || !matches!(bloc.kind, bloc_kind::ALLIANCE | bloc_kind::COALITION)
+                || !bloc.members.contains(&civ)
+            {
+                continue;
+            }
+            for &member in &bloc.members {
+                if !members.contains(&member) {
+                    members.push(member);
+                }
+            }
+        }
+        members.sort_unstable();
+        members
+    }
+
+    /// Whether two realms belong to the same union, which keeps them at peace.
+    fn in_union_with(&self, a: u16, b: u16) -> bool {
+        self.in_bloc(a, bloc_kind::UNION)
+            .is_some_and(|union| self.blocs.blocs[union].members.contains(&b))
+    }
+
+    // ---- Unions ----
     fn raise_unions(&mut self) {
         let realms: Vec<u16> = self
             .realms()

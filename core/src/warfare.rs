@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    contract::{biome, event, path, status},
+    contract::{biome, bloc_kind, event, path, status},
     economy::Good,
     effects::Effect,
     hash::StateHasher,
@@ -319,6 +319,8 @@ impl History {
             let gap = f64::from(self.arms_level(civ)) - average;
             effect.arms *= 1.0 + (0.15 * gap).clamp(-0.2, 0.35);
         }
+        // Partners from the same alliance or coalition share staffs, maps and depots.
+        effect.arms *= 1.0 + self.web_edge(civ);
         // Realms at the edge of the steppe breed horse peoples and big empires.
         if matches!(self.civ(civ).age, 1 | 2) {
             let bonus = 0.2 * (2.0 * self.steppe_share(civ)).min(1.0);
@@ -326,6 +328,35 @@ impl History {
             effect.governs *= 1.0 + bonus;
         }
         effect
+    }
+
+    /// The edge of fighting beside alliance or coalition partners that share a war: up to 6%.
+    fn web_edge(&self, id: u16) -> f64 {
+        let enemies = self.wars_of(id);
+        if enemies.is_empty() {
+            return 0.0;
+        }
+        let mut partners = 0;
+        for bloc in &self.blocs.blocs {
+            if bloc.ended_year.is_some()
+                || !matches!(bloc.kind, bloc_kind::ALLIANCE | bloc_kind::COALITION)
+                || !bloc.members.contains(&id)
+            {
+                continue;
+            }
+            partners += bloc
+                .members
+                .iter()
+                .filter(|&&member| {
+                    member != id
+                        && self.is_alive(member)
+                        && enemies
+                            .iter()
+                            .any(|&foe| self.status_between(member, foe) == status::WAR)
+                })
+                .count();
+        }
+        partners.min(3) as f64 * 0.02
     }
 
     /// Who took this civ's capital in the last 40 years, if anyone.
