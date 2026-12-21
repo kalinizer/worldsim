@@ -574,6 +574,31 @@ export function turningPoint(leads: readonly Lead[], records: Records): Recap["t
 }
 
 /** Facts that are odd but true, in a fixed order of taste. The first five that the records support. */
+/** 0718: the two biggest realms, by the most land each ever held, whose lives overlapped and that
+ * never appear together in any event: no war, pact, trade or meeting. Null when every pair met. */
+export function neverMet(records: Pick<Records, "events" | "civs" | "tracker">): [string, string] | null {
+  const great = [...records.tracker.landAt]
+    .filter(([, peak]) => peak.value >= 8)
+    .sort((a, b) => b[1].value - a[1].value || a[0] - b[0])
+    .slice(0, 8)
+    .map(([id]) => records.civs.get(id))
+    .filter((civ): civ is Civ => civ !== undefined);
+  const met = new Set<string>();
+  for (const event of records.events) {
+    const civs = event.civs;
+    for (let i = 0; i < civs.length; i++) for (let j = i + 1; j < civs.length; j++) met.add(`${Math.min(civs[i]!, civs[j]!)}-${Math.max(civs[i]!, civs[j]!)}`);
+  }
+  const end = (civ: Civ) => civ.endedYear ?? Number.MAX_SAFE_INTEGER;
+  for (let i = 0; i < great.length; i++) {
+    for (let j = i + 1; j < great.length; j++) {
+      const [a, b] = [great[i]!, great[j]!];
+      const overlap = Math.min(end(a), end(b)) - Math.max(a.foundedYear, b.foundedYear) >= 100;
+      if (overlap && !met.has(`${Math.min(a.id, b.id)}-${Math.max(a.id, b.id)}`)) return [a.name, b.name];
+    }
+  }
+  return null;
+}
+
 export function strangeFacts(records: Records): string[] {
   const facts: string[] = [];
   const civs = [...records.civs.values()].sort((a, b) => a.id - b.id);
@@ -606,6 +631,10 @@ export function strangeFacts(records: Records): string[] {
     return faith.endedYear === null && home?.endedYear !== null && home?.endedYear !== undefined;
   });
   if (outlived) facts.push(`${outlived.name} outlived the realm that gave it birth.`);
+
+  // 0718: two great realms of the same time that never once appear in the same event.
+  const apart = neverMet(records);
+  if (apart) facts.push(`${apart[0]} and ${apart[1]} both grew great, yet never met.`);
 
   const perYear = new Map<number, number>();
   for (const event of records.events) perYear.set(event.year, (perYear.get(event.year) ?? 0) + 1);
