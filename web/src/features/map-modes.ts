@@ -1,5 +1,6 @@
 import { Sprite } from "pixi.js";
 import type { Feature, View, World } from "../feature";
+import type { Army } from "../contract";
 import { pixelTexture } from "../map/view";
 import { FIRST_LAND_BIOME } from "../map/palette";
 import { dot, make } from "../ui/dom";
@@ -79,6 +80,7 @@ export function setUp(world: World): Feature {
   const shown: { key: string; shares: HTMLElement[] } = { key: "", shares: [] };
 
   let mode: ModeName | null = null;
+  let armies: readonly Army[] = [];
   let last: View | null = null;
   let lastLegend = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -87,6 +89,7 @@ export function setUp(world: World): Feature {
     lands: view.lands, civs: view.moment.civs, faiths: world.store.faiths, folks: world.store.folks, year: view.moment.year,
     fertility,
     blocs: world.store.blocs,
+    armies: view.live ? armies : [],
   });
 
   function place(): void {
@@ -180,6 +183,9 @@ export function setUp(world: World): Feature {
   addEventListener("resize", place);
 
   return {
+    frame(changes) {
+      if (changes?.armies) armies = changes.armies;
+    },
     draw(view) {
       last = view;
       render(view);

@@ -1,14 +1,14 @@
-import type { Bloc, Civ, Faith, Folk, Lands } from "../contract";
-import { CIV_COLORS } from "../map/palette";
+import type { Army, Bloc, Civ, Faith, Folk, Lands } from "../contract";
+import { CIV_COLORS, WAR } from "../map/palette";
 import { DEV_WORDS } from "../ui/text";
 import { type RegionPaint } from "./map-modes-paint";
 import { EDGE_COLORS, PULL, PUSH, SLIDE } from "./plates-paint";
 
-export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "fertility", "languages", "alliances", "plates"] as const;
+export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "fertility", "languages", "alliances", "military", "plates"] as const;
 export type ModeName = (typeof MODES)[number];
 export const MODE_LABEL: Record<ModeName, string> = {
   religion: "Religion", peoples: "Peoples", wealth: "Wealth", development: "Development", population: "Population",
-  government: "Government", age: "Age", fertility: "Fertility", languages: "Languages", alliances: "Alliances", plates: "Plates",
+  government: "Government", age: "Age", fertility: "Fertility", languages: "Languages", alliances: "Alliances", military: "Military", plates: "Plates",
 };
 /** 0552: one civ color per government code, in `GOVERNMENTS` order. */
 export const GOVERNMENT_COLORS = [3, 1, 6, 11, 5, 2, 9].map((i) => parseInt(CIV_COLORS[i]![0].slice(1), 16));
@@ -109,6 +109,23 @@ export interface Sources {
   fertility?: Uint8Array;
   /** Alliances, unions and coalitions. Only the alliances mode reads them. */
   blocs?: ReadonlyMap<number, Bloc>;
+  /** Armies in the field now. Only the military mode reads them; empty for the past. */
+  armies?: readonly Army[];
+}
+
+/** 0666: how hard each realm is fighting, from its armies in the field. */
+export const MIGHT_WORDS = ["Skirmishing", "Light", "Steady", "Heavy", "Overwhelming"];
+export const MIGHT_COLORS = MIGHT_WORDS.map((_, i) => mix(pack(CIV_COLORS[0][0]), pack(WAR), (i + 1) / MIGHT_WORDS.length));
+
+/** 0666: each realm's armies in the field added up, in steps 1 to 5 against the realm that fields the most. */
+export function mightSteps(armies: readonly Army[]): Map<number, number> {
+  const sum = new Map<number, number>();
+  for (const army of armies) sum.set(army.civ, (sum.get(army.civ) ?? 0) + army.strength);
+  const most = Math.max(0, ...sum.values());
+  const out = new Map<number, number>();
+  if (most <= 0) return out;
+  for (const [civ, total] of sum) out.set(civ, Math.min(MIGHT_WORDS.length, Math.max(1, Math.ceil((total / most) * MIGHT_WORDS.length))));
+  return out;
 }
 
 /** Bloc kinds in the order a realm's bloc is chosen: a union binds tighter than an alliance. */
@@ -144,6 +161,7 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
   paint.borders = mode === "religion" || mode === "peoples" || mode === "languages" || mode === "alliances";
   const families = new Map<number, number>();
   const sides = mode === "alliances" ? blocOfRealm(s) : null;
+  const might = mode === "military" ? mightSteps(s.armies ?? []) : null;
   const richest = mode === "wealth" ? richestNow(s) : 0;
   let most = 0;
   if (mode === "population") for (let r = 1; r < lands.population.length; r++) most = Math.max(most, lands.population[r] ?? 0);
@@ -180,6 +198,9 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
         [group, base, alpha] = [bloc, color(bloc), FOLK_ALPHA];
         if (lord) hatch = color(civs(s, lord)?.color ?? 0);
       }
+    } else if (might) {
+      const step = might.get(owner) ?? 0;
+      if (step > 0) [group, base, alpha] = [step, MIGHT_COLORS[step - 1]!, WEALTH_ALPHA];
     } else if (mode === "wealth") {
       const civ = civs(s, owner);
       if (civ) [group, alpha] = [wealthStep(civ.wealth, richest) + 1, WEALTH_ALPHA], (base = WEALTH_COLORS[group - 1]!);
@@ -301,6 +322,12 @@ export function legendFor(mode: ModeName, s: Sources): Legend {
     const rows = top.map(([id], i): LegendRow => ({ group: id, label: s.blocs?.get(id)?.name ?? "A bloc", color: hex(color(id)), share: pct[i]! }));
     const more = sorted.length > BIGGEST ? { count: sorted.length - BIGGEST, share: pct[top.length]! } : null;
     return { mode, title: "Alliances, share of the land held", rows, more, note: "Striped land belongs to a puppet of the bloc." };
+  }
+  if (mode === "military") {
+    const might = mightSteps(s.armies ?? []);
+    if (might.size === 0) return { mode, title, rows: [], more: null, note: "No armies are in the field." };
+    const rows = MIGHT_WORDS.map((label, i): LegendRow => ({ group: i + 1, label, color: hex(MIGHT_COLORS[i]!), share: null }));
+    return { mode, title: "Armies in the field, against the realm that fields the most", rows, more: null, note: `${might.size} ${might.size === 1 ? "realm is" : "realms are"} fighting now.` };
   }
   if (mode === "wealth") {
     const rich = richestNow(s);
