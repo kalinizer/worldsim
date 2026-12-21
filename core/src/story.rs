@@ -122,6 +122,9 @@ pub struct StoryState {
     festivals: BTreeMap<u16, i32>,
     /// 0499: faiths whose calendar has been told, counted like `faiths_seen`.
     calendars_seen: usize,
+    /// 0363: named fights where coins may have been buried: (year, region, battle name, loser).
+    hoards: Vec<(i32, u16, String, u16)>,
+    hoard_told: i32,
     /// 0118: each climate era the world has had, with the year it began.
     climate_past: Vec<(i32, u8)>,
     /// 0118: kinds of old climate already found, and the last year one was told.
@@ -382,6 +385,7 @@ impl History {
         self.story_customs(&ranks);
         self.story_old_climates(&ranks);
         self.story_calendars();
+        self.story_hoards(&ranks);
         self.story_relations();
         self.story_tension();
         self.story_prophecies();
@@ -1935,6 +1939,66 @@ impl History {
         }
         let alive: BTreeSet<u16> = self.alive.iter().copied().collect();
         self.story.learning.retain(|civ, _| alive.contains(civ));
+    }
+
+    /// 0363: in a named fight, a loser that minted coins may leave a hoard buried. Four
+    /// centuries or more later, a great realm that holds the place may dig one up. At most one
+    /// find in 60 years, and each hoard once. Story layer only.
+    fn story_hoards(&mut self, ranks: &[u16]) {
+        let year = self.year;
+        const COINS: usize = 5; // "mint coins" in DISCOVERIES, counted from 0.
+        let buried: Vec<(i32, u16, String, u16)> = self
+            .battles_out
+            .iter()
+            .filter(|b| b.year == year && !b.name.is_empty())
+            .filter(|b| self.is_alive(b.loser) && usize::from(self.civ(b.loser).learned) > COINS)
+            .map(|b| {
+                let name = b.name.strip_prefix("The ").unwrap_or(&b.name).to_owned();
+                (year, b.region, name, b.loser)
+            })
+            .collect();
+        self.story.hoards.extend(buried);
+        if self.story.hoards.len() > 400 {
+            let extra = self.story.hoards.len() - 400;
+            self.story.hoards.drain(..extra);
+        }
+        if year - self.story.hoard_told < 60 {
+            return;
+        }
+        let great: Vec<u16> = ranks.iter().take(12).copied().collect();
+        let found = self
+            .story
+            .hoards
+            .iter()
+            .position(|(when, region, _, loser)| {
+                let holder = self.owner[usize::from(*region)];
+                year - when >= 400
+                    && holder != *loser
+                    && great.contains(&holder)
+                    && self.civ(holder).age >= age::MEDIEVAL
+                    && mix(&[u64::from(self.seed), u64::from(*region), year as u64]) % 40 == 0
+            });
+        let Some(at) = found else { return };
+        let (when, region, battle, loser) = self.story.hoards.remove(at);
+        self.story.hoard_told = year;
+        let holder = self.owner[usize::from(region)];
+        let (realm, old) = (self.civ(holder).name.clone(), self.civ(loser).name.clone());
+        let place = self.region_name(region).to_owned();
+        let ago = (year - when) / 100;
+        let line = self.story_say(
+            "hoard",
+            &format!("[Farmers of *{realm}* near *{place}* dug up a pot of old coins of *{old}*, buried {ago} centuries before, in the days of the {battle}.|At *{place}* a plough struck a hoard of coins of *{old}*, hidden {ago} centuries ago when the {battle} was fought.]"),
+        );
+        self.story_note(
+            note_kind::LEGEND,
+            &[holder, loser],
+            region,
+            &[],
+            0,
+            0,
+            12,
+            line,
+        );
     }
 
     /// 0574: a general of a great realm who wins a named fight is remembered for it: the first
