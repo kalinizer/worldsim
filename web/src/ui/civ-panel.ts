@@ -12,6 +12,7 @@ import { banner, sparkline } from "./icons";
 import { whyLine } from "./why";
 import { topThree } from "./civ-mix";
 import { proverbOf } from "./proverbs";
+import { PHASE_TEXT, phaseOf } from "./civ-phase";
 import { relationHistory, spanShares } from "./relation-history";
 import { AGES, BLOC_KINDS, GOVERNMENTS, PATHS, RELATIONS, STAGES, civColor, eventText, formatPeople, paletteColor, plural } from "./text";
 
@@ -74,6 +75,7 @@ export class CivPanel {
         make("span", { class: "stat" }, value),
         make("span", { class: `caption ${tone}` }, note),
       );
+    const phaseStat = (phase: keyof typeof PHASE_TEXT) => stat("Phase", PHASE_TEXT[phase].label, PHASE_TEXT[phase].note, phase === "growth" || phase === "recovery" ? "good" : phase === "crisis" ? "bad" : "");
     return make(
       "div",
       { class: "stats" },
@@ -94,6 +96,7 @@ export class CivPanel {
         ? stat("Founded", formatYear(civ.foundedYear), `${plural(lasted, "year")} ago`)
         : stat("Lived", `${formatYear(civ.foundedYear)} to ${formatYear(ended)}`, `lasted ${plural(lasted, "year")}`),
       stat("Settlements", String(detail.settlementCount), plural(detail.walledCount, "walled town")),
+      ...(ended === null && civ.stage > 0 ? [phaseStat(phaseOf(detail))] : []),
     );
   }
 
