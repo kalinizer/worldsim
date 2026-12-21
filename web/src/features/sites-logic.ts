@@ -1,4 +1,4 @@
-import { SITE, type Site } from "../contract";
+import { type BuildProject, SITE, type Site } from "../contract";
 import { WONDER_LOOKS } from "./sites-art";
 import { across, unrolled, wrap } from "../map/round";
 
@@ -211,4 +211,30 @@ export function builtBy(site: Site, civName: string | undefined, formatYear: (ye
   if (site.kind === SITE.volcano) return "";
   if (site.kind === SITE.ruin) return `fell ${formatYear(site.builtYear)}${civName ? `, once of ${civName}` : ""}`;
   return `built${civName ? ` by ${civName}` : ""}, ${formatYear(site.builtYear)}`;
+}
+
+/** A work being built, as the list shows it. */
+export interface WorkLine {
+  name: string;
+  region: number;
+  due: number;
+  /** Share done, 0 to 1. */
+  done: number;
+  /** Due within this decade or the next ten years, whichever is later. */
+  soon: boolean;
+}
+
+/** 0025: works under construction, soonest due first, with how far along each is. */
+export function worksBeingBuilt(projects: readonly BuildProject[], year: number): WorkLine[] {
+  const decadeEnd = Math.max(Math.floor(year / 10) * 10 + 9, year + 10);
+  return projects
+    .filter((p) => p.finishYear >= year)
+    .map((p) => ({
+      name: p.name,
+      region: p.region,
+      due: p.finishYear,
+      done: p.finishYear > p.startYear ? Math.min(1, Math.max(0, (year - p.startYear) / (p.finishYear - p.startYear))) : 1,
+      soon: p.finishYear <= decadeEnd,
+    }))
+    .sort((a, b) => a.due - b.due || a.name.localeCompare(b.name));
 }

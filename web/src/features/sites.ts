@@ -10,7 +10,7 @@ import { paintSprite } from "../sprites/paint";
 import { make, refill } from "../ui/dom";
 import { formatYear } from "../year";
 import { LOOKS, VOLCANO_FRAMES } from "./sites-art";
-import { anchorOf, builtBy, chooseShown, isLine, isStanding, KIND_NAMES, lineGrid, lookOf, type Placed } from "./sites-logic";
+import { anchorOf, builtBy, chooseShown, isLine, isStanding, KIND_NAMES, lineGrid, lookOf, type Placed, worksBeingBuilt } from "./sites-logic";
 import "./sites.css";
 
 const ICON = "M3 15h12M4.5 15V8M9 15V8M13.5 15V8M3 8h12L9 3z";
@@ -274,7 +274,8 @@ export function setUp(world: World): Feature {
     const standing = [...store.sites.values()]
       .filter((site) => (site.kind === SITE.wonder || site.kind === SITE.ruin) && isStanding(site, view.year))
       .sort((a, b) => b.builtYear - a.builtYear || b.id - a.id);
-    const key = standing.map((site) => site.id).join(",");
+    const works = view.live ? worksBeingBuilt(store.projects, view.year) : [];
+    const key = `${standing.map((site) => site.id).join(",")}|${works.map((w) => `${w.name}:${Math.round(w.done * 10)}`).join(",")}`;
     if (key === listKey) return;
     listKey = key;
     const group = (title: string, kind: number) => {
@@ -287,7 +288,17 @@ export function setUp(world: World): Feature {
       }
       return [make("h3", {}, `${title} (${own.length})`), own.length ? list : make("p", {}, "None yet.")];
     };
-    refill(body, make("div", { class: "sites-list" }, ...group("Wonders", SITE.wonder), ...group("Ruins", SITE.ruin)));
+    const building = make("ul", { class: "sites-works" });
+    for (const work of works) {
+      const bar = make("span", { class: "sites-bar", "aria-hidden": "true" }, make("span", { style: `width: ${Math.round(work.done * 100)}%` }));
+      const button = make("button", { type: "button", class: work.soon ? "soon" : "" }, make("span", {}, work.name), make("small", {}, `due ${formatYear(work.due)}`), bar);
+      button.title = `${Math.round(work.done * 100)}% done`;
+      button.addEventListener("click", () => world.jumpTo(work.region));
+      building.append(make("li", {}, button));
+    }
+    const soon = works.filter((w) => w.soon).length;
+    const worksPart = works.length ? [make("h3", {}, `Being built (${works.length}${soon ? `, ${soon} due this decade` : ""})`), building] : [];
+    refill(body, make("div", { class: "sites-list" }, ...worksPart, ...group("Wonders", SITE.wonder), ...group("Ruins", SITE.ruin)));
   }
 
   return {
