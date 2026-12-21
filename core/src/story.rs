@@ -125,6 +125,10 @@ pub struct StoryState {
     /// 0824: great realms that fell, with the year and their old seat, waiting for the news to
     /// travel to far lands.
     rumors: Vec<(u16, i32, u16)>,
+    /// 0768: falls of realms of six regions or more: who, when, on which landmass.
+    falls: Vec<(u16, i32, u16)>,
+    /// When a systems collapse was last told.
+    collapse_told: i32,
     /// 0814: realms that nearly fell and held on: the year of their last stand and their peak lands then.
     near_falls: BTreeMap<u16, (i32, u32)>,
     /// 0816: the year each great realm was last at war, or was founded.
@@ -400,6 +404,7 @@ impl History {
         self.story_peace_and_parades(&ranks);
         self.story_near_falls();
         self.story_rumors(&ranks);
+        self.story_collapses();
         self.story_fields();
         self.story_relations();
         self.story_tension();
@@ -734,6 +739,13 @@ impl History {
             {
                 let seat = self.civ(id).home;
                 self.story.rumors.push((id, year, seat));
+            }
+            // 0768: a systems collapse: three or more realms of some size on one landmass fall in one generation.
+            if let Some(track) = self.story.civs.get(&id)
+                && track.peak_regions >= 6
+            {
+                let mass = self.world.regions[self.civ(id).home as usize].landmass;
+                self.story.falls.push((id, year, mass));
             }
             self.story.civs.remove(&id);
         }
@@ -2075,6 +2087,65 @@ impl History {
                 line,
             );
         }
+    }
+
+    /// 0768: when three or more realms of six regions or more on one landmass fall within thirty
+    /// years, the story names it as the end of an old order. Once in 150 years at most.
+    fn story_collapses(&mut self) {
+        let year = self.year;
+        self.story.falls.retain(|&(_, when, _)| year - when <= 30);
+        if self.story.collapse_told != 0 && year - self.story.collapse_told < 150 {
+            return;
+        }
+        let Some(&(_, newest, mass)) = self.story.falls.last() else {
+            return;
+        };
+        if newest != year {
+            return;
+        }
+        let fallen: Vec<u16> = self
+            .story
+            .falls
+            .iter()
+            .filter(|f| f.2 == mass)
+            .map(|f| f.0)
+            .collect();
+        if fallen.len() < 3 {
+            return;
+        }
+        self.story.collapse_told = year;
+        let first = self
+            .story
+            .falls
+            .iter()
+            .filter(|f| f.2 == mass)
+            .map(|f| f.1)
+            .min()
+            .unwrap_or(year);
+        let names: Vec<String> = fallen
+            .iter()
+            .map(|&id| format!("*{}*", self.civ(id).name))
+            .collect();
+        let list = match names.as_slice() {
+            [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+            [] => String::new(),
+        };
+        let years = (year - first).max(1);
+        let line = self.story_say(
+            "collapse",
+            &format!("[An old order ended in one generation: {list} all fell within {years} years.|In {years} years the world of {list} came apart; none of them outlived the others for long.]"),
+        );
+        let region = self.civ(fallen[fallen.len() - 1]).home;
+        self.story_note(
+            note_kind::TURNING_POINT,
+            &fallen,
+            region,
+            &[],
+            0,
+            0,
+            20,
+            line,
+        );
     }
 
     /// 0814: what nearly happened. When a realm that held on after a last stand grows back to a
