@@ -1445,3 +1445,6 @@ body.reading #chronicle {
 }
 body.reading #chronicle .log-row { font: 19px/1.55 var(--chronicle-font, var(--serif)); }
 body.reading #chronicle h3 { font-size: 15px; }
+
+/* 0033: the month beside the year, only close to a town. */
+.time .month { color: var(--text-secondary); font-style: italic; }
