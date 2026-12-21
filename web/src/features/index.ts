@@ -36,6 +36,7 @@ import { setUp as fog } from "./fog";
 import { setUp as months } from "./months";
 import { setUp as migrations } from "./migrations";
 import { setUp as riverFlow } from "./river-flow";
+import { setUp as genesis } from "./genesis";
 import { setUp as sailChart } from "./sail-chart";
 import { setUp as offscreen } from "./offscreen";
 import { setUp as battlefields } from "./battlefields";
@@ -77,6 +78,7 @@ export const FEATURES: readonly SetUp[] = [
   months,
   migrations,
   riverFlow,
+  genesis,
   sailChart,
   offscreen,
   minimap,

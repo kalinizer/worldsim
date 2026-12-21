@@ -1479,3 +1479,15 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
 .relation-history { display: flex; height: 3px; margin-top: 4px; border-radius: 2px; overflow: hidden; background: var(--border); }
 .relation-history:empty { display: none; }
 .relation-history > span { height: 100%; background: var(--status, var(--neutral)); }
+
+/* 0930: the name of each step while a new world is made. */
+.genesis-caption {
+  position: fixed;
+  left: 50%;
+  bottom: 18vh;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  font: italic 400 20px/26px var(--serif);
+  color: var(--text-primary);
+  pointer-events: none;
+}
