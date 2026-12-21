@@ -65,3 +65,29 @@ fn golden_run_matches() {
         "golden run has a different length"
     );
 }
+
+/// 1166: more seeds than 42, each held to its state hash after a few centuries, so a change that only
+/// shows on other maps is still caught.
+const MORE: [(u32, u32); 3] = [(7, 300), (1234, 300), (31337, 200)];
+
+#[test]
+fn golden_more_seeds_match() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/more-seeds.txt");
+    let actual: String = MORE
+        .iter()
+        .map(|&(seed, years)| {
+            let mut sim = Sim::new(seed);
+            for _ in 0..years {
+                sim.tick();
+                sim.take_changes_json();
+            }
+            format!("{seed} {years} {}\n", sim.state_hash())
+        })
+        .collect();
+    if env::var_os("UPDATE_GOLDEN").is_some() {
+        fs::write(&path, &actual).unwrap();
+        return;
+    }
+    let expected = fs::read_to_string(&path).expect("no golden file yet: run with UPDATE_GOLDEN=1");
+    assert_eq!(expected, actual, "another seed's history changed");
+}
