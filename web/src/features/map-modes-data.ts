@@ -1,14 +1,14 @@
-import type { Army, Bloc, Civ, Faith, Folk, Lands } from "../contract";
-import { CIV_COLORS, WAR } from "../map/palette";
+import { type Army, type Bloc, type Civ, type Faith, type Folk, LAND, type Lands } from "../contract";
+import { CIV_COLORS, RIVER, WAR } from "../map/palette";
 import { DEV_WORDS } from "../ui/text";
 import { type RegionPaint } from "./map-modes-paint";
 import { EDGE_COLORS, PULL, PUSH, SLIDE } from "./plates-paint";
 
-export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "fertility", "languages", "alliances", "military", "plates"] as const;
+export const MODES = ["religion", "peoples", "wealth", "development", "population", "government", "age", "fertility", "languages", "alliances", "military", "weather", "plates"] as const;
 export type ModeName = (typeof MODES)[number];
 export const MODE_LABEL: Record<ModeName, string> = {
   religion: "Religion", peoples: "Peoples", wealth: "Wealth", development: "Development", population: "Population",
-  government: "Government", age: "Age", fertility: "Fertility", languages: "Languages", alliances: "Alliances", military: "Military", plates: "Plates",
+  government: "Government", age: "Age", fertility: "Fertility", languages: "Languages", alliances: "Alliances", military: "Military", weather: "Weather", plates: "Plates",
 };
 /** 0552: one civ color per government code, in `GOVERNMENTS` order. */
 export const GOVERNMENT_COLORS = [3, 1, 6, 11, 5, 2, 9].map((i) => parseInt(CIV_COLORS[i]![0].slice(1), 16));
@@ -133,6 +133,21 @@ export function rivalsOf(tensions: readonly { civ: number; other: number; level:
   return out;
 }
 
+/** 0101: the weather that marks the land now, worst first. Ash and smog are skies too. */
+export const WEATHER: readonly { bit: number; label: string; color: number }[] = [
+  { bit: LAND.ash, label: "Ash fall", color: pack("#635C53") },
+  { bit: LAND.flooded, label: "Flood", color: pack(RIVER) },
+  { bit: LAND.frozen, label: "Hard freeze", color: pack(CIV_COLORS[7][0]) },
+  { bit: LAND.drought, label: "Drought", color: pack("#D4A02F") },
+  { bit: LAND.smog, label: "Smog", color: pack("#8E8476") },
+];
+
+/** 0101: the weather step of a region, 1 to 5 in `WEATHER` order, or 0 for fair weather. */
+export function weatherStep(state: number): number {
+  const at = WEATHER.findIndex((w) => (state & w.bit) !== 0);
+  return at + 1;
+}
+
 /** 0666: how hard each realm is fighting, from its armies in the field. */
 export const MIGHT_WORDS = ["Skirmishing", "Light", "Steady", "Heavy", "Overwhelming"];
 export const MIGHT_COLORS = MIGHT_WORDS.map((_, i) => mix(pack(CIV_COLORS[0][0]), pack(WAR), (i + 1) / MIGHT_WORDS.length));
@@ -222,6 +237,9 @@ export function fillPaint(mode: ModeName, s: Sources, paint: RegionPaint): void 
       } else if (rival) {
         [group, base, alpha] = [RIVAL_GROUP, pack(WAR), FOLK_ALPHA];
       }
+    } else if (mode === "weather") {
+      const step = weatherStep(lands.state[r] ?? 0);
+      if (step > 0) [group, base, alpha] = [step, WEATHER[step - 1]!.color, WEALTH_ALPHA];
     } else if (might) {
       const step = might.get(owner) ?? 0;
       if (step > 0) [group, base, alpha] = [step, MIGHT_COLORS[step - 1]!, WEALTH_ALPHA];
@@ -349,6 +367,16 @@ export function legendFor(mode: ModeName, s: Sources): Legend {
     const rows = top.map(([id], i): LegendRow => ({ group: id, label: s.blocs?.get(id)?.name ?? "A bloc", color: hex(color(id)), share: pct[i]! }));
     const more = sorted.length > BIGGEST ? { count: sorted.length - BIGGEST, share: pct[top.length]! } : null;
     return { mode, title: "Alliances, share of the land held", rows: [...rows, ...rivalRow], more, note: "Striped land belongs to a puppet of the bloc." };
+  }
+  if (mode === "weather") {
+    const counts = WEATHER.map(() => 0);
+    for (let r = 1; r < s.lands.state.length; r++) {
+      const step = weatherStep(s.lands.state[r] ?? 0);
+      if (step > 0) counts[step - 1]!++;
+    }
+    const rows = WEATHER.map((w, i): LegendRow => ({ group: i + 1, label: w.label, color: hex(w.color), share: null, detail: counts[i] ? `${counts[i]} ${counts[i] === 1 ? "region" : "regions"}` : "none now" }));
+    const any = counts.some((n) => n > 0);
+    return { mode, title: "Weather on the land now", rows, more: null, note: any ? null : "Fair weather everywhere this year." };
   }
   if (mode === "military") {
     const might = mightSteps(s.armies ?? []);
