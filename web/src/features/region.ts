@@ -1,11 +1,11 @@
 import type { Feature, View, World } from "../feature";
 import { CIV_COLORS } from "../map/palette";
 import { dot, make, refill } from "../ui/dom";
-import { eventIcon } from "../ui/icons";
+import { eventIcon, sparkline } from "../ui/icons";
 import { civColor, eventText, formatPeople } from "../ui/text";
 import { formatYear } from "../year";
 import { FERTILITY_WORDS, fertilitySteps } from "./map-modes-data";
-import { BIOME_NAMES, droughtIndex, regionBiome, regionEvents, stateWords } from "./region-logic";
+import { BIOME_NAMES, droughtIndex, regionBiome, regionEvents, stateWords, weatherByCentury } from "./region-logic";
 
 const SITE_WORDS = ["ruin", "wonder", "temple", "wall", "canal", "dam", "volcano", "crater", "dig", "monument", "launch pad", "satellite", "station", "moon base", "Mars colony", "colony ship"];
 
@@ -47,11 +47,13 @@ export function setUp(world: World): Feature {
     if (faith) facts.push(make("dt", {}, "Faith"), make("dd", {}, dot(CIV_COLORS[faith.color]?.[0] ?? CIV_COLORS[0]![0]), faith.name));
     facts.push(make("dt", {}, "Now"), make("dd", {}, trouble ?? "Quiet"));
     facts.push(make("dt", {}, "Droughts"), make("dd", {}, drought.word));
+    const weather = weatherByCentury(store.events, current, view.year);
     const sites = [...store.sites.values()].filter((s) => s.region === current && s.builtYear <= view!.year).slice(-8);
     const events = regionEvents(store.events, current, view.year);
     refill(
       body,
       make("dl", { class: "city-facts" }, ...facts),
+      ...(weather.some((n) => n > 0) ? [make("h3", {}, "Hard weather, century by century"), sparkline(weather, `Droughts, frosts and floods in ${place.name} in each of the last ten centuries`)] : []),
       ...(sites.length
         ? [make("h3", {}, "Places here"), make("ul", { class: "city-list" }, ...sites.map((s) => make("li", {}, make("div", { class: "city-owner" }, `${s.name}, a ${SITE_WORDS[s.kind] ?? "site"}${s.endedYear !== null && s.endedYear <= view!.year ? ", now gone" : ""}`, make("time", {}, formatYear(s.builtYear))))))]
         : []),

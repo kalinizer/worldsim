@@ -25,3 +25,11 @@ describe("region panel (0937, 0116)", () => {
     expect(regionEvents(events, 5, 35).map((e) => e.id)).toEqual([3, 1]);
   });
 });
+
+describe("weather history per region (0102)", () => {
+  it("counts weather troubles per century, oldest first", async () => {
+    const { weatherByCentury } = await import("../src/features/region-logic");
+    const events = [ev(1, 150, 5, "A drought."), ev(2, 950, 5, "A hard frost."), ev(3, 990, 5, "A flood."), ev(4, 990, 6, "A flood."), ev(5, 990, 5, "A king died.")];
+    expect(weatherByCentury(events, 5, 1000)).toEqual([0, 1, 0, 0, 0, 0, 0, 0, 0, 2]);
+  });
+});

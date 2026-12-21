@@ -57,3 +57,16 @@ export function regionEvents(events: readonly HistoryEvent[], region: number, ye
   }
   return out;
 }
+
+const WEATHER = /drought|rains? failed|wells ran dry|frost|cold|snow|winter|flood|heat|storm/i;
+
+/** 0102: weather troubles in a region per century, oldest first, for the last `centuries` centuries. */
+export function weatherByCentury(events: readonly Pick<HistoryEvent, "year" | "region" | "text">[], region: number, year: number, centuries = 10): number[] {
+  const counts = new Array<number>(centuries).fill(0);
+  const from = year - centuries * 100;
+  for (const e of events) {
+    if (e.region !== region || e.year <= from || e.year > year || !WEATHER.test(e.text)) continue;
+    counts[Math.min(centuries - 1, Math.floor((e.year - from - 1) / 100))]!++;
+  }
+  return counts;
+}
