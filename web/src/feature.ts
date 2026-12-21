@@ -31,6 +31,8 @@ export interface World {
   /** The city and people features replace these two with their own. */
   openCity: (id: number) => void;
   openPerson: (id: number) => void;
+  /** 0937: the region panel replaces this with its own. */
+  openRegion: (region: number) => void;
   /** Jumps to an event and marks it on the map. */
   showEvent(event: HistoryEvent): void;
   jumpTo(region: number): void;

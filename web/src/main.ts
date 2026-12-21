@@ -177,6 +177,7 @@ function startFeatures(message: Ready, view: MapView): void {
     addMode,
     openCiv: select,
     openCity: () => {},
+    openRegion: () => {},
     openPerson: (id) => openPerson(id),
     showEvent,
     jumpTo: (region) => view.jumpTo(region, covered()),
@@ -209,10 +210,12 @@ function startFeatures(message: Ready, view: MapView): void {
   };
   for (const setUp of FEATURES) features.push(setUp(world));
   openCity = (id) => world.openCity(id);
+  openRegion = (region) => world.openRegion(region);
   openPerson = (id) => world.openPerson(id);
 }
 
 let openCity: (id: number) => void = () => {};
+let openRegion: (region: number) => void = () => {};
 let openPerson: (id: number) => void = () => {};
 
 // ---- Picking a place ----
@@ -318,6 +321,9 @@ async function start(message: Ready): Promise<void> {
         if (region) picking({ region, civ });
         return;
       }
+      // 0937: a click on land of no realm, or a second click on the realm already shown, opens that land.
+      const again = civ !== 0 && civ === selected && !settlement;
+      if (region && !settlement && (civ === 0 || again)) return openRegion(region);
       select(civ);
       if (settlement) openCity(settlement.id);
     },
