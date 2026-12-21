@@ -6,7 +6,7 @@ use world_sim_core::Sim;
 
 #[test]
 fn faiths_keep_calendars() {
-    let mut told = 0;
+    let (mut told, mut sacred) = (0, 0);
     for seed in [42, 7] {
         let mut sim = Sim::new(seed);
         let mut faiths = BTreeSet::new();
@@ -15,6 +15,11 @@ fn faiths_keep_calendars() {
             let changes: Value = serde_json::from_str(&sim.take_changes_json()).unwrap();
             for note in changes["story"]["notes"].as_array().unwrap() {
                 let text = note["text"].as_str().unwrap();
+                if text.contains(" is sacred") || text.contains(" holy;") {
+                    assert!(text.len() <= 160, "{text}");
+                    sacred += 1;
+                    continue;
+                }
                 if !text.contains("count")
                     || !(text.contains("holy days") || text.contains(" gather "))
                 {
@@ -28,4 +33,5 @@ fn faiths_keep_calendars() {
         }
     }
     assert!(told >= 3, "calendars told: {told}");
+    assert!(sacred >= 3, "sacred animals told: {sacred}");
 }

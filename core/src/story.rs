@@ -1686,7 +1686,8 @@ impl History {
         self.story.tensions = list;
     }
 
-    /// 0499: each new faith or sect gets its holy days and a way of counting years. The picks
+    /// 0499, 0498: each new faith or sect gets its holy days, a way of counting years and a
+    /// sacred animal. The picks
     /// come from the faith's id, so a faith always keeps the same calendar. Story layer only.
     fn story_calendars(&mut self) {
         while self.story.calendars_seen + 1 < self.faith.faiths.len() {
@@ -1723,6 +1724,26 @@ impl History {
                 &format!("[The *{name}* keeps its holy days {days}, and counts its years {count}.|Followers of the *{name}* gather {days}; they count the years {count}.]"),
             );
             self.story_note(note_kind::ARC, &[], region, &[], 0, 0, 10, line);
+            // 0498: a sacred animal, kept safe at the faith's holy place.
+            const ANIMALS: [&str; 8] = [
+                "the white heron",
+                "the river otter",
+                "the grey owl",
+                "the stag",
+                "the swift",
+                "the black bull",
+                "the tortoise",
+                "the wild goat",
+            ];
+            let animal = ANIMALS[((seed >> 16) % 8) as usize];
+            let place = self.region_name(region).to_owned();
+            if !place.is_empty() {
+                let line = self.story_say(
+                    "sacred animal",
+                    &format!("[To the *{name}*, {animal} is sacred, and no one may hunt it near *{place}*.|The *{name}* holds {animal} holy; at *{place}* it walks unharmed.]"),
+                );
+                self.story_note(note_kind::ARC, &[], region, &[], 0, 0, 8, line);
+            }
         }
     }
 
