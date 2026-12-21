@@ -12,6 +12,7 @@ import { banner, sparkline } from "./icons";
 import { whyLine } from "./why";
 import { topThree } from "./civ-mix";
 import { proverbOf } from "./proverbs";
+import { relationHistory, spanShares } from "./relation-history";
 import { AGES, BLOC_KINDS, GOVERNMENTS, PATHS, RELATIONS, STAGES, civColor, eventText, formatPeople, paletteColor, plural } from "./text";
 
 interface Actions {
@@ -295,23 +296,40 @@ export class CivPanel {
     return [heading("Key events", all), list];
   }
 
-  #relations({ relations }: CivDetail): HTMLElement[] {
+  #relations({ id, relations }: CivDetail): HTMLElement[] {
     if (relations.length === 0) return [];
     const count = make("span", { class: "caption brass" }, plural(relations.length, "neighbor"));
-    return [heading("Relations", count), make("ul", { class: "relations" }, ...relations.map((one) => this.#relation(one)))];
+    return [heading("Relations", count), make("ul", { class: "relations" }, ...relations.map((one) => this.#relation(id, one)))];
   }
 
-  #relation(relation: Relation): HTMLElement {
+  #relation(self: number, relation: Relation): HTMLElement {
     const other = this.#store.civs.get(relation.civ);
     const row = make(
       "button",
       { type: "button", "data-key": `civ-${relation.civ}` },
       dot(civColor(other), "swatch"),
-      make("span", { class: "who" }, make("strong", {}, other?.name ?? "Unknown"), make("span", { class: "caption" }, relation.note)),
+      make("span", { class: "who" }, make("strong", {}, other?.name ?? "Unknown"), make("span", { class: "caption" }, relation.note), this.#history(self, relation.civ)),
       make("span", { class: `badge status-${relation.status}` }, RELATIONS[relation.status] ?? "Neutral"),
     );
     row.addEventListener("click", () => this.#actions.select(relation.civ));
     return make("li", {}, row);
+  }
+
+  /** 0719: what the two realms were to each other over time, as a thin colored strip. */
+  #history(self: number, other: number): HTMLElement {
+    const spans = relationHistory(this.#store.events, self, other, this.#store.year);
+    const strip = make("span", { class: "relation-history", "aria-hidden": "true" });
+    if (spans.length < 2) return strip;
+    const shares = spanShares(spans);
+    strip.title = spans.map((s) => `${formatYear(s.from)} to ${formatYear(s.to)}: ${RELATIONS[s.status] ?? "Neutral"}`).join("\n");
+    strip.append(
+      ...spans.map((s, i) => {
+        const part = make("span", { class: `status-${s.status}` });
+        part.style.width = `${shares[i]!.toFixed(2)}%`;
+        return part;
+      }),
+    );
+    return strip;
   }
 }
 
