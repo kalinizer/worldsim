@@ -1,11 +1,31 @@
 //! Wars start, move borders and end.
 
 use crate::{
+    blocs::Puppet,
     contract::{biome, event, size, stage, status},
     diplomacy::{War, pair},
     history::{History, pair_key, trace},
     warfare::{Fields, Line},
 };
+
+/// What an ultimatum asks of the defender.
+#[derive(Clone, Copy)]
+enum Demand {
+    Tribute,
+    Region(u16),
+    Vassalage,
+}
+
+impl Demand {
+    /// How readily a court gives this up, as a share of the odds.
+    fn yield_weight(self) -> f64 {
+        match self {
+            Demand::Tribute => 1.0,
+            Demand::Region(_) => 0.6,
+            Demand::Vassalage => 0.28,
+        }
+    }
+}
 
 impl History {
     pub fn fight_wars(&mut self) {
@@ -73,7 +93,10 @@ impl History {
             * self.will_to_fight(attacker, defender)
             * (1.0 + 1.5 * self.rivalry_heat(attacker, defender))
             * self.envoys_war_odds(attacker, defender);
-        if self.dice.war.chance(odds) && !self.envoys_talk_down(attacker, defender) {
+        if self.dice.war.chance(odds)
+            && !self.envoys_talk_down(attacker, defender)
+            && !self.offer_ultimatum(attacker, defender, edge)
+        {
             self.declare_war(attacker, defender);
         }
     }
@@ -151,6 +174,246 @@ impl History {
         self.alliance_web(attacker, defender, &name);
         // Those who promised to keep the defender independent may take up its war.
         self.call_guarantors(attacker, defender, focus, &name);
+    }
+
+    /// Offers the defender a last choice before war: give in, or fight.
+    /// True when the demand was accepted, so the war is called off.
+    fn offer_ultimatum(&mut self, attacker: u16, defender: u16, edge: f64) -> bool {
+        let realm = |id: u16| self.civ(id).stage > stage::TRIBE;
+        if edge < 1.05 || !realm(attacker) || !realm(defender) || !self.dice.war.chance(0.5) {
+            return false;
+        }
+        let demand = self.pick_demand(attacker, defender, edge);
+        self.send_demand(attacker, defender, demand);
+        if self
+            .dice
+            .war
+            .chance(self.yield_odds(attacker, defender, edge, demand))
+        {
+            self.accept_ultimatum(attacker, defender, demand, edge);
+            true
+        } else {
+            self.refuse_ultimatum(attacker, defender, demand);
+            false
+        }
+    }
+
+    /// What a stronger attacker asks for. Heavier demands need a wider gap.
+    fn pick_demand(&mut self, attacker: u16, defender: u16, edge: f64) -> Demand {
+        let mut choices = vec![Demand::Tribute, Demand::Tribute];
+        if self.civ(defender).regions > 3
+            && let Some(region) = self.border_region(defender, attacker)
+        {
+            choices.push(Demand::Region(region));
+        }
+        let free = self.civ(attacker).overlord == 0
+            && self.civ(defender).overlord == 0
+            && !self
+                .blocs
+                .puppets
+                .iter()
+                .any(|puppet| puppet.lord == defender);
+        if edge >= 1.7 && free && self.civ(attacker).stage >= stage::KINGDOM {
+            choices.push(Demand::Vassalage);
+        }
+        *self.dice.war.pick(&choices)
+    }
+
+    /// The defender's border region the attacker wants: one without a town first, and never
+    /// the defender's seat, which would leave the court without a capital.
+    fn border_region(&self, defender: u16, attacker: u16) -> Option<u16> {
+        let civ = self.civ(defender);
+        let seat = if civ.capital == 0 {
+            0
+        } else {
+            self.settlements[civ.capital as usize].region
+        };
+        let home = civ.home;
+        let mut town = None;
+        for region in self.regions_of(defender) {
+            if region == seat || region == home {
+                continue;
+            }
+            let touching = self.world.regions[region as usize]
+                .neighbors
+                .iter()
+                .any(|&n| self.owner[n as usize] == attacker);
+            if !touching {
+                continue;
+            }
+            if self.settled[region as usize] == 0 {
+                return Some(region);
+            }
+            town.get_or_insert(region);
+        }
+        town
+    }
+
+    /// How likely the defender is to give in. A wider gap and a lighter demand help.
+    fn yield_odds(&self, attacker: u16, defender: u16, edge: f64, demand: Demand) -> f64 {
+        let base = (0.08 + 0.42 * (edge - 1.0)).clamp(0.05, 0.75);
+        let pride = 1.1 - 0.5 * self.civ(defender).temper;
+        let rival = if self.status_between(attacker, defender) == status::RIVAL {
+            0.8
+        } else {
+            1.0
+        };
+        // A war-weary court is quicker to give in.
+        let weary = 1.0 + 0.4 * self.civ(defender).weariness.min(0.8);
+        (base * demand.yield_weight() * pride * rival * weary).clamp(0.02, 0.85)
+    }
+
+    fn send_demand(&mut self, attacker: u16, defender: u16, demand: Demand) {
+        let focus = self.pacts[&pair(attacker, defender)].focus;
+        let (a, d) = (
+            self.civ(attacker).name.clone(),
+            self.civ(defender).name.clone(),
+        );
+        let region = match demand {
+            Demand::Region(region) => region,
+            _ => focus,
+        };
+        let place = self.region_name(region).to_owned();
+        let text = match (demand, self.dice.war.below(3)) {
+            (Demand::Tribute, 0) => format!("*{a}* demanded tribute from *{d}*."),
+            (Demand::Tribute, 1) => {
+                format!("*{a}* sent envoys to *{d}* with a demand for tribute.")
+            }
+            (Demand::Tribute, _) => {
+                format!("Envoys of *{a}* told the court of *{d}* to pay tribute or face war.")
+            }
+            (Demand::Region(_), 0) => format!("*{a}* demanded that *{d}* give up {place}."),
+            (Demand::Region(_), 1) => {
+                format!("*{a}* claimed {place} and told *{d}* to hand it over.")
+            }
+            (Demand::Region(_), _) => format!("Envoys of *{a}* demanded {place} from *{d}*."),
+            (Demand::Vassalage, 0) => format!("*{a}* demanded that *{d}* accept it as overlord."),
+            (Demand::Vassalage, 1) => format!("*{a}* told *{d}* to kneel or fight."),
+            (Demand::Vassalage, _) => format!("Envoys of *{a}* required *{d}* to swear loyalty."),
+        };
+        self.log_why(
+            event::DIPLOMACY,
+            &[attacker, defender],
+            region,
+            false,
+            text,
+            0,
+            "a stronger neighbour at the border",
+        );
+    }
+
+    fn accept_ultimatum(&mut self, attacker: u16, defender: u16, demand: Demand, edge: f64) {
+        let key = pair(attacker, defender);
+        let focus = self.pacts[&key].focus;
+        let (a, d) = (
+            self.civ(attacker).name.clone(),
+            self.civ(defender).name.clone(),
+        );
+        let year = self.year;
+        // A vassal is bound for longer than a court that only paid.
+        let rest = match demand {
+            Demand::Vassalage => self.dice.war.between(30, 50),
+            _ => self.dice.war.between(10, 25),
+        };
+        let region = match demand {
+            Demand::Tribute => {
+                let paid = (0.5 + 0.5 * (edge - 1.0).clamp(0.0, 2.0)).min(1.5);
+                let left = (self.civ(defender).treasury - paid).clamp(-3.0, 6.0);
+                self.civ_mut(defender).treasury = left;
+                let kept = (self.civ(attacker).treasury + paid).clamp(-3.0, 6.0);
+                self.civ_mut(attacker).treasury = kept;
+                focus
+            }
+            Demand::Region(region) => {
+                self.give(region, attacker);
+                region
+            }
+            Demand::Vassalage => {
+                self.civ_mut(defender).overlord = attacker;
+                let until = year + self.dice.war.between(20, 50);
+                self.blocs.puppets.push(Puppet {
+                    civ: defender,
+                    lord: attacker,
+                    until,
+                });
+                focus
+            }
+        };
+        if let Some(pact) = self.pacts.get_mut(&key) {
+            pact.truce = pact.truce.max(year + rest);
+            pact.warmth = (pact.warmth - 0.05).clamp(-1.0, 1.0);
+        }
+        let place = self.region_name(region).to_owned();
+        let text = match (demand, self.dice.war.below(3)) {
+            (Demand::Tribute, 0) => format!("*{d}* paid tribute to *{a}* and kept the peace."),
+            (Demand::Tribute, 1) => format!("*{d}* chose tribute over war with *{a}*."),
+            (Demand::Tribute, _) => format!("Rather than fight, *{d}* sent treasure to *{a}*."),
+            (Demand::Region(_), 0) => {
+                format!("*{d}* gave up {place} to *{a}* rather than fight.")
+            }
+            (Demand::Region(_), 1) => {
+                format!("*{a}* took {place} without a battle, as *{d}* yielded.")
+            }
+            (Demand::Region(_), _) => format!("*{d}* ceded {place} to *{a}* under the ultimatum."),
+            (Demand::Vassalage, 0) => {
+                format!("*{d}* bent the knee to *{a}* rather than go to war.")
+            }
+            (Demand::Vassalage, 1) => format!("*{d}* accepted the overlordship of *{a}*."),
+            (Demand::Vassalage, _) => {
+                format!("*{d}* swore loyalty to *{a}*, and the war was called off.")
+            }
+        };
+        self.log_why(
+            event::DIPLOMACY,
+            &[attacker, defender],
+            region,
+            false,
+            text,
+            0,
+            "the price was cheaper than war",
+        );
+    }
+
+    fn refuse_ultimatum(&mut self, attacker: u16, defender: u16, demand: Demand) {
+        let key = pair(attacker, defender);
+        let focus = self.pacts[&key].focus;
+        let (a, d) = (
+            self.civ(attacker).name.clone(),
+            self.civ(defender).name.clone(),
+        );
+        // Defiance rallies the court behind its ruler.
+        let civ = self.civ_mut(defender);
+        civ.stability = (civ.stability + 0.08).min(1.0);
+        if let Some(pact) = self.pacts.get_mut(&key) {
+            pact.warmth = (pact.warmth - 0.12).clamp(-1.0, 1.0);
+        }
+        let region = match demand {
+            Demand::Region(region) => region,
+            _ => focus,
+        };
+        let place = self.region_name(region).to_owned();
+        let text = match (demand, self.dice.war.below(3)) {
+            (Demand::Tribute, 0) => format!("*{d}* refused to pay tribute to *{a}*."),
+            (Demand::Tribute, 1) => format!("*{d}* answered the demand of *{a}* with defiance."),
+            (Demand::Tribute, _) => format!("The court of *{d}* would not pay what *{a}* asked."),
+            (Demand::Region(_), 0) => format!("*{d}* refused to give up {place} to *{a}*."),
+            (Demand::Region(_), 1) => format!("*{d}* would not hand {place} to *{a}*."),
+            (Demand::Region(_), _) => format!("*{d}* rejected the claim of *{a}* to {place}."),
+            (Demand::Vassalage, 0) => format!("*{d}* refused to bow to *{a}*."),
+            (Demand::Vassalage, 1) => format!("*{d}* would not accept *{a}* as its overlord."),
+            (Demand::Vassalage, _) => {
+                format!("*{d}* answered the demand for submission with a call to arms.")
+            }
+        };
+        self.log_why(
+            event::DIPLOMACY,
+            &[attacker, defender],
+            region,
+            false,
+            text,
+            0,
+            "pride outweighed the odds",
+        );
     }
 
     pub fn begin_war(&mut self, attacker: u16, defender: u16, name: String) {
