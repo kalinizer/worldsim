@@ -398,6 +398,8 @@ export interface CivDetail {
   wearinessHistory: number[];
   /** The treasury once per decade, in years of the realm's income; below 0 is debt. */
   treasuryHistory: number[];
+  /** 0364: the price of grain once per decade, 100 a fair year, the same length as `populationHistory`. 0 where nothing was measured. */
+  grainPriceHistory: number[];
   /** How firmly the realm holds together, 0 (falling apart) to 1 (steady). */
   stability: number;
   settlementCount: number;

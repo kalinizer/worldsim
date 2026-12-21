@@ -118,6 +118,8 @@ pub struct Civ {
     pub weary_record: Vec<u8>,
     /// 0354: the treasury once per decade, in tenths of a year's income, the same length as `record`.
     pub purse_record: Vec<i16>,
+    /// 0364: the price of grain once per decade, 100 a fair year. Reporting only: not hashed.
+    pub grain_record: Vec<u16>,
     /// Importance and id of notable events, oldest first.
     pub notable: Vec<(u8, u32)>,
 }
@@ -515,6 +517,18 @@ impl History {
             }
         }
         let decade = (self.year - START_YEAR) % 10 == 0;
+        // 0364: the price of grain from how many mouths the land must feed against what it can feed.
+        let mut grain: BTreeMap<u16, (f64, f64)> = BTreeMap::new();
+        if decade {
+            for region in 1..self.owner.len() {
+                let owner = self.owner[region];
+                if owner != 0 {
+                    let entry = grain.entry(owner).or_default();
+                    entry.0 += self.people[region];
+                    entry.1 += self.capacity(region as u16);
+                }
+            }
+        }
         for &id in &self.alive {
             let civ = &mut self.civs[id as usize];
             if civ.stage == stage::TRIBE {
@@ -526,6 +540,11 @@ impl History {
                     civ.weary_record.remove(0);
                     civ.purse_record.remove(0);
                 }
+                if civ.grain_record.len() == 61 {
+                    civ.grain_record.remove(0);
+                }
+                let (mouths, food) = grain.get(&id).copied().unwrap_or((0.0, 0.0));
+                civ.grain_record.push(grain_price(mouths, food));
                 civ.record.push(civ.population as u32);
                 let weary = (civ.weariness * 100.0).round().clamp(0.0, 100.0) as u8;
                 civ.weary_record.push(weary);
@@ -1156,6 +1175,7 @@ impl History {
                 .iter()
                 .map(|&p| f64::from(p) / 10.0)
                 .collect(),
+            grain_price_history: civ.grain_record.clone(),
             stability: (civ.stability.clamp(0.0, 1.0) * 100.0).round() / 100.0,
             settlement_count: settlements.len() as u32,
             walled_count: walled as u32,
@@ -1385,6 +1405,7 @@ impl Civ {
             record: Vec::new(),
             weary_record: Vec::new(),
             purse_record: Vec::new(),
+            grain_record: Vec::new(),
             notable: Vec::new(),
         }
     }
@@ -1432,4 +1453,14 @@ fn steady(sent: Option<u32>, now: f64) -> u32 {
         Some(old) if old.abs_diff(now) <= old / 100 => old,
         _ => now,
     }
+}
+
+/// 0364: the price of grain, 100 in a fair year: rising steeply as the people come near what the
+/// land can feed, falling when there is plenty. 0 when there is nothing to measure.
+pub(crate) fn grain_price(mouths: f64, food: f64) -> u16 {
+    if mouths <= 0.0 || food <= 0.0 {
+        return 0;
+    }
+    let need = mouths / food;
+    (100.0 * (0.5 + need * need)).round().clamp(10.0, 999.0) as u16
 }

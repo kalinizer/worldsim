@@ -92,7 +92,7 @@ export class CivPanel {
       civ.endedYear === null
         ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}${civ.golden ? " · Golden age" : ""}`
         : `Ended ${formatYear(civ.endedYear)}`;
-    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#treasury(civ, detail), ...this.#learning(civ), ...this.#events(civ, detail), ...this.#relations(detail));
+    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#treasury(civ, detail), ...this.#grain(civ, detail), ...this.#learning(civ), ...this.#events(civ, detail), ...this.#relations(detail));
   }
 
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
@@ -287,6 +287,25 @@ export class CivPanel {
     ];
   }
 
+  /** 0364: the price of grain over the last centuries. */
+  #grain(civ: Civ, { grainPriceHistory }: CivDetail): HTMLElement[] {
+    const values = (grainPriceHistory ?? []).filter((v) => v > 0);
+    if (civ.stage === 0 || values.length < 2) return [];
+    const years = (values.length - 1) * 10;
+    const last = values.at(-1)!;
+    const word = grainWord(last);
+    return [
+      heading(`Price of grain, last ${years} years`, make("span", { class: `caption ${last >= 150 ? "bad" : last <= 90 ? "good" : "brass"}` }, word)),
+      make(
+        "div",
+        { class: "chart" },
+        sparkline(values, `Price of grain over the last ${years} years, now ${last} where 100 is a fair year`),
+        make("span", { class: "caption" }, `Highest ${Math.max(...values)}`),
+        make("span", { class: "caption" }, `Now ${last}, where 100 is a fair year`),
+      ),
+    ];
+  }
+
   /** 0377: what the realm learned, and when. */
   #learning(civ: Civ): HTMLElement[] {
     const learned = learningOf(this.#store.events, civ.id);
@@ -388,4 +407,9 @@ export function purseText(years: number): string {
   const amount = Math.abs(years).toFixed(1).replace(/\.0$/, "");
   if (years === 0) return "nothing saved";
   return `${amount} ${amount === "1" ? "year" : "years"} of income ${years < 0 ? "owed" : "saved"}`;
+}
+
+/** 0364: the price of grain in a word, 100 being a fair year. */
+export function grainWord(price: number): string {
+  return price >= 200 ? "Hunger prices" : price >= 150 ? "Dear" : price > 110 ? "Rising" : price >= 90 ? "Fair" : "Cheap";
 }
