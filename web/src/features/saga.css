@@ -65,3 +65,8 @@
 .saga-skip svg { width: 16px; fill: currentColor; }
 .saga-reason { display: block; max-width: 180px; color: var(--brass); }
 @media (prefers-reduced-motion: reduce) { .saga-card, .saga-toast { transition: none; } }
+
+/* 0876: the chapter's epigraph, a saying of its leading people. */
+.saga-epigraph { margin: 6px 0 8px; padding-left: 10px; border-left: 2px solid var(--brass); color: var(--text-secondary); font: italic 14px var(--serif); }
+.saga-epigraph p { margin: 0; }
+.saga-epigraph cite { display: block; margin-top: 2px; color: var(--text-muted); font: normal 11px var(--sans); }

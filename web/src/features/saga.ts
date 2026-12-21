@@ -6,6 +6,7 @@ import { pixelTexture } from "../map/view";
 import { portrait } from "../sprites/face";
 import { paintSprite } from "../sprites/paint";
 import { make, refill } from "../ui/dom";
+import { proverbOf } from "../ui/proverbs";
 import { rateText } from "../ui/speed";
 import { civColor, eventText, plainText } from "../ui/text";
 import { seedsText } from "../seed";
@@ -185,12 +186,21 @@ export function setUp(world: World): Feature {
       make("p", { class: "kicker" }, `${cover.kicker} · ${cover.years}`),
       make("h3", {}, eventText(cover.title)),
       make("p", { class: "era" }, eventText(cover.era)),
+      epigraph(chapter),
       lines,
       chapter.cast.length ? make("h4", {}, "Cast") : null,
       cast,
       pickRow,
       biggest ? link("Show the biggest moment", () => world.showEvent(biggest)) : null,
     );
+  }
+
+  /** 0876: a saying of the people at the heart of the chapter, as its epigraph. */
+  function epigraph(chapter: Chapter): HTMLElement | null {
+    const civ = chapter.cast.map((entry) => store.civs.get(entry.civ)).find((c) => c?.folk);
+    const folk = civ ? store.folks.get(civ.folk) : undefined;
+    if (!folk) return null;
+    return make("blockquote", { class: "saga-epigraph" }, make("p", {}, proverbOf(folk.culture, folk.id * 31 + chapter.index)), make("cite", {}, `a saying of the ${folk.name}`));
   }
 
   function arcBlock(arc: Arc): HTMLElement {
