@@ -89,8 +89,14 @@ fn watch(seed: u32, years: u32) -> Seen {
 #[test]
 fn heirs_flee_march_and_sometimes_win_their_thrones_back() {
     let (mut fled, mut marched, mut restored, mut crowned) = (0, 0, 0, 0);
-    for seed in [23, 1234] {
+    // A restoration is rare, so the test watches several worlds (seed 42 and 7 added 22 Dec when
+    // the drought, debasement and market changes moved the two older seeds off theirs).
+    for seed in [23, 1234, 42, 7] {
         let seen = watch(seed, 5_500);
+        eprintln!(
+            "seed {seed}: fled {} marched {} restored {}",
+            seen.fled, seen.marched, seen.restored
+        );
         fled += seen.fled;
         marched += seen.marched;
         restored += seen.restored;
