@@ -45,6 +45,8 @@ pub enum Stream {
     Landscape = 32,
     Customs = 34,
     Exiles = 35,
+    /// 0249: great fires in crowded timber cities.
+    Fires = 36,
 }
 
 pub struct Rng(ChaCha8Rng);

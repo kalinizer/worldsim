@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    contract::{age, biome, event, land_state, site_kind, stage, status},
+    contract::{age, biome, event, land_state, site_kind, size, stage, status},
     economy::Good,
     effects::Effect,
     hash::StateHasher,
@@ -104,6 +104,8 @@ pub struct DisasterState {
     boom: BTreeMap<u16, (i32, f64)>,
     /// Year until which, and by how much, a quake or wave cut wealth.
     hurt: BTreeMap<u16, (i32, f64)>,
+    /// 0249: year each settlement last burned, so one city is not burned twice in a lifetime.
+    burned: BTreeMap<u16, i32>,
 }
 
 impl DisasterState {
@@ -160,6 +162,10 @@ impl DisasterState {
                 hasher.i32(until);
                 hasher.f64(by);
             }
+        }
+        for (&town, &year) in &self.burned {
+            hasher.u16(town);
+            hasher.i32(year);
         }
     }
 }
@@ -306,6 +312,65 @@ impl History {
         if self.dice.disasters.chance(0.01) {
             self.cattle_plague();
         }
+        self.burn_cities();
+    }
+
+    /// 0249: a great fire in a crowded city of timber houses. Brick, water mains and fire brigades
+    /// end them in the industrial age; a city that burned is spared for 150 years.
+    fn burn_cities(&mut self) {
+        if !self.dice.fires.chance(0.025) {
+            return;
+        }
+        let year = self.year;
+        let towns: Vec<u16> = (0..self.settlements.len())
+            .filter(|&i| {
+                let s = &self.settlements[i];
+                s.ended.is_none()
+                    && s.size >= size::WALLED_TOWN
+                    && s.civ != 0
+                    && self.is_alive(s.civ)
+                    && (age::ANCIENT..=age::SAIL).contains(&self.civ(s.civ).age)
+                    && self.people[s.region as usize] >= 15_000.0
+                    && self
+                        .disasters
+                        .burned
+                        .get(&(i as u16))
+                        .is_none_or(|&last| year - last >= 150)
+            })
+            .map(|i| i as u16)
+            .collect();
+        if towns.is_empty() {
+            return;
+        }
+        let town = *self.dice.fires.pick(&towns);
+        let (name, civ, region) = {
+            let s = &self.settlements[town as usize];
+            (s.name.clone(), s.civ, s.region)
+        };
+        // Cities in the forest build all in wood and burn worse.
+        let wooded = self.world.regions[region as usize].biome == biome::FOREST;
+        let loss = self.dice.fires.range(0.03, 0.07) * if wooded { 1.5 } else { 1.0 };
+        let mut tally = BTreeMap::new();
+        let dead = self.harm(region, loss, &mut tally);
+        let slot = region as usize;
+        self.ruin[slot] = (self.ruin[slot] + 0.25).min(0.8);
+        self.disasters.burned.insert(town, year);
+        let realm = self.civ(civ).name.clone();
+        let lost = count(dead);
+        let text = match self.dice.fires.below(4) {
+            0 => format!("A great fire swept through {name} in *{realm}*, and {lost} died."),
+            1 => format!(
+                "{name} burned for three days; *{realm}* lost {lost} and half the old town."
+            ),
+            2 => format!(
+                "Fire ran through the timber streets of {name}, killing {lost} in *{realm}*."
+            ),
+            _ => format!(
+                "The great fire of {name} left {lost} of *{realm}* dead and the market in ash."
+            ),
+        };
+        self.log(event::DISASTER, &[civ], region, dead >= 20_000.0, text);
+        self.set_why(0, "crowded timber houses and open hearths");
     }
 
     // ---- Names and words ----

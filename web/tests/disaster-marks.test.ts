@@ -9,6 +9,8 @@ describe("disaster marks that fade (0771)", () => {
     expect(markKind(e(1, 1, "An earthquake shook Ash."))).toBe("quake");
     expect(markKind(e(1, 1, "The mountain erupted, and ash fell."))).toBe("fire");
     expect(markKind(e(1, 1, "A great wave struck the coast."))).toBe("flood");
+    expect(markKind(e(1, 1, "Fire ran through the timber streets of Raloa, killing about 700."))).toBe("fire");
+    expect(markKind(e(1, 1, "Raloa burned for three days; Ilari lost about 1000 and half the old town."))).toBe("fire");
     expect(markKind(e(1, 1, "A plague spread."))).toBeNull();
     expect(markKind(e(1, 1, "An earthquake.", 4))).toBeNull();
   });

@@ -173,6 +173,7 @@ pub struct Dice {
     pub landscape: Rng,
     pub customs: Rng,
     pub exiles: Rng,
+    pub fires: Rng,
 }
 
 pub struct History {
@@ -336,6 +337,7 @@ impl History {
                 landscape: Rng::new(seed, Stream::Landscape),
                 customs: Rng::new(seed, Stream::Customs),
                 exiles: Rng::new(seed, Stream::Exiles),
+                fires: Rng::new(seed, Stream::Fires),
             },
             owner: vec![0; slots],
             people: vec![0.0; slots],
@@ -1235,6 +1237,7 @@ impl History {
             &dice.landscape,
             &dice.customs,
             &dice.exiles,
+            &dice.fires,
         ] {
             hasher.u128(rng.position());
         }
