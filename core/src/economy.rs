@@ -659,6 +659,14 @@ impl History {
         self.set_why(0, "the debts were larger than the treasury");
     }
 
+    /// How many trade partners a realm has, as the economy counts them.
+    pub fn trade_partners(&self, id: u16) -> u8 {
+        self.economy
+            .books
+            .get(id as usize)
+            .map_or(0, |b| b.partners)
+    }
+
     /// 0322: how much a realm's coin has lost to debasement, 0 for honest money.
     pub fn inflation_of(&self, id: u16) -> f64 {
         self.economy

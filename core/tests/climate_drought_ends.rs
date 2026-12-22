@@ -22,7 +22,9 @@ fn droughts_are_logged_when_they_end() {
                 }
                 if why == "the rains returned" {
                     let cause = e["cause"].as_u64().expect("an end points to its start");
-                    let began = started.get(&(seed, cause)).expect("the start was written first");
+                    let began = started
+                        .get(&(seed, cause))
+                        .expect("the start was written first");
                     let years = e["year"].as_i64().unwrap() - began;
                     assert!((3..=10).contains(&years), "a drought of {years} years");
                     ended += 1;

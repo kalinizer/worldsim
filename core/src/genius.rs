@@ -1373,11 +1373,13 @@ impl History {
                 .last_golden
                 .get(&id)
                 .is_none_or(|&last| year - last >= GOLDEN_GAP);
+            // 0331: busy trade with three partners or more ripens a peace twice as fast.
+            let traders = self.trade_partners(id) >= 3;
             let years = self.genius.calm.entry(id).or_insert(0);
             *years = if at_war {
                 0
             } else if calm {
-                *years + 1
+                *years + if traders { 2 } else { 1 }
             } else {
                 years.saturating_sub(2)
             };
@@ -1387,13 +1389,13 @@ impl History {
                 && (self.genius.golden_total as i32) <= (year - contract::START_YEAR) / 480
                 && self.dice.genius.chance(0.01)
             {
-                self.begin_golden(id);
+                self.begin_golden(id, traders);
             }
         }
         self.end_golden_ages(wars);
     }
 
-    fn begin_golden(&mut self, id: u16) {
+    fn begin_golden(&mut self, id: u16, traders: bool) {
         let year = self.year;
         let length = self.dice.genius.between(40, 120);
         let words = self.words(id, 0, None);
@@ -1407,7 +1409,11 @@ impl History {
                 region,
                 Weight::Major,
                 text,
-                "peace at home, full granaries and a wise court",
+                if traders {
+                    "a long peace and busy trade with many partners"
+                } else {
+                    "peace at home, full granaries and a wise court"
+                },
             ) {
                 self.mark_key(id, event);
                 self.civ_mut(id).golden_until = year + length;
