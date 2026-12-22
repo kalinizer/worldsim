@@ -1,3 +1,4 @@
+import { battleSlowdown } from "./battle-slowmo-logic";
 import { Container, Sprite, type Texture } from "pixi.js";
 import type { Army } from "../contract";
 import type { Feature, View, World } from "../feature";
@@ -117,7 +118,10 @@ export function setUp(world: World): Feature {
       marker.root.position.set(marker.from.x + (marker.to.x - marker.from.x) * t, marker.from.y + (marker.to.y - marker.from.y) * t);
     }
     dust = dust.filter((cloud) => {
-      const frame = Math.floor((now - cloud.born) / DUST_FRAME_MS);
+      // 0017: a battle the camera is close on plays slower.
+      const page = map.toPage(cloud.sprite.x, cloud.sprite.y);
+      const slow = battleSlowdown(map.camera.scale, page, window.innerWidth, window.innerHeight);
+      const frame = Math.floor((now - cloud.born) / (DUST_FRAME_MS * slow));
       if (frame >= DUST.length || still) {
         cloud.sprite.destroy();
         return false;
