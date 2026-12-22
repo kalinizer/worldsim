@@ -1,3 +1,4 @@
+import { yearOffset } from "../year";
 /** 0838: who keeps the record, by the furthest age the world had reached: the voice each century of
  * the chronicle is written in, shown under its heading. */
 export const VOICES = [
@@ -23,7 +24,7 @@ export function voiceOf(stats: readonly { year: number; furthestAge: number }[],
 
 /** The first year of a century as `centuryOf` numbers it: 1 is 1 to 100 CE, -1 is 100 to 1 BCE. */
 export function centuryStart(century: number): number {
-  return century > 0 ? (century - 1) * 100 + 1 : 1 + century * 100;
+  return (century > 0 ? (century - 1) * 100 + 1 : 1 + century * 100) + yearOffset();
 }
 
 /** 0875: what a century's events felt like to those who wrote them down. */

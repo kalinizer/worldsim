@@ -4,11 +4,12 @@ import { RELATIONS, civColor } from "../ui/text";
 import { currentTies, ringPlaces, TIE_REALMS } from "./ties-graph-logic";
 import { bugReport } from "../ui/bug-report";
 import { autoSpeedStep, suggestedSpeed } from "../ui/auto-speed";
+import { firstWriting, loadYearZero, saveYearZero } from "../ui/year-zero";
 import { genealogyText, houseText, housesOf } from "./genealogy";
 import type { Feature, World } from "../feature";
 import { getRequested } from "../settings";
 import { make, refill } from "../ui/dom";
-import { formatYear } from "../year";
+import { formatYear, setYearZero } from "../year";
 import {
   type AccessibilitySettings,
   cssVariables,
@@ -64,6 +65,10 @@ export function setUp(world: World): Feature {
   };
   // 0009: auto speed, until the watcher picks a speed of their own.
   let autoLast: number | null = null;
+  // 0010: count years from the world's first written records, once some realm keeps them.
+  let countFromWriting = loadYearZero(safeStorage());
+  let writingYear: number | null = null;
+  const applyYearZero = () => setYearZero(countFromWriting ? writingYear : null);
   window.addEventListener("blur", () => focusChanged(false));
   window.addEventListener("focus", () => focusChanged(true));
 
@@ -369,6 +374,11 @@ export function setUp(world: World): Feature {
       toggle("Easier to read font in the chronicle", access.dyslexiaFont, (v) => (access = { ...access, dyslexiaFont: v })),
       toggle("Big cursor", access.bigCursor, (v) => (access = { ...access, bigCursor: v })),
       toggle("Pause when the window is in the background", access.pauseOnBlur, (v) => (access = { ...access, pauseOnBlur: v })),
+      toggle("Count years from the first written records (BW and AW)", countFromWriting, (v) => {
+        countFromWriting = v;
+        saveYearZero(v, safeStorage());
+        applyYearZero();
+      }),
       toggle("Speed follows the age until I pick one", access.autoSpeed, (v) => {
         access = { ...access, autoSpeed: v };
         autoLast = null;
@@ -383,7 +393,14 @@ export function setUp(world: World): Feature {
   }
 
   return {
-    frame() {
+    frame(changes) {
+      if (writingYear === null && changes && changes.events.length > 0) {
+        writingYear = firstWriting(changes.events);
+        if (writingYear !== null) applyYearZero();
+      } else if (writingYear === null && changes === null) {
+        writingYear = firstWriting(store.events);
+        applyYearZero();
+      }
       const auto = autoSpeedStep(access.autoSpeed, world.speed(), suggestedSpeed(store.civs.values()), autoLast);
       autoLast = auto.last;
       if (auto.off) {
@@ -425,4 +442,12 @@ function applyAccess(settings: AccessibilitySettings): void {
     root.style.removeProperty(name);
   }
   for (const [name, value] of Object.entries(cssVariables(settings))) root.style.setProperty(name, value);
+}
+
+function safeStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
