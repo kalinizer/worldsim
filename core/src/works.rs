@@ -41,6 +41,8 @@ struct Project {
     /// The neighbor a wall faces, or 0.
     other: u16,
     points: Vec<u16>,
+    /// 0269: the ruler a monument is named for, or 0 for works named after their place.
+    ruler: u32,
 }
 
 #[derive(Default)]
@@ -77,6 +79,7 @@ impl WorkState {
             hasher.u16(p.faith);
             hasher.u16(p.other);
             p.points.iter().for_each(|&v| hasher.u16(v));
+            hasher.u32(p.ruler);
         }
         self.temple_faiths.iter().for_each(|&v| hasher.u16(v));
         self.empire_temples.iter().for_each(|&v| hasher.u16(v));
@@ -437,7 +440,10 @@ impl History {
         }
     }
 
-    fn complete(&mut self, project: Project) {
+    fn complete(&mut self, mut project: Project) {
+        if project.kind == site_kind::MONUMENT {
+            self.claim_monument(&mut project);
+        }
         let years = self.year - project.started;
         let id = self.add_site(
             project.kind,
@@ -643,7 +649,13 @@ impl History {
             return;
         }
         let template = self.dice.works.pick(&fits).name;
-        let name = fill(template, &self.world.regions[region as usize].name);
+        // 0269: a monument bears the name of the ruler who began it.
+        let ruler = if monument { self.civ(civ).ruler } else { 0 };
+        let name = if ruler != 0 {
+            fill(template, &self.person(ruler).name)
+        } else {
+            fill(template, &self.world.regions[region as usize].name)
+        };
         let years = if monument {
             self.dice.works.between(4, 14)
         } else {
@@ -655,6 +667,33 @@ impl History {
             site_kind::WONDER
         };
         self.begin(kind, civ, region, years, name, 0, 0, Vec::new());
+        if let Some(project) = self.works.projects.last_mut() {
+            project.ruler = ruler;
+        }
+    }
+
+    /// 0269: a ruler who finishes a monument begun under another may put their own name on it.
+    fn claim_monument(&mut self, project: &mut Project) {
+        let (old, now) = (project.ruler, self.civ(project.civ).ruler);
+        if old == 0 || now == 0 || old == now || !self.dice.works.chance(0.5) {
+            return;
+        }
+        let (old_name, new_name) = (self.person(old).name.clone(), self.person(now).name.clone());
+        if old_name == new_name || !project.name.contains(&old_name) {
+            return;
+        }
+        let before = project.name.clone();
+        project.name = project.name.replacen(&old_name, &new_name, 1);
+        project.ruler = now;
+        let (c, n) = (self.name_of(project.civ), project.name.clone());
+        let lines = vec![
+            format!(
+                "*{before}*, begun under {old_name}, was finished as *{n}* by {new_name} of *{c}*."
+            ),
+            format!("{new_name} of *{c}* finished what {old_name} began and named it *{n}*."),
+        ];
+        self.narrate(event::CULTURE, &[project.civ], project.region, false, lines);
+        self.set_why(0, "a new ruler took the credit");
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -679,6 +718,7 @@ impl History {
             faith,
             other,
             points,
+            ruler: 0,
         });
     }
 
