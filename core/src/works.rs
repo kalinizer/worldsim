@@ -4,7 +4,7 @@
 //! Sites of dead realms pass to whoever holds the land, and old ones may fall
 //! into ruin.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::{
     contract::{
@@ -15,6 +15,7 @@ use crate::{
     hash::StateHasher,
     history::History,
     plates::across,
+    worldgen::FLAG_RIVER,
 };
 
 /// Longest step between two points of a wall, in cells. Under the 60 the page can bear.
@@ -23,6 +24,8 @@ const MOST_WALLS: u8 = 4;
 const MOST_CANALS: u8 = 4;
 const MOST_DAMS: u8 = 8;
 const MOST_AQUEDUCTS: u8 = 6;
+/// Bridges ever begun by one world. Each one is a lasting change to its roads.
+const MOST_BRIDGES: u8 = 16;
 const MOST_EMPIRE_TEMPLES: u8 = 6;
 /// Wonders and wonders in the making that one realm may have.
 const MOST_PER_REALM: usize = 3;
@@ -51,9 +54,12 @@ pub struct WorkState {
     /// Faiths whose holy place has a temple or one in the making.
     temple_faiths: Vec<u16>,
     empire_temples: Vec<u16>,
-    /// Walls, canals, dams and aqueducts begun so far.
-    made: [u8; 4],
+    /// Walls, canals, dams, aqueducts and bridges begun so far.
+    made: [u8; 5],
     first_wonder: bool,
+    /// Regions with a standing bridge, in id order. The road grid is cheaper there.
+    bridges: Vec<u16>,
+    first_bridge: bool,
     /// Regions already looked at for a canal.
     tried: BTreeSet<u16>,
     /// Walls by (builder, neighbor), begun or standing.
@@ -68,6 +74,11 @@ pub struct WorkState {
 }
 
 impl WorkState {
+    /// Regions with a standing bridge, in id order. Roads cross the river cheaply there.
+    pub(crate) fn bridged_regions(&self) -> &[u16] {
+        &self.bridges
+    }
+
     pub fn hash(&self, hasher: &mut StateHasher) {
         for p in &self.projects {
             hasher.bytes(&[p.kind]);
@@ -85,6 +96,8 @@ impl WorkState {
         self.empire_temples.iter().for_each(|&v| hasher.u16(v));
         hasher.bytes(&self.made);
         hasher.bytes(&[u8::from(self.first_wonder)]);
+        self.bridges.iter().for_each(|&v| hasher.u16(v));
+        hasher.bytes(&[u8::from(self.first_bridge)]);
         self.tried.iter().for_each(|&v| hasher.u16(v));
         for &(a, b) in &self.walled {
             hasher.u16(a);
@@ -212,6 +225,11 @@ fn fill(template: &str, place: &str) -> String {
     template.replace("{}", place)
 }
 
+/// Whether something is a bridge. Bridges are monuments that carry cells.
+fn is_bridge(kind: u8, points: &[u16]) -> bool {
+    kind == site_kind::MONUMENT && !points.is_empty()
+}
+
 const W: i32 = WIDTH as i32;
 const H: i32 = HEIGHT as i32;
 
@@ -288,6 +306,7 @@ impl History {
         let mut has_wall = vec![false; civs];
         let mut canals = vec![0u8; civs];
         let mut aqueducts = vec![0u8; civs];
+        let mut bridges = Vec::new();
         for site in self.sites.iter().filter(|s| s.ended_year.is_none()) {
             let civ = site.civ as usize;
             match site.kind {
@@ -296,6 +315,8 @@ impl History {
                 }
                 site_kind::WALL => has_wall[civ] = true,
                 site_kind::CANAL => canals[civ] = canals[civ].saturating_add(1),
+                // Bridges are monuments with cells.
+                site_kind::MONUMENT if !site.points.is_empty() => bridges.push(site.region),
                 site_kind::MONUMENT if site.name.contains("Aqueduct") => {
                     aqueducts[civ] = aqueducts[civ].saturating_add(1)
                 }
@@ -306,6 +327,13 @@ impl History {
         self.works.has_wall = has_wall;
         self.works.canals = canals;
         self.works.aqueducts = aqueducts;
+        bridges.sort_unstable();
+        bridges.dedup();
+        if bridges != self.works.bridges {
+            self.works.bridges = bridges;
+            // Roads should use the new crossing from the next search on.
+            self.bridges_changed();
+        }
     }
 
     fn rebuild_boost(&mut self) {
@@ -436,7 +464,7 @@ impl History {
                 format!("Work on *{name}* stopped for good, and *{civ}* never took it up again."),
             ];
             self.narrate(event::CULTURE, &[project.civ], project.region, false, lines);
-            self.set_why(0, "the realm faltered before the work was done");
+            self.set_last_why(0, "the realm faltered before the work was done");
         }
     }
 
@@ -457,6 +485,9 @@ impl History {
         let c = self.name_of(project.civ);
         let n = &project.name;
         let aqueduct = project.kind == site_kind::MONUMENT && project.name.contains("Aqueduct");
+        let bridge = is_bridge(project.kind, &project.points);
+        // The first bridge is a world first, and one in a great city is great.
+        let great = bridge && (project.name.contains("Great Bridge") || !self.works.first_bridge);
         let (kind, major, lines, civs) = if aqueduct {
             (
                 event::ECONOMY,
@@ -468,6 +499,21 @@ impl History {
                 ],
                 vec![project.civ],
             )
+        } else if bridge {
+            let lines = if great {
+                vec![
+                    format!("*{c}* finished *{n}*, a great span over the river."),
+                    format!("*{c}* joined the banks of the river with *{n}*."),
+                    format!("After {years} years, *{c}* opened *{n}* across the water."),
+                ]
+            } else {
+                vec![
+                    format!("*{c}* built *{n}* where its road crossed the river."),
+                    format!("*{n}* opened, carrying the road of *{c}* over the water."),
+                    format!("After {years} years, *{c}* finished *{n}*."),
+                ]
+            };
+            (event::ECONOMY, great, lines, vec![project.civ])
         } else {
             match project.kind {
                 site_kind::WONDER => (
@@ -544,6 +590,8 @@ impl History {
         let event_id = self.narrate(kind, &civs, project.region, major, lines);
         let why = if aqueduct {
             "crowded towns needed clean water"
+        } else if bridge {
+            "roads needed to cross the river"
         } else {
             match project.kind {
                 site_kind::WONDER => "rulers wanted a monument that outlived them",
@@ -552,8 +600,13 @@ impl History {
                 _ => "a rich realm could pay for it",
             }
         };
-        self.set_why(0, why);
-        if project.kind == site_kind::WONDER && !self.works.first_wonder {
+        self.set_why(event_id, 0, why);
+        if bridge {
+            if great && !self.works.first_bridge {
+                self.works.first_bridge = true;
+                self.mark_epoch(event_id);
+            }
+        } else if project.kind == site_kind::WONDER && !self.works.first_wonder {
             self.works.first_wonder = true;
             self.mark_epoch(event_id);
         }
@@ -693,7 +746,7 @@ impl History {
             format!("{new_name} of *{c}* finished what {old_name} began and named it *{n}*."),
         ];
         self.narrate(event::CULTURE, &[project.civ], project.region, false, lines);
-        self.set_why(0, "a new ruler took the credit");
+        self.set_last_why(0, "a new ruler took the credit");
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1094,8 +1147,8 @@ impl History {
                 format!("The failure of *{name}* drowned about {dead} people of *{holder}*."),
                 format!("*{name}* gave way. About {dead} people of *{holder}* died in the flood."),
             ];
-            self.narrate(event::DISASTER, &[civ], region, true, lines);
-            self.set_why(0, "the old works had not been kept up");
+            let event = self.narrate(event::DISASTER, &[civ], region, true, lines);
+            self.set_why(event, 0, "the old works had not been kept up");
         }
     }
 
@@ -1164,6 +1217,89 @@ impl History {
         }
     }
 
+    // ---- Bridges ----
+
+    /// Looks for a river crossed by a new road in the land of a town, and begins
+    /// a bridge there. Called when a land route opens.
+    pub(crate) fn note_bridge_crossings(&mut self, points: &[u16]) {
+        if self.works.made[4] >= MOST_BRIDGES {
+            return;
+        }
+        // River cells under the road, grouped by the region they lie in.
+        let mut crossed: BTreeMap<u16, Vec<(i32, i32)>> = BTreeMap::new();
+        for cell in 0..(points.len() / 2).saturating_sub(1) {
+            let a = (i32::from(points[2 * cell]), i32::from(points[2 * cell + 1]));
+            let b = (
+                i32::from(points[2 * cell + 2]),
+                i32::from(points[2 * cell + 3]),
+            );
+            // The map goes around, so the second point is laid next to the first.
+            let bx = a.0 + across(a.0.into(), b.0.into()) as i32;
+            let steps = (bx - a.0).abs().max((b.1 - a.1).abs()).max(1);
+            for step in 0..=steps {
+                let x = (a.0 + (bx - a.0) * step / steps).rem_euclid(W);
+                let y = a.1 + (b.1 - a.1) * step / steps;
+                if !(0..H).contains(&y) {
+                    continue;
+                }
+                let at = (y * W + x) as usize;
+                if self.world.flags[at] & FLAG_RIVER == 0 {
+                    continue;
+                }
+                let region = self.world.cell_region[at];
+                if region != 0 && self.settled[region as usize] != 0 {
+                    crossed.entry(region).or_default().push((x, y));
+                }
+            }
+        }
+        for (region, mut cells) in crossed {
+            let town = self.settled[region as usize];
+            let (civ, town_size) = {
+                let town = &self.settlements[town as usize];
+                (town.civ, town.size)
+            };
+            if town_size < size::VILLAGE
+                || !self.is_alive(civ)
+                || self.owner[region as usize] != civ
+                || self.civ(civ).stage < stage::CHIEFDOM
+                || self.bridge_at(region)
+            {
+                continue;
+            }
+            cells.sort_unstable();
+            cells.dedup();
+            let span: Vec<u16> = cells
+                .iter()
+                .take(40)
+                .flat_map(|&(x, y)| [x as u16, y as u16])
+                .collect();
+            let place = &self.world.regions[region as usize].name;
+            let name = if town_size >= size::CITY {
+                fill("The Great Bridge of {}", place)
+            } else if self.dice.works.chance(0.5) {
+                fill("The {} Bridge", place)
+            } else {
+                fill("The Bridge at {}", place)
+            };
+            let years = self.dice.works.between(4, 12);
+            self.works.made[4] += 1;
+            self.begin(site_kind::MONUMENT, civ, region, years, name, 0, 0, span);
+            return;
+        }
+    }
+
+    /// Whether a bridge stands or is planned in the region.
+    fn bridge_at(&self, region: u16) -> bool {
+        self.sites
+            .iter()
+            .any(|s| s.ended_year.is_none() && s.region == region && is_bridge(s.kind, &s.points))
+            || self
+                .works
+                .projects
+                .iter()
+                .any(|p| p.region == region && is_bridge(p.kind, &p.points))
+    }
+
     // ---- Decay ----
 
     fn keep_up_sites(&mut self) {
@@ -1227,7 +1363,7 @@ impl History {
             kind == site_kind::WONDER,
             lines,
         );
-        self.set_why(0, "neglect and war after its builders were gone");
+        self.set_last_why(0, "neglect and war after its builders were gone");
     }
 }
 

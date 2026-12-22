@@ -57,6 +57,7 @@ const FOUNDER: u8 = 3;
 const PLAGUE: u8 = 4;
 const BREAK: u8 = 5;
 const CONQUEST: u8 = 6;
+const REDISCOVERY: u8 = 7;
 
 struct Template {
     kind: u8,
@@ -69,7 +70,7 @@ const fn t(kind: u8, need: u8, text: &'static str) -> Template {
 }
 
 /// `{t}` teller, `{a}` and `{b}` the civs, `{p}` place, `{n}` and `{y}` grown numbers.
-const TEMPLATES: [Template; 38] = [
+const TEMPLATES: [Template; 43] = [
     t(
         FALL,
         CAUSE,
@@ -248,6 +249,31 @@ const TEMPLATES: [Template; 38] = [
         "In {t} they tell of {hero}, who walked into {b} alone and took it.",
     ),
     t(CONQUEST, CAUSE, "{t} say {a} took {b} because {cause}."),
+    t(
+        REDISCOVERY,
+        NUM,
+        "In {t} they tell of {p}, found empty after {y} years.",
+    ),
+    t(
+        REDISCOVERY,
+        0,
+        "In {t} they say the people of {a} vanished, and their walls stayed.",
+    ),
+    t(
+        REDISCOVERY,
+        GOD,
+        "In {t} they say {god} kept the halls of {p} until {b} came.",
+    ),
+    t(
+        REDISCOVERY,
+        HERO,
+        "{t} tell of {hero}, who read the stones of {p} and wept.",
+    ),
+    t(
+        REDISCOVERY,
+        CAUSE,
+        "In {t} they blame the silence of {p} on {cause}.",
+    ),
 ];
 
 const FOES: [&str; 10] = [
@@ -362,6 +388,7 @@ fn causes(kind: u8) -> &'static [&'static str] {
         FOUNDER => &FOUNDER_CAUSES,
         PLAGUE => &PLAGUE_CAUSES,
         BREAK => &BREAK_CAUSES,
+        REDISCOVERY => &FALL_CAUSES,
         _ => &CONQUEST_CAUSES,
     }
 }
@@ -1040,7 +1067,7 @@ impl History {
             event::DISASTER
         };
         self.log(kind_event, &[civ], region, false, text);
-        self.set_why(0, &format!("the same struck this place in {when}"));
+        self.set_last_why(0, &format!("the same struck this place in {when}"));
         self.note_echo();
     }
 
@@ -1061,7 +1088,7 @@ impl History {
         };
         let region = self.settlements[old_capital as usize].region;
         self.log(event::WAR, &[civ, winner], region, false, text);
-        self.set_why(0, &format!("the same capital fell to them in {when}"));
+        self.set_last_why(0, &format!("the same capital fell to them in {when}"));
         self.note_echo();
     }
 
@@ -1140,6 +1167,26 @@ impl History {
         self.memory.myths.push(myth);
     }
 
+    /// A land found empty long after its people ended becomes a story among the finders.
+    pub fn remember_lost_land(
+        &mut self,
+        finder: u16,
+        lost: u16,
+        region: u16,
+        place: String,
+        years: i32,
+    ) {
+        self.legend(
+            REDISCOVERY,
+            lost,
+            finder,
+            region,
+            place,
+            f64::from(years),
+            f64::from(years),
+        );
+    }
+
     fn found_legends(&mut self) {
         for id in self.realms() {
             let civ = self.civ(id);
@@ -1194,7 +1241,7 @@ impl History {
         }
         let home = self.civ(teller).home;
         self.log(event::CULTURE, &civs, home, false, text);
-        self.set_why(0, "an old story told again, a little grander");
+        self.set_last_why(0, "an old story told again, a little grander");
         self.memory.retold += 1;
     }
 
@@ -1369,7 +1416,7 @@ impl History {
                     civs.push(old_civ);
                 }
                 self.log(event::CULTURE, &civs, region, false, text);
-                self.set_why(0, "old stones were close at hand");
+                self.set_last_why(0, "old stones were close at hand");
             }
         }
     }
@@ -1464,7 +1511,7 @@ impl History {
                 format!("A seal of *{y}* was dug from old ruins and became a banner of *{x}*."),
             ]);
             self.log(event::CULTURE, &[id, dead], region, false, text);
-            self.set_why(0, "a fallen realm's name still carried weight");
+            self.set_last_why(0, "a fallen realm's name still carried weight");
             return;
         }
     }
@@ -1566,6 +1613,6 @@ impl History {
             ]),
         };
         self.log(event::CULTURE, &[dig.civ, dead], region, false, text);
-        self.set_why(0, "diggers searching the old ruins");
+        self.set_last_why(0, "diggers searching the old ruins");
     }
 }

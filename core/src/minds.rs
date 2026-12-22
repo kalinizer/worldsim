@@ -1,13 +1,27 @@
 //! What each realm is up to: every dozen years it looks at its neighbors, its land and
 //! its own troubles, and settles on a plan. The other systems ask for the plan when they act.
+//!
+//! It also keeps the lasting feuds between pairs of realms: grudges that feed on border
+//! quarrels and wars, cool slowly in quiet years, and flare up again and again.
+
+use std::collections::BTreeMap;
 
 use crate::{
     contract::{biome, event, stage, status},
     diplomacy::pair,
     effects::Effect,
     hash::StateHasher,
-    history::History,
+    history::{History, pair_key, trace},
 };
+
+/// How many lasting feuds can burn at once.
+const MOST_RIVALRIES: usize = 4;
+/// Heat a feud needs before it can flare.
+const FLARE_HEAT: f64 = 0.3;
+/// Quiet years between two flares of the same feud.
+const FLARE_REST: i32 = 24;
+/// Years a feud must have lasted before it may quietly end.
+const FEUD_YEARS: i32 = 30;
 
 /// Plans. The numbers are part of the state hash.
 pub mod plan {
@@ -36,9 +50,22 @@ pub struct Mind {
     until: i32,
 }
 
+/// A lasting feud between two realms, keyed by the pair with the lower id first.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rivalry {
+    /// Year the feud began.
+    since: i32,
+    /// 0 to 1. How hot the grudge runs: fed by wars and border quarrels, cooled by peace.
+    heat: f64,
+    /// Year of the last flare, and how many there have been.
+    flared: i32,
+    flares: u16,
+}
+
 #[derive(Default)]
 pub struct MindsState {
     minds: Vec<Mind>,
+    rivalries: BTreeMap<(u16, u16), Rivalry>,
 }
 
 impl MindsState {
@@ -49,6 +76,14 @@ impl MindsState {
             hasher.u16(mind.fears);
             hasher.f64(mind.fear);
             hasher.i32(mind.until);
+        }
+        for (&(a, b), feud) in &self.rivalries {
+            hasher.u16(a);
+            hasher.u16(b);
+            hasher.i32(feud.since);
+            hasher.f64(feud.heat);
+            hasher.i32(feud.flared);
+            hasher.u16(feud.flares);
         }
     }
 }
@@ -73,6 +108,7 @@ impl History {
             }
         }
         self.border_incidents();
+        self.nurse_rivalries();
     }
 
     /// How much a shared border rubs two realms the wrong way, 0 to 1.
@@ -127,8 +163,182 @@ impl History {
                 _ => format!("A quarrel over {place} worsened the mood between *{a}* and *{b}*."),
             };
             self.log(event::DIPLOMACY, &[key.0, key.1], focus, false, text);
-            self.set_why(0, "friction along a shared border");
+            self.set_last_why(0, "friction along a shared border");
         }
+    }
+
+    /// How hot the lasting feud between two realms runs, 0 when there is none.
+    pub fn rivalry_heat(&self, a: u16, b: u16) -> f64 {
+        self.minds
+            .rivalries
+            .get(&pair(a, b))
+            .map_or(0.0, |feud| feud.heat)
+    }
+
+    /// Feeds old feuds with wars and border quarrels, lets them cool, and ends the ones
+    /// whose grudge is spent or whose realms are gone.
+    fn nurse_rivalries(&mut self) {
+        let keys: Vec<(u16, u16)> = self.minds.rivalries.keys().copied().collect();
+        for key in keys {
+            let both_alive = self.is_alive(key.0) && self.is_alive(key.1);
+            let (touching, at_war, rival) = match self.pacts.get(&key) {
+                Some(pact) => (
+                    pact.border > 0,
+                    pact.status == status::WAR,
+                    pact.status == status::RIVAL,
+                ),
+                None => (false, false, false),
+            };
+            if !both_alive || (!touching && !at_war) {
+                self.minds.rivalries.remove(&key);
+                continue;
+            }
+            let friction = self.border_friction(key.0, key.1);
+            let feed = if at_war {
+                0.02
+            } else if rival {
+                0.007
+            } else if self.status_between(key.0, key.1) == status::ALLIED {
+                // Even an old grudge gives way to a sworn friendship.
+                -0.012
+            } else {
+                0.0
+            };
+            let feud = self.minds.rivalries.get_mut(&key).expect("feud exists");
+            feud.heat = (feud.heat + feed + 0.004 * friction - 0.0018).clamp(0.0, 1.0);
+            let (heat, since, flared) = (feud.heat, feud.since, feud.flared);
+            if heat < 0.06 && !at_war && !rival && self.year - since >= FEUD_YEARS {
+                self.minds.rivalries.remove(&key);
+                self.tell_feud_ends(key);
+                continue;
+            }
+            let ready = heat >= FLARE_HEAT && self.year - flared >= FLARE_REST;
+            if ready && self.dice.minds.chance(0.0025 + 0.012 * heat) {
+                let feud = self.minds.rivalries.get_mut(&key).expect("feud exists");
+                feud.flared = self.year;
+                feud.flares += 1;
+                feud.heat = (feud.heat + 0.04).min(1.0);
+                self.tell_feud_flares(key, at_war);
+            }
+        }
+        self.begin_rivalries();
+    }
+
+    /// Starts a lasting feud where a quarrel keeps coming back.
+    fn begin_rivalries(&mut self) {
+        if self.minds.rivalries.len() >= MOST_RIVALRIES {
+            return;
+        }
+        let keys: Vec<(u16, u16)> = self.pacts.keys().copied().collect();
+        for key in keys {
+            if self.minds.rivalries.len() >= MOST_RIVALRIES {
+                break;
+            }
+            if self.minds.rivalries.contains_key(&key) {
+                continue;
+            }
+            let (border, now, warmth) = match self.pacts.get(&key) {
+                Some(pact) => (pact.border, pact.status, pact.warmth),
+                None => continue,
+            };
+            let small =
+                self.civ(key.0).stage == stage::TRIBE || self.civ(key.1).stage == stage::TRIBE;
+            if border == 0 || small || !self.is_alive(key.0) || !self.is_alive(key.1) {
+                continue;
+            }
+            let friction = self.border_friction(key.0, key.1);
+            let recent_war = self.trace_of(trace::WAR, pair_key(key.0, key.1), 40) != 0;
+            let quarrel = now == status::WAR
+                || recent_war
+                || (now == status::RIVAL && warmth < -0.45 && friction > 0.2);
+            if !quarrel || !self.dice.minds.chance(0.02 + 0.05 * friction) {
+                continue;
+            }
+            self.minds.rivalries.insert(
+                key,
+                Rivalry {
+                    since: self.year,
+                    heat: if now == status::WAR { 0.55 } else { 0.35 },
+                    flared: 0,
+                    flares: 0,
+                },
+            );
+            self.tell_feud_begins(key);
+        }
+    }
+
+    /// Announces a new lasting feud.
+    fn tell_feud_begins(&mut self, key: (u16, u16)) {
+        let (a, b) = (self.civ(key.0).name.clone(), self.civ(key.1).name.clone());
+        let focus = self.pacts[&key].focus;
+        let place = self.region_name(focus).to_owned();
+        let text = match self.dice.minds.below(3) {
+            0 => format!("A quarrel between *{a}* and *{b}* hardened into a lasting feud."),
+            1 => format!("*{a}* and *{b}* became bitter rivals, and neither forgot."),
+            _ => {
+                format!("A border quarrel over {place} turned *{a}* and *{b}* into lasting rivals.")
+            }
+        };
+        self.log_why(
+            event::DIPLOMACY,
+            &[key.0, key.1],
+            focus,
+            false,
+            text,
+            0,
+            "a grudge that will not die",
+        );
+    }
+
+    /// Tells of an old feud flaring up again, in war or on the border.
+    fn tell_feud_flares(&mut self, key: (u16, u16), at_war: bool) {
+        let (a, b) = (self.civ(key.0).name.clone(), self.civ(key.1).name.clone());
+        let focus = self.pacts[&key].focus;
+        let place = self.region_name(focus).to_owned();
+        let text = if at_war {
+            match self.dice.minds.below(3) {
+                0 => format!("*{a}* and *{b}* fed their old feud with another year of war."),
+                1 => format!("The war of *{a}* and *{b}* carried their old feud on."),
+                _ => format!("Old hatred made *{a}* and *{b}* fight on near {place}."),
+            }
+        } else {
+            match self.dice.minds.below(4) {
+                0 => format!("Old rivals *{a}* and *{b}* clashed again at the border."),
+                1 => format!("*{a}* and *{b}* traded fresh insults, and the old feud burned on."),
+                2 => format!("Riders of *{a}* and *{b}* fought again near {place}."),
+                _ => format!("The feud of *{a}* and *{b}* cost more lives around {place}."),
+            }
+        };
+        self.log_why(
+            event::DIPLOMACY,
+            &[key.0, key.1],
+            focus,
+            false,
+            text,
+            0,
+            "an old feud flaring up",
+        );
+    }
+
+    /// Announces that a feud has burned out.
+    fn tell_feud_ends(&mut self, key: (u16, u16)) {
+        let (a, b) = (self.civ(key.0).name.clone(), self.civ(key.1).name.clone());
+        let focus = self.pacts[&key].focus;
+        let place = self.region_name(focus).to_owned();
+        let text = match self.dice.minds.below(3) {
+            0 => format!("The feud of *{a}* and *{b}* cooled at last."),
+            1 => format!("Old hatred between *{a}* and *{b}* faded with the years."),
+            _ => format!("*{a}* and *{b}* let their old quarrel over {place} rest."),
+        };
+        self.log_why(
+            event::DIPLOMACY,
+            &[key.0, key.1],
+            focus,
+            false,
+            text,
+            0,
+            "the old grudge burned out",
+        );
     }
 
     /// Puts a plan into a ruler's head from outside. See gods/.
@@ -306,7 +516,7 @@ impl History {
             _ => return,
         };
         self.log(event::DIPLOMACY, &[id, about], focus, false, text);
-        self.set_why(
+        self.set_last_why(
             0,
             if kind == plan::CONQUER {
                 "a court hungry for land"

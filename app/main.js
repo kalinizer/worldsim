@@ -1,8 +1,9 @@
 // The game in its own window. It shows the built page from web/dist, and nothing from the internet.
 import { app, BrowserWindow, Menu, net, protocol } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, normalize, sep } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { resolveGamePath } from "./path-guard.mjs";
 
 const PAGE = normalize(join(dirname(fileURLToPath(import.meta.url)), "..", "web", "dist"));
 const HOME = "game://world/";
@@ -83,9 +84,8 @@ else {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     protocol.handle("game", (request) => {
-      const { pathname } = new URL(request.url);
-      const file = normalize(join(PAGE, pathname === "/" ? "index.html" : decodeURIComponent(pathname)));
-      if (!file.startsWith(PAGE + sep)) return new Response("Not found", { status: 404 });
+      const file = resolveGamePath(PAGE, new URL(request.url).pathname);
+      if (file === null) return new Response("Not found", { status: 404 });
       return net.fetch(pathToFileURL(file).href).then(
         (found) => {
           const headers = new Headers(found.headers);

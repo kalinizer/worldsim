@@ -34,6 +34,9 @@ const WOMEN_AT: [f64; 5] = [2.0, 3.0, 4.0, 4.6, 5.2];
 /// Years between one famine proverb and the next in the same realm.
 const FAMINE_MEMORY_GAP: i32 = 120;
 
+/// Years between one story of bad coin and the next in the same realm.
+const COIN_MEMORY_GAP: i32 = 150;
+
 #[derive(Clone)]
 struct Ways {
     flags: u8,
@@ -45,6 +48,8 @@ struct Ways {
     banned: i32,
     /// Year of the last famine proverb or custom, or NONE.
     famine_told: i32,
+    /// Year of the last custom or proverb about bad coin, or NONE.
+    coin_told: i32,
     hours: f64,
     /// One value per decade, like the realm's population record.
     history: Vec<u8>,
@@ -61,6 +66,7 @@ impl Default for Ways {
             bondage_ended: NONE,
             banned: NONE,
             famine_told: NONE,
+            coin_told: NONE,
             hours: 48.0,
             history: Vec::new(),
         }
@@ -82,6 +88,7 @@ impl CustomsState {
             hasher.i32(w.bondage_ended);
             hasher.i32(w.banned);
             hasher.i32(w.famine_told);
+            hasher.i32(w.coin_told);
             hasher.bytes(&w.history);
         }
     }
@@ -213,6 +220,7 @@ impl History {
             self.first_sight(id);
         }
         self.remember_famine(id, hunger, famine);
+        self.remember_bad_coin(id);
         self.reform_women(id);
         self.reform_bondage(id);
         self.reform_work(id);
@@ -249,7 +257,7 @@ impl History {
         };
         let region = self.civ(id).home;
         self.log(event::POLITICS, &[id], region, major, text);
-        self.set_why(0, why);
+        self.set_last_why(0, why);
     }
 
     fn reform_women(&mut self, id: u16) {
@@ -327,6 +335,33 @@ impl History {
                 "several hungry years"
             },
         );
+    }
+
+    /// Years of bad coin leave a proverb or a habit behind, now and then.
+    fn remember_bad_coin(&mut self, id: u16) {
+        if self.debasement(id) < 0.2 {
+            return;
+        }
+        let year = self.year;
+        let told = self.customs.ways[id as usize].coin_told;
+        if told != NONE && year - told < COIN_MEMORY_GAP {
+            return;
+        }
+        if self.civ(id).regions < 5 {
+            return;
+        }
+        self.customs.ways[id as usize].coin_told = year;
+        let name = self.civ(id).name.clone();
+        let texts = vec![
+            format!("After the bad coin, *{name}* kept a custom of weighing every coin it took."),
+            format!("The debased years gave *{name}* a proverb: trust the scale, not the stamp."),
+            format!("In *{name}*, people still bite each coin before they take it."),
+            format!(
+                "Since the coin was debased, *{name}* has kept old coin hidden under the hearth."
+            ),
+            format!("The bad years are remembered in *{name}* whenever a coin rings false."),
+        ];
+        self.report_custom(id, false, &texts, "the coin had been debased");
     }
 
     fn reform_bondage(&mut self, id: u16) {

@@ -2257,7 +2257,13 @@ impl History {
             }
         }
         // At most one such movement in the world in fifty years.
-        let last = self.story.doom_told.values().copied().max().unwrap_or(i32::MIN);
+        let last = self
+            .story
+            .doom_told
+            .values()
+            .copied()
+            .max()
+            .unwrap_or(i32::MIN);
         if year.rem_euclid(5) != 0 || (last != i32::MIN && year - last < 50) {
             return;
         }

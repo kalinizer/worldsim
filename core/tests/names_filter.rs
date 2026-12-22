@@ -34,25 +34,22 @@ fn pronounced(name: &str) -> bool {
 }
 
 fn check(name: &str, at: &str) {
-    // Successor realms are named "New X" on purpose (realms.rs), so check word by word.
-    if let Some((first, rest)) = name.split_once(' ') {
-        check(first, at);
-        check(rest, at);
-        return;
+    // Successor realms take names like "New X" or "Eastern Vael", so every word is checked on
+    // its own; restored realms carry a number ("Kesh II").
+    for word in name.split_whitespace() {
+        if word.chars().all(|c| "IVXLC".contains(c)) {
+            continue;
+        }
+        assert!(
+            word.starts_with(|c: char| c.is_ascii_uppercase()),
+            "{at}: {name} has a word with no capital"
+        );
+        assert!(
+            word.chars().skip(1).all(|c| c.is_ascii_lowercase()),
+            "{at}: {name} is not title case"
+        );
+        assert!(pronounced(word), "{at}: {name} is hard to say");
     }
-    // Restored realms carry a number ("Kesh II").
-    if name.chars().all(|c| "IVXLC".contains(c)) {
-        return;
-    }
-    assert!(
-        name.starts_with(|c: char| c.is_ascii_uppercase()),
-        "{at}: {name} has no capital"
-    );
-    assert!(
-        name.chars().skip(1).all(|c| c.is_ascii_lowercase()),
-        "{at}: {name} is not title case"
-    );
-    assert!(pronounced(name), "{at}: {name} is hard to say");
 }
 
 fn check_seed(seed: u32) {

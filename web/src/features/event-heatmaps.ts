@@ -98,7 +98,8 @@ export function plagueDeaths(event: Pick<HistoryEvent, "type" | "text">): number
 
 /** Turns any positive value into 1 to `steps`, with the maximum at `steps`; zero or bad input gives 0. */
 export function heatLevel(value: number, max: number, steps = HEAT_STEPS): number {
-  const count = Math.max(1, Math.floor(steps));
+  // A NaN step count would otherwise make every result NaN; fall back to the default steps.
+  const count = Number.isFinite(steps) ? Math.max(1, Math.floor(steps)) : HEAT_STEPS;
   if (!(value > 0) || !(max > 0)) return 0;
   if (value >= max) return count;
   return Math.min(count, Math.max(1, Math.ceil((value / max) * count)));

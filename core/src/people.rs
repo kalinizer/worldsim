@@ -152,10 +152,14 @@ impl History {
     pub fn grow_population(&mut self) {
         let year = self.year;
         self.booms.retain(|_, until| *until > year);
+        // Capacity does not depend on people, so work it out once per region and
+        // let the migration pass below reuse it.
+        let mut limits = vec![0.0; self.owner.len()];
         for region in 1..self.owner.len() as u16 {
             let slot = region as usize;
             self.ruin[slot] = (self.ruin[slot] - 0.02).max(0.0);
             let limit = self.capacity(region);
+            limits[slot] = limit;
             let people = self.people[slot];
             let rate = 0.013 * self.boom_of(self.owner[slot]);
             self.people[slot] = if people < limit {
@@ -167,13 +171,13 @@ impl History {
         // Crowded regions send people to the emptiest neighbor. A quarter of them each year.
         let turn = self.year.rem_euclid(4) as usize;
         for region in (1..self.owner.len()).skip(turn).step_by(4) {
-            let fullness = self.people[region] / self.capacity(region as u16);
+            let fullness = self.people[region] / limits[region];
             if fullness < 0.35 {
                 continue;
             }
             let mut best: Option<(f64, u16)> = None;
             for &n in &self.world.regions[region].neighbors {
-                let limit = self.capacity(n);
+                let limit = limits[n as usize];
                 let there = self.people[n as usize] / limit;
                 if limit > 40.0 && there < fullness && best.is_none_or(|(least, _)| there < least) {
                     best = Some((there, n));
@@ -186,6 +190,8 @@ impl History {
             }
         }
         self.drain_cities();
+        // Wars of last year may have left an empire with captives to move.
+        self.deport_captives();
         self.speak_last_words();
     }
 
@@ -227,22 +233,54 @@ impl History {
 
     /// Records the last words of notable people who died the year before.
     /// The people step runs before deaths later in a year, so this keeps a one-year lag
-    /// without storing any new state.
+    /// without reading the year of each person.
     fn speak_last_words(&mut self) {
         let Some(died) = self.year.checked_sub(1) else {
             return;
         };
-        let dead: Vec<u32> = self
-            .persons
-            .iter()
-            .skip(1)
-            .filter(|person| {
-                person.died_year == Some(died)
-                    && !person.note.is_empty()
-                    && died - person.born_year >= 18
-            })
-            .map(|person| person.id)
-            .collect();
+        // `living` keeps only the ids still alive, in id order, so the ids that left
+        // it since the last reading are the dead of the year before. Merging two
+        // sorted lists costs the living, not everyone ever recorded.
+        let mut gone = Vec::new();
+        let mut next = 0;
+        for &id in &self.living_seen {
+            while self.living.get(next).is_some_and(|&now| now < id) {
+                next += 1;
+            }
+            if self.living.get(next) == Some(&id) {
+                next += 1;
+            } else {
+                gone.push(id);
+            }
+        }
+        // Anyone recorded since the last reading was never in `living_seen`, so
+        // look at just the new tail of `persons` for people who already ended.
+        let first_new = self.persons_seen;
+        self.persons_seen = self.persons.len();
+        for id in first_new as u32..self.persons_seen as u32 {
+            if self.person(id).died_year.is_some() {
+                gone.push(id);
+            }
+        }
+        let mut dead = Vec::new();
+        let mut later = Vec::new();
+        for id in gone {
+            if self.person(id).died_year != Some(died) {
+                // Ended this year rather than last: read them next year instead.
+                later.push(id);
+                continue;
+            }
+            let person = self.person(id);
+            if !person.note.is_empty() && died - person.born_year >= 18 {
+                dead.push(id);
+            }
+        }
+        self.living_seen.clear();
+        self.living_seen.extend_from_slice(&self.living);
+        for id in later {
+            let at = self.living_seen.partition_point(|&other| other < id);
+            self.living_seen.insert(at, id);
+        }
         for id in dead {
             if !self.dice.tribes.chance(0.05) {
                 continue;
@@ -274,7 +312,7 @@ impl History {
                 region
             };
             self.log(event::CULTURE, &[civ], here, false, text);
-            self.set_why(0, "words kept by those who were there");
+            self.set_last_why(0, "words kept by those who were there");
         }
     }
 
@@ -364,7 +402,7 @@ impl History {
         };
         let event = self.log(event::FOUNDING, &[id], home, false, text);
         let stayed = self.year - self.civ(id).arrived;
-        self.set_why(0, &format!("settled after {stayed} years on good land"));
+        self.set_last_why(0, &format!("settled after {stayed} years on good land"));
         self.mark_key(id, event);
     }
 
@@ -401,7 +439,7 @@ impl History {
             _ => format!("*{name}* hunters left the *{parent}* to follow the herds to {place}."),
         };
         let event = self.log(event::FOUNDING, &[child, id], target, false, text);
-        self.set_why(0, "too many people for one camp");
+        self.set_last_why(0, "too many people for one camp");
         self.mark_key(child, event);
     }
 
@@ -421,7 +459,7 @@ impl History {
         };
         let dry = self.drought[home as usize] > 0;
         self.log(event::COLLAPSE, &[id], home, false, text);
-        self.set_why(
+        self.set_last_why(
             0,
             if dry {
                 "a long drought"

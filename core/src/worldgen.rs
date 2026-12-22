@@ -1,6 +1,11 @@
 //! Builds the land: continents, climate, rivers, biomes, regions and map labels.
 
-use std::{cmp::Reverse, collections::BinaryHeap};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeSet, BinaryHeap},
+};
+
+use serde::Serialize;
 
 use crate::{
     contract::{CELLS, HEIGHT, LabelKind, MapLabel, WIDTH, WorldSettings, biome},
@@ -20,6 +25,8 @@ const SMALLEST_ISLAND: usize = 12;
 const PEOPLE_SCALE: f64 = 5.0;
 pub const FLAG_RIVER: u8 = 1;
 pub const FLAG_COAST: u8 = 2;
+/// Where a river ends: the sea is no cell at all.
+const SEA: u32 = u32::MAX;
 
 /// Everything about a region that never changes.
 #[derive(Clone, Debug)]
@@ -32,6 +39,10 @@ pub struct Region {
     /// People one cell can feed with the simplest tools.
     pub fertility: f64,
     pub river: bool,
+    /// The river's name, in the words of the people at its source.
+    pub river_name: String,
+    /// The region where that river rises, or 0. Its people chose the name.
+    pub river_source: u16,
     pub coast: bool,
     pub culture: u8,
     /// How fit the ground is for volcanoes, and how often it shakes, 0 to 1.
@@ -116,7 +127,7 @@ impl World {
 
     /// 0061: a one-line score of the map after generation: land share, rivers, how many land
     /// biomes appear and the livable share. For tools and the console, not for the sim.
-    pub fn quality(&self) -> String {
+    pub fn quality_line(&self) -> String {
         let land = self
             .biome
             .iter()
@@ -158,6 +169,103 @@ impl World {
             .map(|r| f64::from(r.area))
             .sum()
     }
+
+    /// A read-only score of the finished map: land share, rivers, biome spread, livable
+    /// land, landmasses and regions, with an overall 0 to 100 score for the checks.
+    pub fn quality(&self) -> WorldQuality {
+        let mut land = 0usize;
+        let mut river_cells = 0usize;
+        let mut kinds = [0usize; biome::COUNT as usize];
+        for i in 0..CELLS {
+            let kind = self.biome[i];
+            if kind <= biome::OCEAN_SHALLOW {
+                continue;
+            }
+            land += 1;
+            kinds[usize::from(kind)] += 1;
+            if self.flags[i] & FLAG_RIVER != 0 {
+                river_cells += 1;
+            }
+        }
+        let land_share = land as f64 / CELLS as f64;
+        let biome_kinds = kinds.iter().filter(|&&n| n > 0).count() as u8;
+        let biggest_biome = kinds.iter().copied().max().unwrap_or(0);
+        // Higher means the land is spread more evenly across its biomes.
+        let biome_spread = if land == 0 {
+            0.0
+        } else {
+            1.0 - biggest_biome as f64 / land as f64
+        };
+        let river_regions = self.regions.iter().skip(1).filter(|r| r.river).count();
+        let livable_share = self.livable() / CELLS as f64;
+        let regions = self.regions.len() - 1;
+        let pieces = self.regions.iter().map(|r| r.landmass).max().unwrap_or(0);
+        let mut piece_area = vec![0u32; usize::from(pieces) + 1];
+        for region in self.regions.iter().skip(1) {
+            piece_area[usize::from(region.landmass)] += region.area;
+        }
+        let landmasses = piece_area.iter().skip(1).filter(|&&a| a > 0).count();
+        let land_area: u32 = piece_area.iter().sum();
+        let largest_landmass_share = if land_area == 0 {
+            0.0
+        } else {
+            f64::from(piece_area.iter().copied().max().unwrap_or(0)) / f64::from(land_area)
+        };
+
+        // Each part is capped where a healthy map needs no more of it, so one excess
+        // cannot hide another shortage. The parts add up to one.
+        let land_score = (land_share / 0.30).min(1.0);
+        let river_score = (river_cells as f64 / 500.0).min(1.0);
+        let livable_score = (livable_share / 0.20).min(1.0);
+        let biome_score =
+            0.5 * (f64::from(biome_kinds) / 7.0).min(1.0) + 0.5 * (biome_spread / 0.65).min(1.0);
+        let region_score = (regions as f64 / 1200.0).min(1.0);
+        let score = 100.0
+            * (0.15 * land_score
+                + 0.15 * river_score
+                + 0.25 * livable_score
+                + 0.25 * biome_score
+                + 0.20 * region_score);
+        let round = |value: f64, scale: f64| (value * scale + 0.5).floor() / scale;
+
+        WorldQuality {
+            land_share: round(land_share, 1000.0),
+            river_cells,
+            river_regions,
+            biome_kinds,
+            biome_spread: round(biome_spread, 1000.0),
+            livable_share: round(livable_share, 1000.0),
+            landmasses,
+            largest_landmass_share: round(largest_landmass_share, 1000.0),
+            regions,
+            score: round(score, 10.0),
+        }
+    }
+}
+
+/// A read-only snapshot of how fit a generated map is to play on.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WorldQuality {
+    /// Share of all cells that are land.
+    pub land_share: f64,
+    /// Cells crossed by a river.
+    pub river_cells: usize,
+    /// Regions that hold a river.
+    pub river_regions: usize,
+    /// How many of the eight land biomes appear.
+    pub biome_kinds: u8,
+    /// One minus the share of land in its most common biome; higher is more varied.
+    pub biome_spread: f64,
+    /// Share of all cells in regions whose main biome is livable.
+    pub livable_share: f64,
+    /// Connected pieces of land that kept their regions.
+    pub landmasses: usize,
+    /// Share of all land on the largest landmass.
+    pub largest_landmass_share: f64,
+    /// Number of regions on the map.
+    pub regions: usize,
+    /// Overall score from 0 to 100, from the measures above.
+    pub score: f64,
 }
 
 /// The smallest share of the map that must be livable land.
@@ -372,7 +480,7 @@ impl Shape {
                 }
             })
             .collect();
-        let river = carve_rivers(&bumpy, &moisture);
+        let rivers = carve_rivers(&bumpy, &moisture);
 
         let mut biomes = vec![biome::OCEAN_DEEP; CELLS];
         let mut elevation = vec![0u8; CELLS];
@@ -388,9 +496,9 @@ impl Shape {
                 continue;
             }
             elevation[i] = (100.0 + 155.0 * height[i]) as u8;
-            let wet = moisture[i] + if river[i] { 0.15 } else { 0.0 };
+            let wet = moisture[i] + if rivers.wet[i] { 0.15 } else { 0.0 };
             biomes[i] = pick_biome(height[i], temperature[i], wet);
-            if river[i] {
+            if rivers.wet[i] {
                 flags[i] |= FLAG_RIVER;
             }
             if neighbors4(i).any(|n| !is_land(n)) {
@@ -398,7 +506,7 @@ impl Shape {
             }
         }
 
-        let cell_region = grow_regions(rng, &height, &landmass, &river);
+        let cell_region = grow_regions(rng, &height, &landmass, &rivers.wet);
         let mut regions = describe_regions(&cell_region, &biomes, &flags, &landmass);
         link_coasts(&mut regions, &landmass);
         assign_cultures(rng, &mut regions);
@@ -415,6 +523,7 @@ impl Shape {
         for region in regions.iter_mut().skip(1) {
             region.name = namer.place(region.culture);
         }
+        name_rivers(&mut regions, &cell_region, &rivers, namer);
         let labels = place_labels(&regions, &to_land, &to_water, &landmass, namer);
 
         World {
@@ -454,6 +563,39 @@ pub fn latitude(y: f64) -> f64 {
     (y / H as f64 - 0.5).abs() * 2.0
 }
 
+/// How much the wind comes from the west at this latitude: 0 from the east, 1 from the west.
+/// It blows from the east by the equator and the poles, and from the west in between.
+fn from_west(latitude: f64) -> f64 {
+    smooth_step(0.25, 0.41, latitude) * (1.0 - smooth_step(0.59, 0.75, latitude))
+}
+
+/// The surface current at a spot of the map, as the way the water flows: (east, north),
+/// each -1 to 1.
+///
+/// Water follows the prevailing wind, so it runs west by the equator and the poles and
+/// east in between. It also turns towards the pole on one side of each ocean and towards
+/// the equator on the other, which is what makes some coasts warm and some cold. Plain
+/// arithmetic only, so every machine gets the same current.
+pub fn current(x: f64, y: f64) -> (f64, f64) {
+    let latitude = latitude(y);
+    let east = 2.0 * from_west(latitude) - 1.0;
+    // One slow gyre per ocean basin, turning clockwise in the north and the other way
+    // in the south.
+    let turn = if y < H as f64 * 0.5 { 1.0 } else { -1.0 };
+    let gyre = libm::sin(std::f64::consts::TAU * x / W as f64);
+    let north = turn * 0.55 * gyre * (1.0 - latitude);
+    (east, north)
+}
+
+/// How warm the water off a coast is: positive where the current comes from the equator,
+/// negative where it comes from the pole, and near zero where it runs along the coast.
+/// -1 to 1.
+pub fn current_warmth(x: f64, y: f64) -> f64 {
+    let (_, north) = current(x, y);
+    // South of the equator, flowing south is flowing towards the pole.
+    if y < H as f64 * 0.5 { north } else { -north }
+}
+
 /// What the wind does to the rain everywhere. It spreads a little to the north and south, or the
 /// dry land behind a mountain would end in a straight line.
 fn rain_shadows(height: &[f64]) -> Vec<f64> {
@@ -480,7 +622,7 @@ fn rain_shadows(height: &[f64]) -> Vec<f64> {
 /// rain on the near side, and the far side stays dry. It blows from the east near the
 /// equator and the poles, and from the west between them, and turns slowly from one to the other.
 fn rain_shadow(heights: &[f64], latitude: f64) -> Vec<f64> {
-    let west = smooth_step(0.25, 0.41, latitude) * (1.0 - smooth_step(0.59, 0.75, latitude));
+    let west = from_west(latitude);
     let blow = |from_west| one_wind(heights, from_west);
     match west {
         w if w <= 0.0 => blow(false),
@@ -673,9 +815,16 @@ fn distance_from(marked: &[bool]) -> Vec<f64> {
     distance
 }
 
+/// The water a world is born with.
+struct Rivers {
+    /// Cells that carry a river.
+    wet: Vec<bool>,
+    /// The cell each one drains to, or `SEA` for a mouth.
+    downhill: Vec<u32>,
+}
+
 /// Finds a downhill path to the sea for every cell, then marks the ones that collect enough rain.
-fn carve_rivers(height: &[f64], moisture: &[f64]) -> Vec<bool> {
-    const SEA: u32 = u32::MAX;
+fn carve_rivers(height: &[f64], moisture: &[f64]) -> Rivers {
     let level = |i: usize| (height[i] * 1_000_000.0) as u32;
     let mut downhill = vec![SEA; CELLS];
     let mut seen = vec![false; CELLS];
@@ -708,7 +857,57 @@ fn carve_rivers(height: &[f64], moisture: &[f64]) -> Vec<bool> {
             water[downhill[i] as usize] += water[i];
         }
     }
-    river
+    Rivers {
+        wet: river,
+        downhill,
+    }
+}
+
+/// Names every river in the words of the people who first settled its source.
+/// A culture chooses one river name and keeps it, so all its rivers share it.
+fn name_rivers(regions: &mut [Region], cell_region: &[u16], rivers: &Rivers, namer: &mut Namer) {
+    // A source is a river cell that no other river cell drains into.
+    let mut fed = vec![false; CELLS];
+    for (cell, &wet) in rivers.wet.iter().enumerate() {
+        let down = rivers.downhill[cell];
+        if wet && down != SEA {
+            fed[down as usize] = true;
+        }
+    }
+    // Walk each river down from its source. Sources go in cell order, so where
+    // two rivers meet the lower one names the joined water.
+    let mut source = vec![SEA; CELLS];
+    let mut region_source = vec![SEA; regions.len()];
+    for start in (0..CELLS).filter(|&cell| rivers.wet[cell] && !fed[cell]) {
+        let mut cell = start as u32;
+        while cell != SEA && rivers.wet[cell as usize] && source[cell as usize] == SEA {
+            source[cell as usize] = start as u32;
+            let region = cell_region[cell as usize] as usize;
+            if region != 0 && region_source[region] == SEA {
+                region_source[region] = start as u32;
+            }
+            cell = rivers.downhill[cell as usize];
+        }
+    }
+    // A people chooses its river name at its first settlement, and keeps it.
+    let mut chosen = [false; CULTURES as usize];
+    for region in regions.iter().skip(1) {
+        let culture = region.culture as usize;
+        if !chosen[culture] {
+            chosen[culture] = true;
+            namer.river(region.culture);
+        }
+    }
+    for region in 1..regions.len() {
+        let start = region_source[region];
+        if start == SEA {
+            continue;
+        }
+        let at = cell_region[start as usize];
+        let culture = regions[at as usize].culture;
+        regions[region].river_name = namer.river(culture);
+        regions[region].river_source = at;
+    }
 }
 
 fn pick_biome(height: f64, temperature: f64, moisture: f64) -> u8 {
@@ -880,6 +1079,8 @@ fn describe_regions(
                 biome: main as u8,
                 fertility: food / area * bonus * PEOPLE_SCALE,
                 river,
+                river_name: String::new(),
+                river_source: 0,
                 coast,
                 culture: 0,
                 fire: 0.0,
@@ -1042,6 +1243,23 @@ fn place_labels(
                 angle: 0,
             });
         }
+    }
+
+    // Rivers: one label per culture's river name, put where that river rises.
+    // A river is a water feature, so it takes the sea label's look.
+    let mut named = BTreeSet::new();
+    for region in regions.iter().skip(1) {
+        if region.river_name.is_empty() || !named.insert(region.river_name.clone()) {
+            continue;
+        }
+        let source = &regions[region.river_source as usize];
+        labels.push(MapLabel {
+            text: format!("{} River", region.river_name),
+            kind: LabelKind::Sea,
+            x: source.x,
+            y: source.y,
+            angle: 0,
+        });
     }
 
     for (kind, wanted, smallest, most) in [
@@ -1622,6 +1840,35 @@ mod tests {
     }
 
     #[test]
+    fn currents_follow_the_wind_bands_and_close_over_the_edge() {
+        for y in [0.0, 90.0, 270.0, 400.0, 539.0] {
+            for x in [0.0, 240.0, 480.0, 719.0] {
+                assert_eq!(current(x, y), current(x, y));
+                // The map is round, so the field closes over the east edge.
+                let (here, round) = (current(x, y), current(x + W as f64, y));
+                assert!((here.0 - round.0).abs() < 1e-12, "{x},{y}");
+                assert!((here.1 - round.1).abs() < 1e-12, "{x},{y}");
+            }
+        }
+        // Westward by the equator, eastward in mid latitudes, westward at the poles.
+        assert!(current(480.0, 270.0).0 < -0.9);
+        assert!(current(480.0, 135.0).0 > 0.9);
+        assert!(current(480.0, 10.0).0 < -0.6);
+    }
+
+    #[test]
+    fn currents_from_the_equator_are_warmer_than_from_the_pole() {
+        let warm = current_warmth(240.0, 150.0);
+        let cold = current_warmth(720.0, 150.0);
+        assert!(warm > 0.2, "{warm}");
+        assert!(cold < -0.2, "{cold}");
+        assert!(warm - cold > 0.4);
+        // South of the equator the turning is the other way round.
+        assert!(current_warmth(240.0, 390.0) > 0.2);
+        assert!(current_warmth(720.0, 390.0) < -0.2);
+    }
+
+    #[test]
     fn rivers_reach_the_sea() {
         let world = world(42);
         let is_river = |i: usize| world.flags[i] & FLAG_RIVER != 0;
@@ -1714,5 +1961,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn rivers_take_the_name_of_their_source() {
+        let mut namer = Namer::new(Rng::new(42, Stream::Names));
+        let world = World::generate(&mut Rng::new(42, Stream::Terrain), &mut namer);
+        let mut named = 0;
+        for region in world.regions.iter().skip(1) {
+            if region.river {
+                named += 1;
+                assert!(!region.river_name.is_empty(), "a river has no name");
+            }
+            if region.river_name.is_empty() {
+                assert_eq!(region.river_source, 0, "an unnamed river has a source");
+                continue;
+            }
+            assert_ne!(region.river_source, 0, "a river has no source");
+            let source = &world.regions[region.river_source as usize];
+            assert_eq!(region.river_name, namer.river(source.culture));
+        }
+        assert!(named > 0, "no river regions");
     }
 }

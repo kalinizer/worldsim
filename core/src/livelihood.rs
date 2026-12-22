@@ -33,6 +33,10 @@ const CASSAVA: usize = 5;
 const CROP_NAMES: [&str; CROPS] = ["wheat", "rice", "maize", "potatoes", "millet", "cassava"];
 /// Years a new crop needs to spread through a whole land.
 const ADOPTION: f64 = 40.0;
+/// How much of a region's famine stress fades in a year without hunger.
+const FAMINE_RECOVERY: f64 = 0.05;
+/// The most famine stress a region can hold.
+const FAMINE_CAP: f64 = 1.5;
 
 // Marks on a region.
 const TERRACE: u16 = 1;
@@ -136,6 +140,8 @@ struct Books {
     coverage: f64,
     plague_seen: i32,
     famine_until: i32,
+    /// Year of the last famine story told with a death toll.
+    starved_told: i32,
     sick_until: i32,
     scurvy_until: i32,
     whaling_until: i32,
@@ -165,6 +171,7 @@ impl Default for Books {
             coverage: 0.0,
             plague_seen: i32::MIN,
             famine_until: i32::MIN,
+            starved_told: i32::MIN,
             sick_until: i32::MIN,
             scurvy_until: i32::MIN,
             whaling_until: i32::MIN,
@@ -189,6 +196,9 @@ pub struct LivelihoodState {
     scar: Vec<f64>,
     scar_until: Vec<i32>,
     gate_until: Vec<i32>,
+    /// How hard hunger has hit each region, 0 when fed. It feeds the next famine
+    /// and thins the harvest until the land recovers.
+    famine: Vec<f64>,
     relief: Vec<f64>,
     shield: Vec<f64>,
     farm: Vec<f64>,
@@ -225,6 +235,7 @@ impl LivelihoodState {
                 self.wood[region],
                 self.fish[region],
                 self.scar[region],
+                self.famine[region],
                 self.relief[region],
                 self.shield[region],
                 self.farm[region],
@@ -268,6 +279,7 @@ impl LivelihoodState {
             for year in [
                 b.plague_seen,
                 b.famine_until,
+                b.starved_told,
                 b.sick_until,
                 b.scurvy_until,
                 b.whaling_until,
@@ -345,6 +357,31 @@ fn cold_of(b: u8) -> f64 {
         biome::MOUNTAIN => 0.7,
         biome::FOREST => 0.2,
         _ => 0.0,
+    }
+}
+
+/// People a famine takes this year from a region with `people` on land that
+/// feeds `capacity`. A base rate falls on everyone, and a share of the excess
+/// grows with the excess, so a grossly crowded region starves far harder than
+/// one just over.
+fn famine_deaths(people: f64, capacity: f64, stress: f64) -> f64 {
+    if people <= capacity || capacity <= 0.0 {
+        return 0.0;
+    }
+    let excess = people - capacity;
+    let ratio = excess / capacity;
+    let base = 0.001 * people;
+    let share = 0.015 + 0.04 * ratio;
+    ((base + share * excess) * (1.0 + 0.25 * stress)).min(people * 0.5)
+}
+
+/// How famine stress changes in a year. It builds while a land is over capacity,
+/// faster the further over, and fades slowly once the land is fed again.
+fn next_famine_stress(stress: f64, ratio: f64) -> f64 {
+    if ratio > 0.0 {
+        (stress + 0.3 * ratio.min(1.0)).min(FAMINE_CAP)
+    } else {
+        (stress - FAMINE_RECOVERY).max(0.0)
     }
 }
 
@@ -451,6 +488,7 @@ impl History {
         s.scar = vec![1.0; slots];
         s.scar_until = vec![i32::MIN; slots];
         s.gate_until = vec![i32::MIN; slots];
+        s.famine = vec![0.0; slots];
         s.relief = vec![1.0; slots];
         s.shield = vec![1.0; slots];
         s.farm = vec![1.0; slots];
@@ -496,7 +534,7 @@ impl History {
         why: &str,
     ) -> Option<u32> {
         let event = self.report_living(kind, civs, region, major, texts)?;
-        self.set_why(cause, why);
+        self.set_why(event, cause, why);
         Some(event)
     }
 
@@ -539,6 +577,7 @@ impl History {
         self.grow_crops();
         self.work_mines();
         self.tend_regions();
+        self.starve_the_crowded();
         for id in self.realms() {
             self.mind_civ(id);
         }
@@ -1493,6 +1532,10 @@ impl History {
         if self.year < s.scar_until[r] {
             food *= s.scar[r];
         }
+        if s.famine[r] > 0.0 {
+            // A starving country has fewer hands and less seed, so its fields come back slowly.
+            food *= 1.0 - 0.08 * s.famine[r].min(FAMINE_CAP);
+        }
         if s.thirst[r] {
             food *= 0.94;
         }
@@ -1968,6 +2011,62 @@ impl History {
             0,
             "bad water in crowded towns",
         );
+    }
+
+    /// Hunger kills where the land feeds fewer than live on it. The further over
+    /// capacity, the faster it kills, and each hard year leaves the land slower to
+    /// recover.
+    fn starve_the_crowded(&mut self) {
+        let mut worst: BTreeMap<u16, (u16, f64, f64)> = BTreeMap::new();
+        for r in 1..self.owner.len() {
+            let owner = self.owner[r];
+            // Wandering tribes have their own ways of thinning out, in `live_as_tribes`.
+            // Their land still heals from any famine it had.
+            if owner == 0 || self.civ(owner).stage == stage::TRIBE {
+                let stress = self.livelihood.famine[r];
+                self.livelihood.famine[r] = next_famine_stress(stress, 0.0);
+                continue;
+            }
+            let capacity = self.capacity(r as u16);
+            let people = self.people[r];
+            let stress = self.livelihood.famine[r];
+            let lost = famine_deaths(people, capacity, stress);
+            if lost <= 0.0 {
+                self.livelihood.famine[r] = next_famine_stress(stress, 0.0);
+                continue;
+            }
+            self.people[r] = (people - lost).max(0.0);
+            let ratio = (people - capacity) / capacity;
+            self.livelihood.famine[r] = next_famine_stress(stress, ratio);
+            let entry = worst.entry(owner).or_insert((r as u16, lost, ratio));
+            if lost > entry.1 {
+                *entry = (r as u16, lost, ratio);
+            }
+        }
+        let year = self.year;
+        for (civ, (region, lost, ratio)) in worst {
+            if ratio < 0.25
+                || lost < 50.0
+                || year < self.livelihood.books[civ as usize].starved_told
+            {
+                continue;
+            }
+            self.livelihood.books[civ as usize].starved_told = year + 40;
+            self.tell_starvation(civ, region, lost);
+        }
+    }
+
+    /// The story of a starving realm, with the dead counted.
+    fn tell_starvation(&mut self, id: u16, region: u16, lost: f64) {
+        let (civ, place) = (self.civ_name(id), self.region_name(region).to_owned());
+        let dead = toll(lost);
+        let texts = [
+            format!("Famine in *{civ}*: the land around {place} fed no more, and {dead} starved."),
+            format!("Too many mouths at {place}, and {dead} died of hunger in *{civ}*."),
+            format!("The fields of {place} gave out, and {dead} starved in *{civ}*."),
+            format!("Hunger took {dead} in *{civ}*, as {place} could feed no more."),
+        ];
+        self.report_living(event::COLLAPSE, &[id], region, false, &texts);
     }
 
     /// Hungry realms grow restless. Counted from how many people the land cannot feed.
@@ -2602,4 +2701,34 @@ fn capital(text: &str) -> String {
         .next()
         .map(|first| first.to_uppercase().chain(chars).collect())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gross_overpopulation_starves_far_harder_than_a_near_one() {
+        let near = famine_deaths(1.05, 1.0, 0.0);
+        let gross = famine_deaths(3.0, 1.0, 0.0);
+        assert!(near > 0.0);
+        assert!(gross > 20.0 * near, "near {near}, gross {gross}");
+        assert_eq!(famine_deaths(1.0, 1.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn a_worse_famine_leaves_a_longer_scar() {
+        let near = next_famine_stress(0.0, 0.05);
+        let gross = next_famine_stress(0.0, 2.0);
+        assert!(gross > 10.0 * near);
+        let years_to_recover = |mut stress: f64| {
+            let mut years = 0;
+            while stress > 0.0 {
+                stress = next_famine_stress(stress, 0.0);
+                years += 1;
+            }
+            years
+        };
+        assert!(years_to_recover(gross) > 4 * years_to_recover(near));
+    }
 }

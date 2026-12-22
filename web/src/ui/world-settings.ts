@@ -1,6 +1,118 @@
 import type { WorldSettings } from "../contract";
+import {
+  ACCESSIBILITY_CHOICES,
+  ACCESSIBILITY_CHOICE_LABEL,
+  ACCESSIBILITY_SHORTCUT,
+  type AccessibilityChoice,
+  type AccessibilitySettings,
+  applyAccessibilitySettings,
+  changeAccessibilitySettings,
+  choiceAriaLabel,
+  choiceLabel,
+  cleanAccessibilitySettings,
+  DEFAULT_SETTINGS,
+  loadAccessibilitySettings,
+  saveAccessibilitySettings,
+} from "../features/accessibility-settings";
 import { cleanSettings, DEFAULTS, LIMITS, type SettingName } from "../settings";
 import { make } from "./dom";
+
+/** Id of the small stylesheet the page root needs to honour the accessibility settings. */
+const STYLE_ID = "accessibility-styles";
+/** The switch rows read as pressed or not to assistive tech; the stepping lists do not. */
+const SWITCHES = new Set<AccessibilityChoice>(["highContrast", "dyslexiaFont"]);
+
+/**
+ * Styles keyed on the attributes and variables put on the page root by `applyAccessibilitySettings`.
+ * They live here because the accessibility wiring owns them, and are added once per page.
+ */
+export const ACCESSIBILITY_CSS = `
+:root[data-reduced-motion-effective="true"] *,
+:root[data-reduced-motion-effective="true"] *::before,
+:root[data-reduced-motion-effective="true"] *::after {
+  animation-duration: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  scroll-behavior: auto !important;
+}
+:root[data-reduced-motion-effective="true"] .story-card,
+:root[data-reduced-motion-effective="true"] .alert-banner {
+  animation: none !important;
+}
+:root[data-text-size]:not([data-text-size="normal"]) body {
+  font-size: calc(14px * var(--ui-text-scale, 1));
+  line-height: calc(20px * var(--ui-text-scale, 1));
+}
+:root[data-text-size]:not([data-text-size="normal"]) .caption {
+  font-size: calc(12px * var(--ui-text-scale, 1));
+  line-height: calc(16px * var(--ui-text-scale, 1));
+}
+:root[data-text-size]:not([data-text-size="normal"]) .label {
+  font-size: calc(11px * var(--ui-text-scale, 1));
+  line-height: calc(14px * var(--ui-text-scale, 1));
+}
+:root[data-text-size]:not([data-text-size="normal"]) .settings-row,
+:root[data-text-size]:not([data-text-size="normal"]) .world-accessibility {
+  font-size: calc(13px * var(--ui-text-scale, 1));
+  line-height: calc(18px * var(--ui-text-scale, 1));
+}
+:root[data-high-contrast="true"] .panel {
+  background: var(--surface);
+  border-color: var(--border);
+}
+:root[data-dyslexia-font="true"] #chronicle,
+:root[data-dyslexia-font="true"] #chronicle * {
+  font-family: var(--chronicle-font) !important;
+}
+.world-accessibility {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 18px;
+}
+.a11y-row {
+  display: grid;
+  grid-template-columns: 150px minmax(80px, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.a11y-choice,
+.a11y-reset {
+  justify-self: start;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.a11y-choice:hover,
+.a11y-reset:hover {
+  border-color: var(--brass);
+}
+.a11y-choice[aria-pressed="true"] {
+  border-color: var(--brass);
+  color: var(--brass);
+}
+.a11y-reset {
+  justify-self: start;
+  background: transparent;
+  color: var(--brass);
+}
+`;
+
+/** Adds the stylesheet that reads the root attributes and variables, once. */
+function ensureStyles(): void {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = make("style", { id: STYLE_ID });
+  style.textContent = ACCESSIBILITY_CSS;
+  document.head.append(style);
+}
 
 interface Row {
   name: SettingName;
@@ -25,9 +137,106 @@ const ROWS: Row[] = [
   { name: "discovery", label: "Discovery", open: false, show: (v) => (v === 1 ? "As usual" : `${v}x as fast`), hint: "How fast realms learn new things" },
 ];
 
-/** The "World settings" part of the form that visits another seed. */
+/** Puts the chosen preferences on the page root, removes leftovers and adds the stylesheet once. */
+export function applyToDocument(settings: AccessibilitySettings): void {
+  ensureStyles();
+  applyAccessibilitySettings(document.documentElement, settings);
+}
+
+/**
+ * The section on the page, if there is one. The shortcut lives in main.ts, which has no
+ * handle on the form made inside the world badge, so the section offers itself here.
+ */
+let current: AccessibilitySection | null = null;
+
+/** Opens the accessibility controls from the page shortcut. Does nothing before the form exists. */
+export function showAccessibilitySettings(): void {
+  current?.reveal();
+}
+
+/**
+ * The small form for the accessibility preferences. Each row is one button that steps the choice,
+ * so the form works with the keyboard alone. Changes apply to the page root at once and are saved.
+ */
+export class AccessibilitySection {
+  readonly element: HTMLDivElement;
+  #buttons = new Map<AccessibilityChoice, HTMLButtonElement>();
+  #choices = new Map<AccessibilityChoice, HTMLOutputElement>();
+  #settings: AccessibilitySettings;
+
+  constructor(settings: AccessibilitySettings = loadAccessibilitySettings()) {
+    this.#settings = cleanAccessibilitySettings(settings);
+    const reset = make("button", { type: "button", class: "a11y-reset" }, "Reset accessibility");
+    reset.addEventListener("click", () => this.set(DEFAULT_SETTINGS));
+    this.element = make(
+      "div",
+      { class: "world-accessibility", role: "group", "aria-label": "Accessibility" },
+      make("p", { class: "caption" }, "Accessibility ", make("kbd", {}, ACCESSIBILITY_SHORTCUT)),
+      ...ACCESSIBILITY_CHOICES.map((name) => this.#row(name)),
+      reset,
+    );
+    current = this;
+    this.#show();
+  }
+
+  /** The settings in force, after any change the watcher made. */
+  get value(): AccessibilitySettings {
+    return this.#settings;
+  }
+
+  /** Applies, saves and shows a new choice. */
+  set(settings: AccessibilitySettings): void {
+    this.#settings = cleanAccessibilitySettings(settings);
+    saveAccessibilitySettings(this.#settings);
+    applyToDocument(this.#settings);
+    this.#show();
+  }
+
+  /** Applies the saved choice at page start, before anyone touches the form. */
+  start(): void {
+    applyToDocument(this.#settings);
+  }
+
+  /** Opens the form around the section and puts focus on the first control, for the page shortcut. */
+  reveal(): void {
+    const form = this.element.closest("form");
+    if (form) form.hidden = false;
+    const panel = this.element.closest("details");
+    if (panel) panel.open = true;
+    document.getElementById("world")?.setAttribute("aria-expanded", "true");
+    this.focus();
+  }
+
+  /** Puts keyboard focus on the first accessibility control. */
+  focus(): void {
+    this.#buttons.get(ACCESSIBILITY_CHOICES[0]!)?.focus({ preventScroll: true });
+  }
+
+  #row(name: AccessibilityChoice): HTMLElement {
+    const button = make("button", { type: "button", class: "a11y-choice", "data-setting": name });
+    const choice = make("output", { class: "a11y-value" });
+    button.append(choice);
+    button.addEventListener("click", () => this.set(changeAccessibilitySettings(this.#settings, name)));
+    this.#buttons.set(name, button);
+    this.#choices.set(name, choice);
+    return make("div", { class: "a11y-row" }, make("span", { class: "a11y-name" }, ACCESSIBILITY_CHOICE_LABEL[name]), button);
+  }
+
+  #show(): void {
+    for (const name of ACCESSIBILITY_CHOICES) {
+      const button = this.#buttons.get(name)!;
+      const label = choiceLabel(this.#settings, name);
+      this.#choices.get(name)!.textContent = label;
+      button.setAttribute("aria-label", choiceAriaLabel(this.#settings, name));
+      if (SWITCHES.has(name)) button.setAttribute("aria-pressed", String(label === "On"));
+    }
+  }
+}
+
+/** The "World settings" part of the form that visits another seed, with the accessibility preferences under it. */
 export class WorldSettingsSection {
   readonly element: HTMLDetailsElement;
+  readonly accessibility: AccessibilitySection;
   #inputs = new Map<SettingName, HTMLInputElement>();
   #outputs = new Map<SettingName, HTMLOutputElement>();
   /** Land and continents the watcher has not chosen. */
@@ -81,8 +290,16 @@ export class WorldSettingsSection {
       make("div", { class: "settings-buttons" }, name, keep),
       presets,
     );
+    this.accessibility = new AccessibilitySection();
+    this.element.append(this.accessibility.element);
     this.element.open = Object.keys(settings).length > 0;
     this.#fill(settings);
+    this.accessibility.start();
+    // If the watcher changes the system's motion preference, the combined answer follows again.
+    if (typeof matchMedia === "function") {
+      const query = matchMedia("(prefers-reduced-motion: reduce)");
+      query.addEventListener?.("change", () => applyToDocument(this.accessibility.value));
+    }
   }
 
   #row(row: Row): HTMLElement {

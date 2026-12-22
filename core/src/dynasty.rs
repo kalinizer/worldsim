@@ -91,6 +91,17 @@ pub struct CourtView {
     pub kin: Vec<u32>,
 }
 
+/// One ruler's time on the throne, kept so the genealogy can be read back later.
+#[derive(Clone, Copy)]
+pub struct Reign {
+    /// Person id.
+    pub person: u32,
+    /// Year the ruler was crowned.
+    pub crowned: i32,
+    /// Year the reign ended, or 0 while it lasts.
+    pub ended: i32,
+}
+
 #[derive(Default)]
 pub struct DynastyState {
     courts: BTreeMap<u16, Court>,
@@ -100,6 +111,8 @@ pub struct DynastyState {
     promised: BTreeMap<u16, (u32, String, i32)>,
     /// 0458: the house and the name without its number of every ruler crowned in a realm, oldest first.
     crowned: BTreeMap<u16, Vec<(String, String)>>,
+    /// Every reign of every realm, oldest first. Kept after a house falls.
+    reigns: BTreeMap<u16, Vec<Reign>>,
     unions: u8,
     spoken: u32,
 }
@@ -166,6 +179,19 @@ impl DynastyState {
             hasher.str(house);
             hasher.i32(*since);
         }
+        for (&civ, reigns) in &self.reigns {
+            hasher.u16(civ);
+            for reign in reigns {
+                hasher.u32(reign.person);
+                hasher.i32(reign.crowned);
+                hasher.i32(reign.ended);
+            }
+        }
+    }
+
+    /// A realm's reigns, oldest first.
+    pub fn reigns_of(&self, civ: u16) -> &[Reign] {
+        self.reigns.get(&civ).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -333,6 +359,36 @@ impl History {
         self.dynasty.traits.remove(&id);
     }
 
+    /// Starts a reign for the person now on the throne, ending the one before it.
+    fn open_reign(&mut self, civ: u16, person: u32) {
+        let year = self.year;
+        let reigns = self.dynasty.reigns.entry(civ).or_default();
+        if let Some(last) = reigns.last_mut()
+            && last.ended == 0
+        {
+            last.ended = year;
+        }
+        reigns.push(Reign {
+            person,
+            crowned: year,
+            ended: 0,
+        });
+    }
+
+    /// Ends the open reign of a realm, if it has one.
+    fn close_reign(&mut self, civ: u16) {
+        let year = self.year;
+        if let Some(last) = self
+            .dynasty
+            .reigns
+            .get_mut(&civ)
+            .and_then(|reigns| reigns.last_mut())
+            && last.ended == 0
+        {
+            last.ended = year;
+        }
+    }
+
     /// Says something, if the world has not talked enough about rulers yet.
     fn speak(&mut self, civs: &[u16], region: u16, major: bool, odds: f64, text: String) -> u32 {
         let allowed = 20 + EVENT_CAP * (self.year - START_YEAR).max(0) as u32 / 5_500;
@@ -358,7 +414,7 @@ impl History {
     ) -> u32 {
         let event = self.speak(civs, region, major, odds, text);
         if event != 0 {
-            self.set_why(cause, why);
+            self.set_why(event, cause, why);
         }
         event
     }
@@ -411,6 +467,7 @@ impl History {
             let mut court = self.dynasty.courts.remove(&id).expect("court exists");
             self.end_regency(&mut court);
             self.finish(court.ruler);
+            self.close_reign(id);
             if self.is_alive(id) {
                 court.kin.into_iter().for_each(|kin| self.finish(kin));
             } else {
@@ -570,6 +627,7 @@ impl History {
         court.peak_centre = scan.centre(id);
         let region = self.court_region(id);
         self.civ_mut(id).ruler = person;
+        self.open_reign(id, person);
         self.person_mut(person).region = region;
         if self.year - self.person(person).born_year < CHILD {
             court.byname = "called the Boy".to_owned();
@@ -1386,6 +1444,7 @@ impl History {
         self.mark_key(small, event);
         self.mark_key(large, event);
         self.end_regency(court);
+        self.close_reign(small);
         if small == id {
             self.end_civ(id);
             court.kin.clear();
@@ -1411,6 +1470,7 @@ impl History {
             person.region = region;
         }
         self.civ_mut(id).ruler = court.ruler;
+        self.open_reign(id, court.ruler);
         self.end_civ(b);
         true
     }

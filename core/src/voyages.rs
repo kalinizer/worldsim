@@ -20,6 +20,14 @@ const COLONY_MATURES: i32 = 10;
 const LOST_YEARS: i32 = 200;
 /// Cap on colonies out of contact at once, so the story stays rare.
 const MAX_LOST: usize = 3;
+/// Years an empty land must lie forgotten before a realm can find it again.
+const FORGOTTEN_YEARS: i32 = 100;
+/// Cap on forgotten lands remembered at once, so the story stays rare.
+const MAX_FORGOTTEN: usize = 4;
+/// Regions a finder claims around the old heart of a forgotten land.
+const CLAIMED_REGIONS: usize = 3;
+/// Yearly chance that a realm able to reach a forgotten land finds it.
+const FIND_CHANCE: f64 = 0.02;
 
 /// Overseas land of one realm, still part of it.
 pub struct Colony {
@@ -39,6 +47,23 @@ struct LostColony {
     seat: u16,
     founded: i32,
     need: u32,
+    since: i32,
+}
+
+/// A land whose people are gone and whom no one remembers, waiting to be found.
+struct ForgottenLand {
+    /// The dead people.
+    civ: u16,
+    /// Their old town, which may rise again.
+    town: u16,
+    /// Region of that town.
+    seat: u16,
+    land: u16,
+    culture: u8,
+    faith: u16,
+    /// What the old people knew when the last of them ended.
+    knowledge: f64,
+    /// Year the last of them was gone.
     since: i32,
 }
 
@@ -67,6 +92,10 @@ pub struct VoyageState {
     met: BTreeSet<(u16, u16)>,
     colonies: Vec<Colony>,
     lost: Vec<LostColony>,
+    /// Empty lands whose people are gone, waiting to be found.
+    forgotten: Vec<ForgottenLand>,
+    /// Dead peoples already watched or found, so each is remembered only once.
+    noted: BTreeSet<u16>,
     subjects: Vec<Subject>,
     plagues: Vec<Plague>,
     /// Civs that learn faster until the given year, after meeting a stronger people.
@@ -103,6 +132,19 @@ impl VoyageState {
             hasher.u32(c.need);
             hasher.i32(c.since);
         }
+        for f in &self.forgotten {
+            hasher.u16(f.civ);
+            hasher.u16(f.town);
+            hasher.u16(f.seat);
+            hasher.u16(f.land);
+            hasher.bytes(&[f.culture]);
+            hasher.u16(f.faith);
+            hasher.f64(f.knowledge);
+            hasher.i32(f.since);
+        }
+        for &civ in &self.noted {
+            hasher.u16(civ);
+        }
         for s in &self.subjects {
             hasher.u16(s.child);
             hasher.u16(s.mother);
@@ -133,6 +175,16 @@ fn bit(land: u16) -> u64 {
     if land < 64 { 1 << land } else { 0 }
 }
 
+/// Distance as ships feel it: shorter with the current, longer against it. `toward` is the
+/// way they go, in map cells (east, south).
+fn sailed(distance: f64, current: (f64, f64), toward: (f64, f64)) -> f64 {
+    let ((east, north), (dx, dy)) = (current, toward);
+    let span = (dx * dx + dy * dy).sqrt().max(1.0);
+    // Map rows run south, so a step north is a negative dy.
+    let along = (dx * east - dy * north) / span;
+    distance * (1.0 - 0.25 * along)
+}
+
 impl History {
     /// Runs once, when the world is made.
     pub fn begin_voyages(&mut self) {}
@@ -141,11 +193,13 @@ impl History {
     pub fn sail_out(&mut self) {
         if self.year % 5 == 0 {
             self.learn_the_world();
+            self.forget_lands();
         }
         self.free_orphans();
         self.keep_the_peace();
         self.spread_plagues();
         if self.furthest < age::SAIL {
+            self.find_forgotten_lands();
             return;
         }
         for id in self.realms() {
@@ -158,6 +212,7 @@ impl History {
         self.lose_colonies();
         self.raise_colonies();
         self.find_lost_colonies();
+        self.find_forgotten_lands();
         self.restless_subjects();
     }
 
@@ -235,13 +290,27 @@ impl History {
             if !self.world.regions[region as usize].coast {
                 continue;
             }
-            let away = self.distance(from, region);
+            let away = self.sailing_distance(from, region);
             let entry = shores.entry(self.land_of(region)).or_insert((away, region));
             if away < entry.0 {
                 *entry = (away, region);
             }
         }
         shores
+    }
+
+    /// Distance as ships feel it: shorter with the current, longer against it.
+    fn sailing_distance(&self, from: u16, to: u16) -> f64 {
+        let (a, b) = (
+            &self.world.regions[from as usize],
+            &self.world.regions[to as usize],
+        );
+        let toward = (
+            crate::plates::across(f64::from(a.x), f64::from(b.x)),
+            f64::from(a.y) - f64::from(b.y),
+        );
+        let current = crate::worldgen::current(f64::from(a.x), f64::from(a.y));
+        sailed(self.distance(from, to), current, toward)
     }
 
     fn send_ships(&mut self, id: u16) {
@@ -296,7 +365,7 @@ impl History {
                     _ => format!("A fleet of *{name}* vanished beyond the horizon."),
                 };
                 self.log(event::EXPLORATION, &[id], home, false, text);
-                self.set_why(0, "the open sea was wider than they knew");
+                self.set_last_why(0, "the open sea was wider than they knew");
             }
             self.voyages.lost_ships += 1;
             return;
@@ -525,7 +594,7 @@ impl History {
             scramble || former != 0,
             text,
         );
-        self.set_why(
+        self.set_last_why(
             0,
             if scramble {
                 "the last free land was going fast"
@@ -639,7 +708,7 @@ impl History {
                 _ => format!("The colony of *{name}* spread to *{place}*."),
             };
             self.log(event::FOUNDING, &[mother], region, false, text);
-            self.set_why(0, "the colony had grown");
+            self.set_last_why(0, "the colony had grown");
         }
     }
 
@@ -716,7 +785,7 @@ impl History {
                 }
             };
             let event = self.log(event::POLITICS, &[mother], seat, false, text);
-            self.set_why(
+            self.set_last_why(
                 0,
                 if war {
                     "war closed the sea lanes"
@@ -777,7 +846,7 @@ impl History {
                 ),
             };
             let event = self.log(event::EXPLORATION, &[mother], seat, true, text);
-            self.set_why(0, "ships could cross again after the trouble");
+            self.set_last_why(0, "ships could cross again after the trouble");
             self.mark_key(mother, event);
             self.voyages.lost.remove(index);
             let year = self.year;
@@ -789,6 +858,248 @@ impl History {
                 need,
             });
         }
+    }
+
+    // ---- Forgotten lands ----
+
+    /// Old towns whose people died out and whose ground lies empty become forgotten
+    /// lands, one story per dead people.
+    fn forget_lands(&mut self) {
+        if self.voyages.forgotten.len() >= MAX_FORGOTTEN {
+            return;
+        }
+        for town in 1..self.settlements.len() {
+            if self.voyages.forgotten.len() >= MAX_FORGOTTEN {
+                break;
+            }
+            let ended = self.settlements[town].ended;
+            let civ = self.settlements[town].civ;
+            let seat = self.settlements[town].region;
+            let big = self.settlements[town].size >= size::VILLAGE;
+            let Some(ended) = ended else { continue };
+            if !big
+                || self.voyages.noted.contains(&civ)
+                || self.is_alive(civ)
+                || self.owner[seat as usize] != 0
+                || self.settled[seat as usize] != 0
+                || !self.empty_around(seat, 1)
+            {
+                continue;
+            }
+            let gone = self.civ(civ).ended.unwrap_or(ended).max(ended);
+            let culture = self.civ(civ).culture;
+            let faith = self.civ(civ).faith;
+            let knowledge = self.civ(civ).knowledge;
+            let land = self.land_of(seat);
+            self.voyages.noted.insert(civ);
+            self.voyages.forgotten.push(ForgottenLand {
+                civ,
+                town: u16::try_from(town).expect("ran out of settlement ids"),
+                seat,
+                land,
+                culture,
+                faith,
+                knowledge,
+                since: gone,
+            });
+        }
+    }
+
+    /// Whether no one owns or lives in any region this many steps from `seat`.
+    fn empty_around(&self, seat: u16, steps: usize) -> bool {
+        let mut near = vec![seat];
+        let mut start = 0;
+        for _ in 0..steps {
+            let end = near.len();
+            for index in start..end {
+                for &n in &self.world.regions[near[index] as usize].neighbors {
+                    if !near.contains(&n) {
+                        near.push(n);
+                    }
+                }
+            }
+            start = end;
+        }
+        near.iter()
+            .all(|&r| self.owner[r as usize] == 0 && self.settled[r as usize] == 0)
+    }
+
+    /// A realm that moves into a forgotten land, or reaches it from afar, finds it.
+    fn find_forgotten_lands(&mut self) {
+        let mut index = 0;
+        while index < self.voyages.forgotten.len() {
+            let (seat, since) = {
+                let f = &self.voyages.forgotten[index];
+                (f.seat, f.since)
+            };
+            let age = self.year - since;
+            let town = self.settled[seat as usize];
+            let taker = if self.owner[seat as usize] != 0 {
+                Some(self.owner[seat as usize])
+            } else if town != 0
+                && self.civ(self.settlements[town as usize].civ).stage > stage::TRIBE
+            {
+                Some(self.settlements[town as usize].civ)
+            } else {
+                None
+            };
+            // Someone has come back to the land.
+            if let Some(finder) = taker {
+                let found = self.voyages.forgotten.remove(index);
+                if age >= FORGOTTEN_YEARS && self.is_alive(finder) {
+                    self.find_forgotten_land(finder, found);
+                }
+                continue;
+            }
+            if town != 0 {
+                // A small people moved in quietly; the old land is lived in again.
+                self.voyages.forgotten.remove(index);
+                continue;
+            }
+            if age < FORGOTTEN_YEARS {
+                index += 1;
+                continue;
+            }
+            let Some(finder) = self.finder_for(seat) else {
+                index += 1;
+                continue;
+            };
+            if !self.dice.voyages.chance(FIND_CHANCE) {
+                index += 1;
+                continue;
+            }
+            let found = self.voyages.forgotten.remove(index);
+            self.find_forgotten_land(finder, found);
+        }
+    }
+
+    /// The realm best placed to reach a forgotten land: one whose land is near, else one
+    /// whose ships have already found that coast. Lowest id wins a tie.
+    fn finder_for(&self, seat: u16) -> Option<u16> {
+        if let Some(id) = self.realm_near(seat) {
+            return Some(id);
+        }
+        let land = self.land_of(seat);
+        self.realms().into_iter().find(|&id| {
+            let civ = self.civ(id);
+            civ.stage > stage::TRIBE
+                && civ.stability >= 0.3
+                && self
+                    .voyages
+                    .known
+                    .get(&id)
+                    .is_some_and(|mask| mask & bit(land) != 0)
+        })
+    }
+
+    /// The lowest-id realm holding land within a few steps of `seat`.
+    fn realm_near(&self, seat: u16) -> Option<u16> {
+        let mut near = vec![seat];
+        let mut start = 0;
+        let mut best: Option<u16> = None;
+        for _ in 0..3 {
+            let end = near.len();
+            for index in start..end {
+                let owner = self.owner[near[index] as usize];
+                let realm = owner != 0
+                    && self.is_alive(owner)
+                    && self.civ(owner).stage > stage::TRIBE
+                    && self.civ(owner).stability >= 0.3;
+                if realm && best.is_none_or(|id| owner < id) {
+                    best = Some(owner);
+                }
+                for &n in &self.world.regions[near[index] as usize].neighbors {
+                    if !near.contains(&n) {
+                        near.push(n);
+                    }
+                }
+            }
+            start = end;
+        }
+        best
+    }
+
+    fn find_forgotten_land(&mut self, finder: u16, found: ForgottenLand) {
+        let years = self.year - found.since;
+        if self.owner[found.seat as usize] == 0 {
+            self.give(found.seat, finder);
+        }
+        let claimed = self.claim_old_land(finder, found.seat, found.land);
+        // The old workshops teach something the finders had lost.
+        let ahead = found.knowledge - self.civ(finder).knowledge;
+        if ahead > 0.3 {
+            self.civ_mut(finder).knowledge += (ahead * 0.12).min(0.3);
+        }
+        // A shrine still standing may pass its faith to a realm with none.
+        let faith_kept = found.faith != 0
+            && self.civ(finder).faith == 0
+            && self
+                .faith
+                .faiths
+                .get(found.faith as usize)
+                .is_some_and(|faith| faith.ended_year.is_none());
+        if faith_kept {
+            self.civ_mut(finder).faith = found.faith;
+        }
+        let place = self.settlements[found.town as usize].name.clone();
+        if claimed > 0 && self.has_room(found.seat) {
+            let _ = self.found_settlement(finder, found.seat, size::VILLAGE, place.clone());
+        }
+        let name = self.civ(finder).name.clone();
+        let people = self.civ(found.civ).name.clone();
+        self.remember_lost_land(finder, found.civ, found.seat, place.clone(), years);
+        let text = match self.dice.voyages.below(4) {
+            0 => format!(
+                "*{name}* found *{place}*, empty for {years} years, and claimed the forgotten land."
+            ),
+            1 => format!("After {years} years, *{name}* settled the forgotten land of *{place}*."),
+            2 => format!(
+                "*{name}* reached *{place}* after {years} years, and found only walls of the *{people}*."
+            ),
+            _ => format!(
+                "After {years} years of forgetting, settlers of *{name}* raised *{place}* again."
+            ),
+        };
+        let event = self.log(event::EXPLORATION, &[finder], found.seat, true, text);
+        self.mark_key(finder, event);
+    }
+
+    /// Takes the old heart of a forgotten land and the free country around it.
+    fn claim_old_land(&mut self, finder: u16, seat: u16, land: u16) -> usize {
+        let mut claimed = 0;
+        let mut near = vec![seat];
+        let mut seen = vec![seat];
+        let mut start = 0;
+        for _ in 0..2 {
+            let end = near.len();
+            for index in start..end {
+                let region = near[index];
+                if self.land_of(region) != land {
+                    continue;
+                }
+                let owner = self.owner[region as usize];
+                let free = owner == 0 && self.settled[region as usize] == 0;
+                if free {
+                    self.people[region as usize] = self.people[region as usize].max(30.0);
+                    self.give(region, finder);
+                    claimed += 1;
+                } else if owner != finder {
+                    continue;
+                }
+                let next = self.world.regions[region as usize].neighbors.clone();
+                for n in next {
+                    if !seen.contains(&n) {
+                        seen.push(n);
+                        near.push(n);
+                    }
+                }
+                if claimed >= CLAIMED_REGIONS {
+                    return claimed;
+                }
+            }
+            start = end;
+        }
+        claimed
     }
 
     /// A colony large and far enough becomes a realm of its own, under its mother.
@@ -882,7 +1193,7 @@ impl History {
             _ => format!("*{old}* gave its colonists at *{place}* a realm of their own: *{new}*."),
         };
         let event = self.log(event::FOUNDING, &[child, mother], seat, true, text);
-        self.set_why(0, "the colony had grown large enough to govern");
+        self.set_last_why(0, "the colony had grown large enough to govern");
         self.mark_key(child, event);
         true
     }
@@ -962,7 +1273,7 @@ impl History {
             vec![child]
         };
         let event = self.log(event::POLITICS, &involved, home, true, text);
-        self.set_why(
+        self.set_last_why(
             0,
             if !self.is_alive(mother) {
                 "the mother realm was gone"
@@ -1041,5 +1352,22 @@ impl History {
                 self.set_status(key, status::TRADE);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sailed;
+
+    #[test]
+    fn ships_feel_the_current() {
+        let east = (1.0, 0.0);
+        assert!(sailed(100.0, east, (10.0, 0.0)) < 100.0);
+        assert!(sailed(100.0, east, (-10.0, 0.0)) > 100.0);
+        assert_eq!(sailed(100.0, east, (0.0, 10.0)), 100.0);
+        let north = (0.0, 1.0);
+        // North is up the map, so a step north is a negative dy.
+        assert!(sailed(100.0, north, (0.0, -10.0)) < 100.0);
+        assert!(sailed(100.0, north, (0.0, 10.0)) > 100.0);
     }
 }

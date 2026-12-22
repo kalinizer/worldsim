@@ -1205,7 +1205,7 @@ impl History {
         self.genius.events += 1;
         self.genius.majors += u32::from(major);
         let event = self.log(ev, civs, region, major, text);
-        self.set_why(0, why);
+        self.set_last_why(0, why);
         Some(event)
     }
 
@@ -1403,18 +1403,15 @@ impl History {
         let first = self.dice.genius.below(GOLDEN_START.len() as u32) as usize;
         for step in 0..GOLDEN_START.len() {
             let text = words.fill(GOLDEN_START[(first + step) % GOLDEN_START.len()], true);
-            if let Some(event) = self.genius_say(
-                event::CULTURE,
-                &[id],
-                region,
-                Weight::Major,
-                text,
-                if traders {
-                    "a long peace and busy trade with many partners"
-                } else {
-                    "peace at home, full granaries and a wise court"
-                },
-            ) {
+            // 0331: a golden age ripened by trade says so.
+            let why = if traders {
+                "a long peace and busy trade with many partners"
+            } else {
+                "peace at home, full granaries and a wise court"
+            };
+            if let Some(event) =
+                self.genius_say(event::CULTURE, &[id], region, Weight::Major, text, why)
+            {
                 self.mark_key(id, event);
                 self.civ_mut(id).golden_until = year + length;
                 self.genius.golden.push(Golden {

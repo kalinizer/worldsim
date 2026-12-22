@@ -8,7 +8,7 @@ use crate::{
     effects::Effect,
     hash::StateHasher,
     history::{History, trace},
-    worldgen::FLAG_COAST,
+    worldgen::{FLAG_COAST, current_warmth},
 };
 
 /// Which pollution events have been told, as bits.
@@ -22,6 +22,8 @@ mod told {
 /// Local temperature below which cold eras freeze a region, and where it thaws.
 const FREEZE: f64 = -0.55;
 const THAW: f64 = -0.40;
+/// How much a fully warm current lifts a coast's temperature and eases the cold.
+const COAST_WARMTH: f64 = 0.3;
 /// Weight of each age in the dirt it makes. The space age cleans up.
 const DIRT: [f64; 8] = [0.0, 0.0, 0.0, 0.0, 0.6, 1.0, 0.9, 0.12];
 /// Warming per year per unit of dirt, and the share the air gives back each year.
@@ -146,6 +148,15 @@ impl History {
         };
     }
 
+    /// How the current off a coast warms or cools it, -0.6 to 0.6, or 0 inland.
+    fn coast_current(&self, region: u16) -> f64 {
+        let land = &self.world.regions[region as usize];
+        if !land.coast {
+            return 0.0;
+        }
+        current_warmth(f64::from(land.x), f64::from(land.y))
+    }
+
     /// 0 for warm lowlands to 1 for the poles: how much cold hurts a region.
     fn chill(&self, region: u16) -> f64 {
         let land = &self.world.regions[region as usize];
@@ -157,7 +168,8 @@ impl History {
             biome::DESERT => 0.0,
             _ => 0.12,
         };
-        polar.clamp(0.0, 1.0).max(biome)
+        (polar.clamp(0.0, 1.0).max(biome) - COAST_WARMTH * self.coast_current(region))
+            .clamp(0.0, 1.0)
     }
 
     /// 0 at the equator to 1 at the poles.
@@ -513,7 +525,7 @@ impl History {
         };
         let major = matches!(new, climate_era::ICE_AGE | climate_era::OVERHEATED);
         let id = self.log(event::DISASTER, &[civ], home, major, text);
-        self.set_why(
+        self.set_last_why(
             0,
             match new {
                 climate_era::ICE_AGE => "the world's long cold cycle deepened",
@@ -577,7 +589,7 @@ impl History {
                 ),
             };
             self.log(event::DISASTER, &[first], home, true, text);
-            self.set_why(0, "the smoke of industry had begun to warm the air");
+            self.set_last_why(0, "the smoke of industry had begun to warm the air");
         } else if flags & told::HARVEST == 0 && warming > 1.0 {
             self.weather.told |= told::HARVEST;
             let text = match pick {
@@ -588,7 +600,7 @@ impl History {
                 ),
             };
             self.log(event::DISASTER, &[first], home, false, text);
-            self.set_why(0, "a world grown warmer by its factories");
+            self.set_last_why(0, "a world grown warmer by its factories");
         } else if flags & told::TREATY == 0 && warming > 1.3 {
             self.weather.told |= told::TREATY;
             let text = match civs.get(1) {
@@ -599,7 +611,7 @@ impl History {
                 None => format!("*{name}* passed a law to cut the smoke of its industry."),
             };
             self.log(event::DISASTER, &[first], home, true, text);
-            self.set_why(0, "harvests lost to a warming world");
+            self.set_last_why(0, "harvests lost to a warming world");
         } else if flags & told::TREATY != 0
             && flags & told::TURN == 0
             && warming < before
@@ -614,9 +626,24 @@ impl History {
                 ),
             };
             let id = self.log(event::DISASTER, &[first], home, true, text);
-            self.set_why(0, "cleaner power after the smoke treaty");
+            self.set_last_why(0, "cleaner power after the smoke treaty");
             self.mark_epoch(id);
         }
+    }
+
+    /// The local temperature of a region, before the era's freeze or thaw mark. Latitude and
+    /// height chill it; the current off a coast warms or cools it.
+    fn local_temperature(&self, region: u16) -> f64 {
+        let mut local = 1.07 - 1.16 * self.latitude(region)
+            + 0.45 * self.climate.temperature
+            + COAST_WARMTH * self.coast_current(region);
+        if matches!(
+            self.world.regions[region as usize].biome,
+            biome::MOUNTAIN | biome::SNOW
+        ) {
+            local -= 0.15;
+        }
+        local
     }
 
     /// FROZEN in cold eras for the coldest land; FLOODED for low coasts when it is hot.
@@ -625,13 +652,7 @@ impl History {
         let cold_era = matches!(era, climate_era::COLD | climate_era::ICE_AGE);
         for region in 1..self.owner.len() as u16 {
             let was = self.has_state(region, land_state::FROZEN);
-            let mut local = 1.07 - 1.16 * self.latitude(region) + 0.45 * t;
-            if matches!(
-                self.world.regions[region as usize].biome,
-                biome::MOUNTAIN | biome::SNOW
-            ) {
-                local -= 0.15;
-            }
+            let local = self.local_temperature(region);
             let frozen = cold_era && local < if was { THAW + FREEZE + 0.55 } else { FREEZE };
             if frozen != was {
                 self.set_state(region, land_state::FROZEN, frozen);
@@ -707,7 +728,7 @@ impl History {
             (false, _) => format!("Families fled the drowned shore of *{town}* in *{name}*."),
         };
         self.log(event::DISASTER, &[civ], region, false, text);
-        self.set_why(0, "seas rising as the world warmed");
+        self.set_last_why(0, "seas rising as the world warmed");
     }
 
     /// Starts, carries and ends little ice ages that chill one band of latitude.
@@ -861,5 +882,76 @@ impl History {
             self.droughts_logged
                 .push((center, self.year + i32::from(length), drought));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        names::Namer,
+        rng::{Rng, Stream},
+        worldgen::World,
+    };
+
+    fn history(seed: u32) -> History {
+        let mut namer = Namer::new(Rng::new(seed, Stream::Names));
+        namer.world();
+        let world = World::generate(&mut Rng::new(seed, Stream::Terrain), &mut namer);
+        History::new(seed, world, namer)
+    }
+
+    /// Coasts reached by water from the equator are warmer than coasts reached from the pole.
+    #[test]
+    fn currents_warm_and_cool_coasts() {
+        let (mut warm, mut cold, mut pairs) = (0, 0, 0);
+        for seed in [3, 11, 42] {
+            let history = history(seed);
+            // Latitude, warmth, local temperature and biome of every coast.
+            let mut coasts: Vec<(f64, f64, f64, u8)> = Vec::new();
+            for region in 1..history.owner.len() as u16 {
+                let here = &history.world.regions[region as usize];
+                if !here.coast {
+                    assert_eq!(history.coast_current(region), 0.0, "seed {seed}");
+                    continue;
+                }
+                let warmth = history.coast_current(region);
+                assert_eq!(
+                    warmth,
+                    current_warmth(f64::from(here.x), f64::from(here.y)),
+                    "seed {seed}"
+                );
+                warm += usize::from(warmth > 0.05);
+                cold += usize::from(warmth < -0.05);
+                coasts.push((
+                    history.latitude(region),
+                    warmth,
+                    history.local_temperature(region),
+                    here.biome,
+                ));
+            }
+            // Near the same latitude and on the same kind of ground, a coast fed from
+            // the equator is warmer than one fed from the pole.
+            for &(lat, warmth, temperature, biome) in &coasts {
+                if warmth <= 0.05 {
+                    continue;
+                }
+                let other = coasts
+                    .iter()
+                    .filter(|c| c.1 <= -0.05 && (c.0 - lat).abs() <= 0.05 && c.3 == biome)
+                    .min_by(|a, b| a.1.total_cmp(&b.1));
+                if let Some(&(_, cold_warmth, cold_temperature, _)) = other {
+                    assert!(warmth > cold_warmth, "seed {seed}");
+                    assert!(
+                        temperature > cold_temperature,
+                        "seed {seed}: warm {temperature:.3} vs cold {cold_temperature:.3} near {lat:.2}"
+                    );
+                    pairs += 1;
+                }
+            }
+        }
+        assert!(warm >= 20, "warm coasts: {warm}");
+        assert!(cold >= 20, "cold coasts: {cold}");
+        assert!(pairs >= 3, "matched pairs: {pairs}");
     }
 }

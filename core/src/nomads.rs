@@ -576,7 +576,7 @@ impl History {
         let mut named = vec![lead];
         named.extend(&kin);
         let event = self.log(event::POLITICS, &named, home, true, text);
-        self.set_why(0, "a strong khan brought the clans together");
+        self.set_last_why(0, "a strong khan brought the clans together");
         self.mark_key(lead, event);
     }
 
@@ -816,7 +816,7 @@ impl History {
     ) {
         if let Some(text) = self.pick_text(&texts) {
             self.log(kind, civs, region, major, text);
-            self.set_why(0, why);
+            self.set_last_why(0, why);
         }
     }
 

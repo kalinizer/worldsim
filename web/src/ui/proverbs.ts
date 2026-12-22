@@ -1,5 +1,16 @@
 /** Proverbs for each culture, made from templates and that culture's everyday things. Pure and deterministic. */
 
+/** What the adapter needs to know about a realm: its id, and its leading people. */
+export interface ProverbRealm {
+  readonly id: number;
+  readonly folk: number;
+}
+
+/** What the adapter needs to know about a people: the culture it belongs to. */
+export interface ProverbFolk {
+  readonly culture: number;
+}
+
 interface Slots {
   readonly food: string;
   readonly drink: string;
@@ -343,4 +354,35 @@ export function proverbsOf(culture: number, count: number = Number.POSITIVE_INFI
   const list = FILLED[cultureRow(culture)]!;
   const limit = Number.isFinite(count) ? Math.max(0, Math.min(list.length, Math.trunc(count))) : list.length;
   return list.slice(0, limit);
+}
+
+/**
+ * The culture a realm speaks with: the culture of its leading people, or, when the
+ * record does not say yet, a stable pick by realm id (the same mixer as `hash`).
+ */
+export function realmCulture(civ: ProverbRealm, folks: ReadonlyMap<number, ProverbFolk>): number {
+  const folk = folks.get(civ.folk);
+  if (folk) return cultureRow(folk.culture);
+  return cultureRow(hash(0, civ.id));
+}
+
+/** A few of a realm's proverbs, chosen only by the realm's id so the lines stay put as years pass. */
+export function realmProverbs(civ: ProverbRealm, folks: ReadonlyMap<number, ProverbFolk>, count = 3): string[] {
+  const culture = realmCulture(civ, folks);
+  const total = proverbCount(culture);
+  const wanted = Math.max(1, Math.min(total, Math.trunc(count) || 0));
+  const picked: string[] = [];
+  const start = Math.abs(Math.trunc(civ.id)) || 0;
+  for (let step = 0; step < total && picked.length < wanted; step++) {
+    const line = proverbAt(culture, start * 7 + step * 3);
+    if (!picked.includes(line)) picked.push(line);
+  }
+  // A short table could step through fewer lines than asked; fill the rest in template order.
+  if (picked.length < wanted) {
+    for (const line of proverbsOf(culture)) {
+      if (picked.length >= wanted) break;
+      if (!picked.includes(line)) picked.push(line);
+    }
+  }
+  return picked;
 }

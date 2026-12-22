@@ -6,6 +6,7 @@ import { mascotIcon, mascotOf } from "./mascots";
 import { CIV_COLORS } from "../map/palette";
 import { formatYear } from "../year";
 import { TRADITIONS } from "../map/deep/traditions";
+import { realmCulture, realmProverbs } from "./proverbs";
 import { dot, element, make, refill } from "./dom";
 import { formatWealth, lifespan, ordinal, subjectsOf, blocsOf, wealthOf } from "./facts";
 import { banner, sparkline } from "./icons";
@@ -93,7 +94,23 @@ export class CivPanel {
       civ.endedYear === null
         ? `${AGES[civ.age]} Age · ${detail.trend[0]!.toUpperCase()}${detail.trend.slice(1)}${civ.golden ? " · Golden age" : ""}`
         : `Ended ${formatYear(civ.endedYear)}`;
-    refill(this.#body, this.#stats(civ, detail), ...this.#spiral(civ.id), ...this.#troubles(detail), ...this.#enemies(civ.id), ...this.#people(civ, detail), ...this.#population(civ, detail), ...this.#weariness(civ, detail), ...this.#treasury(civ, detail), ...this.#grain(civ, detail), ...this.#learning(civ), ...this.#politics(civ), ...this.#events(civ, detail), ...this.#relations(detail));
+    refill(
+      this.#body,
+      this.#stats(civ, detail),
+      ...this.#spiral(civ.id),
+      ...this.#troubles(detail),
+      ...this.#enemies(civ.id),
+      ...this.#people(civ, detail),
+      ...this.#sayings(civ),
+      ...this.#population(civ, detail),
+      ...this.#weariness(civ, detail),
+      ...this.#treasury(civ, detail),
+      ...this.#grain(civ, detail),
+      ...this.#learning(civ),
+      ...this.#politics(civ),
+      ...this.#events(civ, detail),
+      ...this.#relations(detail),
+    );
   }
 
   #stats(civ: Civ, detail: CivDetail): HTMLElement {
@@ -227,6 +244,32 @@ export class CivPanel {
     if (detail.imports?.length) row("Buys", detail.imports.join(", "));
     if (detail.court?.length) row("Court", detail.court.join(", "));
     return rows.length ? [make("dl", { class: "facts" }, ...rows)] : [];
+  }
+
+  /** A few proverbs of the realm's culture, chosen from the templates by its id alone. */
+  #sayings(civ: Civ): HTMLElement[] {
+    const folk = this.#store.folks.get(civ.folk);
+    const lines = realmProverbs(civ, this.#store.folks, 3);
+    if (lines.length === 0) return [];
+    const culture = TRADITIONS[realmCulture(civ, this.#store.folks)]?.name ?? "";
+    // Serif, slightly indented lines, like the "As they tell it" sayings under key events.
+    const items = lines.map((line) => {
+      const item = make("li", {}, line);
+      item.style.setProperty("font", "italic 400 16px/22px var(--serif)");
+      item.style.setProperty("color", "var(--text-secondary)");
+      return item;
+    });
+    const list = make("ul", { class: "proverbs", "aria-label": "Proverbs of this people" }, ...items);
+    list.style.setProperty("display", "grid");
+    list.style.setProperty("gap", "6px");
+    list.style.setProperty("margin", "0 0 4px");
+    list.style.setProperty("padding", "0 0 0 12px");
+    list.style.setProperty("border-left", "2px solid var(--brass)");
+    return [
+      heading("Proverbs", make("span", { class: "caption brass" }, culture)),
+      list,
+      folk ? make("p", { class: "caption" }, `Sayings of the ${folk.name}.`) : null,
+    ].filter((part): part is HTMLElement => part !== null);
   }
 
   /** One value per decade, plus today's number so it agrees with the one above. */

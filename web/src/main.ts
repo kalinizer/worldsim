@@ -2,10 +2,12 @@ import type { FromWorker, HistoryEvent, Lands, Settlement, ToWorker, WorldInfo }
 import { ARROW_STEP, arrowPan, keyZoom } from "./ui/arrow-keys";
 import { SidePanels, type Feature, type Place, type View, type World } from "./feature";
 import { FEATURES } from "./features";
+import { isAccessibilityShortcut } from "./features/accessibility-settings";
 import { loadMapFonts } from "./fonts";
 import { GodLink } from "./god-link";
 import { takeLoad } from "./god-saves";
 import { MapView, type MapMode } from "./map/view";
+import { idSource, Requests } from "./requests";
 import { freshHistorySeed, readSeed, seedsText } from "./seed";
 import { seedWords } from "./seed-words";
 import { readSettings, setRequested } from "./settings";
@@ -21,6 +23,7 @@ import { plural } from "./ui/text";
 import { Ticker } from "./ui/ticker";
 import { Tooltip } from "./ui/tooltip";
 import { setUpWorldBadge, showClimate } from "./ui/world-badge";
+import { showAccessibilitySettings } from "./ui/world-settings";
 import { splitYear } from "./year";
 import { PageHistory, type Page, type PageKind } from "./ui/page-history";
 
@@ -132,12 +135,33 @@ function markOpen(): void {
   document.body.classList.toggle("civ-open", selected !== 0 || sidePanels.isOpen);
 }
 
-const civRequests = new Map<number, (detail: Extract<FromWorker, { kind: "civ" }>["detail"]) => void>();
 /** Requests of features count from here, so they never look like the civ panel's own. */
-let featureRequestId = 1_000_000_000;
-const cityRequests = new Map<number, (detail: Extract<FromWorker, { kind: "city" }>["detail"]) => void>();
-const tiesRequests = new Map<number, (ties: Extract<FromWorker, { kind: "ties" }>["ties"]) => void>();
-const goodsRequests = new Map<number, (goods: string[]) => void>();
+const featureRequestIds = idSource(1_000_000_001);
+type CivDetail = Extract<FromWorker, { kind: "civ" }>["detail"];
+type CityDetail = Extract<FromWorker, { kind: "city" }>["detail"];
+const civRequests = new Requests<CivDetail>((requestId, id) => send({ kind: "getCiv", requestId, id }), featureRequestIds);
+const cityRequests = new Requests<CityDetail>((requestId, id) => send({ kind: "getCity", requestId, id }), featureRequestIds);
+type Ties = Extract<FromWorker, { kind: "ties" }>["ties"];
+const tiesRequests = new Requests<Ties>((requestId, id) => send({ kind: "getTies", requestId, id }), featureRequestIds);
+// 0160: what a region yields.
+const goodsRequests = new Requests<string[]>((requestId, region) => send({ kind: "getRegionGoods", requestId, region }), featureRequestIds);
+
+/**
+ * A request the worker may never answer, or answers about another realm than
+ * the one asked for, resolves null. Callers draw no detail instead of hanging.
+ */
+function nested<T extends { id: number } | null>(request: Promise<T>, id: number): Promise<T | null> {
+  return request.catch(() => null).then((detail) => (detail && detail.id === id ? detail : null));
+}
+
+/** Rejects every pending detail and god request once the worker cannot answer them. */
+function dropRequests(reason: string): void {
+  civRequests.fail(reason);
+  cityRequests.fail(reason);
+  tiesRequests.fail(reason);
+  goodsRequests.fail(reason);
+  god?.fail(reason);
+}
 
 function addTool(label: string, key: string, path: string, press: () => void): HTMLButtonElement {
   const button = make("button", { type: "button", title: key ? `${label} (${key})` : label, "aria-label": label, "aria-pressed": "false" });
@@ -195,26 +219,10 @@ function startFeatures(message: Ready, view: MapView): void {
       element("looking").hidden = moment === null;
       drawMap();
     },
-    askCity: (id) =>
-      new Promise((resolve) => {
-        cityRequests.set(++requestId, resolve);
-        send({ kind: "getCity", requestId, id });
-      }),
-    askCiv: (id) =>
-      new Promise((resolve) => {
-        civRequests.set(++featureRequestId, resolve);
-        send({ kind: "getCiv", requestId: featureRequestId, id });
-      }),
-    askTies: (id) =>
-      new Promise((resolve) => {
-        tiesRequests.set(++featureRequestId, resolve);
-        send({ kind: "getTies", requestId: featureRequestId, id });
-      }),
-    askRegionGoods: (region) =>
-      new Promise((resolve) => {
-        goodsRequests.set(++featureRequestId, resolve);
-        send({ kind: "getRegionGoods", requestId: featureRequestId, region });
-      }),
+    askCity: (id) => nested(cityRequests.ask(id), id),
+    askCiv: (id) => nested(civRequests.ask(id), id),
+    askTies: (id) => tiesRequests.ask(id).catch(() => null),
+    askRegionGoods: (region) => goodsRequests.ask(region).catch(() => []),
     god: god!,
     loaded,
     pickPlace,
@@ -517,29 +525,31 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
       showFrame(message);
       break;
     case "civ":
-      if (civRequests.has(message.requestId)) {
-        civRequests.get(message.requestId)?.(message.detail);
-        civRequests.delete(message.requestId);
-      } else showDetail(message);
+      if (!civRequests.answer(message.requestId, message.detail)) showDetail(message);
       break;
     case "city":
-      cityRequests.get(message.requestId)?.(message.detail);
-      cityRequests.delete(message.requestId);
+      cityRequests.answer(message.requestId, message.detail);
       break;
     case "ties":
-      tiesRequests.get(message.requestId)?.(message.ties);
-      tiesRequests.delete(message.requestId);
+      tiesRequests.answer(message.requestId, message.ties);
       break;
     case "regionGoods":
-      goodsRequests.get(message.requestId)?.(message.goods);
-      goodsRequests.delete(message.requestId);
+      goodsRequests.answer(message.requestId, message.goods);
       break;
     case "error":
+      dropRequests(message.message || "The core reported an error.");
       showError(message.message);
       break;
   }
 };
-worker.onerror = (event) => showError(event.message || "The simulation worker stopped.");
+worker.onerror = (event) => {
+  const message = event.message || "The simulation worker stopped.";
+  dropRequests(message);
+  showError(message);
+};
+// A worker that fails to load or is replaced never gets as far as reporting an error message.
+worker.addEventListener("error", () => dropRequests("The simulation worker failed."));
+worker.addEventListener("messageerror", () => dropRequests("The simulation worker sent an unreadable message."));
 
 // ---- Controls ----
 
@@ -560,8 +570,13 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-m
 const shortcuts = new ShortcutsPanel();
 
 window.addEventListener("keydown", (event) => {
-  if (event.ctrlKey || event.altKey || event.metaKey) return;
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+  if (!typing && isAccessibilityShortcut(event)) {
+    event.preventDefault();
+    showAccessibilitySettings();
+    return;
+  }
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === "Escape") {
     if (event.defaultPrevented) return;
     if (shortcuts.isOpen) shortcuts.close();
@@ -599,5 +614,5 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
-setUpWorldBadge(seed, settings);
+setUpWorldBadge({ seed, settings });
 send(loaded ? { kind: "init", seed, settings, past: { year: loaded.year, acts: loaded.acts } } : { kind: "init", seed, settings });

@@ -197,6 +197,8 @@ impl History {
         }
         aim -= (f64::from(pact.border) / 60.0).min(0.25);
         aim += self.leaning(key.0, key.1);
+        // An old feud poisons even a quiet border.
+        aim -= 0.3 * self.rivalry_heat(key.0, key.1);
         let change = 0.02 * (aim - pact.warmth) + self.dice.diplomacy.range(-0.045, 0.045);
         let (warmth, now) = ((pact.warmth + change).clamp(-1.0, 1.0), pact.status);
         let in_touch = pact.border > 0;
@@ -264,9 +266,7 @@ impl History {
         let text = match roll {
             0 => format!("*{a}* and *{b}* signed a non-aggression pact."),
             1 => format!("*{a}* and *{b}* signed a non-aggression pact for {term} years."),
-            _ => format!(
-                "Envoys of *{a}* and *{b}* drew up a non-aggression pact between their realms."
-            ),
+            _ => format!("*{a}* and *{b}* drew up a non-aggression pact between their realms."),
         };
         // Long realm names would push the line past 120 characters and cut it short.
         let text = fits_or(text, || {

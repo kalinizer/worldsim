@@ -184,3 +184,120 @@ export function blurSpeed(settings: Pick<AccessibilitySettings, "pauseOnBlur">, 
   if (!focused) return speed !== 0 ? { speed: 0, held: speed } : { speed: null, held };
   return held !== null && speed === 0 ? { speed: held, held: null } : { speed: null, held: null };
 }
+
+// ---- Wiring the settings into the page ----
+
+/** The parts of the document root that the settings touch. */
+export interface SettingsRoot {
+  setAttribute(name: string, value: string): void;
+  style: { setProperty(name: string, value: string): void; removeProperty(name: string): void };
+}
+
+/** The name of the attribute that tells CSS whether motion is actually reduced. */
+export const REDUCED_MOTION_ATTRIBUTE = "data-reduced-motion-effective";
+
+/** True when the system asks for less motion. A page without matchMedia says no. */
+export function systemPrefersReducedMotion(): boolean {
+  return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * Writes the chosen settings to the page root as data attributes and CSS variables.
+ * Variables left over from an earlier choice are removed, so only what is on is written.
+ */
+export function applyAccessibilitySettings(root: SettingsRoot, settings: AccessibilitySettings): void {
+  const clean = cleanAccessibilitySettings(settings);
+  for (const [name, value] of Object.entries(rootAttributes(clean))) root.setAttribute(name, value);
+  const vars = cssVariables(clean);
+  for (const name of ["--ui-text-scale", ...Object.keys(HIGH_CONTRAST_TOKENS), "--chronicle-font"]) {
+    const value = vars[name];
+    if (value === undefined) root.style.removeProperty(name);
+    else root.style.setProperty(name, value);
+  }
+  // CSS cannot read the saved motion choice, so the combined answer goes on the root too.
+  root.setAttribute(REDUCED_MOTION_ATTRIBUTE, String(reducesMotion(clean, systemPrefersReducedMotion())));
+}
+
+/** The setting one control in the accessibility form changes. */
+export type AccessibilityChoice = keyof AccessibilitySettings;
+
+/**
+ * What one activation of a control does: text size and motion step through their lists,
+ * the two switches flip. Everything else stays as it was.
+ */
+export function changeAccessibilitySettings(settings: AccessibilitySettings, name: AccessibilityChoice): AccessibilitySettings {
+  const clean = cleanAccessibilitySettings(settings);
+  switch (name) {
+    case "textSize":
+      return { ...clean, textSize: nextTextSize(clean.textSize) };
+    case "motion":
+      return { ...clean, motion: nextMotion(clean.motion) };
+    case "highContrast":
+      return { ...clean, highContrast: !clean.highContrast };
+    case "dyslexiaFont":
+      return { ...clean, dyslexiaFont: !clean.dyslexiaFont };
+    case "panels":
+      return { ...clean, panels: PANEL_OPACITIES[(PANEL_OPACITIES.indexOf(clean.panels) + 1) % PANEL_OPACITIES.length]! };
+    case "bigCursor":
+      return { ...clean, bigCursor: !clean.bigCursor };
+    case "pauseOnBlur":
+      return { ...clean, pauseOnBlur: !clean.pauseOnBlur };
+    case "autoSpeed":
+      return { ...clean, autoSpeed: !clean.autoSpeed };
+  }
+}
+
+/** The short text beside a control: the option's name for the lists, On or Off for the switches. */
+export function choiceLabel(settings: AccessibilitySettings, name: AccessibilityChoice): string {
+  const clean = cleanAccessibilitySettings(settings);
+  switch (name) {
+    case "textSize":
+      return TEXT_SIZE_LABEL[clean.textSize];
+    case "motion":
+      return MOTION_LABEL[clean.motion];
+    case "highContrast":
+      return clean.highContrast ? "On" : "Off";
+    case "dyslexiaFont":
+      return clean.dyslexiaFont ? "On" : "Off";
+    case "panels":
+      return PANEL_OPACITY_LABEL[clean.panels];
+    case "bigCursor":
+      return clean.bigCursor ? "On" : "Off";
+    case "pauseOnBlur":
+      return clean.pauseOnBlur ? "On" : "Off";
+    case "autoSpeed":
+      return clean.autoSpeed ? "On" : "Off";
+  }
+}
+
+/** The names of the controls, in the order they are shown. */
+export const ACCESSIBILITY_CHOICES: readonly AccessibilityChoice[] = ["textSize", "highContrast", "motion", "dyslexiaFont"];
+
+/** What each control is called to a reader. */
+export const ACCESSIBILITY_CHOICE_LABEL: Readonly<Record<AccessibilityChoice, string>> = {
+  textSize: "Text size",
+  highContrast: "High contrast",
+  motion: "Motion",
+  dyslexiaFont: "Dyslexia-friendly chronicle font",
+  panels: "Panels",
+  bigCursor: "Big cursor",
+  pauseOnBlur: "Pause when the window is in the background",
+  autoSpeed: "Speed follows the age",
+};
+
+/** The name a screen reader reads for a control: its label and its current choice. */
+export function choiceAriaLabel(settings: AccessibilitySettings, name: AccessibilityChoice): string {
+  const how = name === "textSize" || name === "motion" || name === "panels" ? "Change" : "Switch";
+  return `${ACCESSIBILITY_CHOICE_LABEL[name]}: ${choiceLabel(settings, name)}. ${how}`;
+}
+
+/** The page shortcut, written for people. Alt keeps it apart from the single-letter map keys. */
+export const ACCESSIBILITY_SHORTCUT = "Alt+A";
+
+/** True for Alt+A, which opens the accessibility controls. Ctrl and Meta are left to the browser. */
+export function isAccessibilityShortcut(
+  event: Pick<KeyboardEvent, "key" | "code" | "altKey" | "ctrlKey" | "metaKey">,
+): boolean {
+  // The code keeps the shortcut working where Alt changes the letter, as Option+A does on a Mac.
+  return event.altKey && !event.ctrlKey && !event.metaKey && (event.code === "KeyA" || event.key.toLowerCase() === "a");
+}

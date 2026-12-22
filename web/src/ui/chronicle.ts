@@ -1,20 +1,75 @@
-import type { HistoryEvent } from "../contract";
+import type { HistoryEvent, WorldInfo } from "../contract";
 import { nextReading, type Reading, readingClasses, readingLabel } from "./reading-logic";
 import { EVENT_COLORS } from "../map/palette";
 import type { Store } from "../store";
 import { centuryOf, formatCentury, formatYear } from "../year";
 import { centuryStart, emptyTally, headlineOf, tallyEvent, voiceLine, voiceOf, type Tally } from "./chronicle-voice";
 import { BIG_EVENTS, firstMet, matches, type Filter } from "./chronicle-filter";
+import { chronicleFile, lineText, saveFile, type BookDetails, type ExportFormat } from "./chronicle-export";
 import { dot, element, make, refill } from "./dom";
 import { eventIcon, pinIcon } from "./icons";
 import { EVENT_TYPES, civColor, eventText, plural } from "./text";
-import { chronicleText, lineText } from "./chronicle-export";
 import { whyLine } from "./why";
 import { Bookmarks } from "./chronicle-bookmarks";
 
 /** Rows added at a time while scrolling. */
 const PAGE = 100;
 const CIV_CHIPS = 5;
+
+/** The world's name and seed as the world badge shows them (`main.ts` fills the badge before the chronicle is built). */
+function worldFromBadge(): Pick<WorldInfo, "name" | "seed"> {
+  const name = element("world-name").textContent?.trim() ?? "";
+  const seed = Number(element("seed").textContent?.replace(/\D+/g, "") ?? "");
+  return { name, seed: Number.isFinite(seed) ? seed : 0 };
+}
+
+/** One export choice: the format it saves and how it reads in the menu. */
+interface ExportChoice {
+  readonly format: ExportFormat;
+  readonly label: string;
+  readonly note: string;
+}
+
+/** Sets the few inline styles an element needs, from a plain map so the call site stays readable. */
+function style(el: HTMLElement, values: Readonly<Record<string, string>>): void {
+  for (const [name, value] of Object.entries(values)) el.style.setProperty(name, value);
+}
+
+/** The menu borrows the existing panel look: palette variables only, no new colors. */
+const MENU_STYLE: Readonly<Record<string, string>> = {
+  position: "absolute",
+  top: "100%",
+  right: "0",
+  "z-index": "40",
+  display: "grid",
+  gap: "2px",
+  "min-width": "220px",
+  "margin-top": "6px",
+  padding: "4px",
+  border: "1px solid var(--border)",
+  "border-radius": "10px",
+  background: "var(--surface)",
+  "box-shadow": "0 12px 32px rgb(0 0 0 / 35%)",
+};
+
+const ITEM_STYLE: Readonly<Record<string, string>> = {
+  display: "grid",
+  gap: "2px",
+  padding: "6px 10px",
+  border: "0",
+  "border-radius": "8px",
+  background: "none",
+  color: "var(--text-primary)",
+  font: "inherit",
+  "text-align": "left",
+  cursor: "pointer",
+};
+
+/** The export button offers plain text first, as it always did, then the Markdown book. */
+const EXPORT_CHOICES: readonly ExportChoice[] = [
+  { format: "text", label: "Plain text", note: "One line per event." },
+  { format: "markdown", label: "Markdown", note: "A book, chapter by century." },
+];
 
 interface Century {
   section: HTMLElement;
@@ -32,6 +87,7 @@ export class Chronicle {
   readonly #scroll = element("chronicle-scroll");
   readonly #search = element<HTMLInputElement>("search");
   readonly #sort = element<HTMLButtonElement>("sort");
+  readonly #exportButton = element<HTMLButtonElement>("export-log");
   readonly #store: Store;
   readonly #places: readonly string[];
   readonly #jump: (event: HistoryEvent) => void;
@@ -50,6 +106,7 @@ export class Chronicle {
   #chips = "";
   #picked = 0;
   readonly #marks: Bookmarks;
+  readonly #exportMenu: HTMLElement;
 
   constructor(store: Store, places: readonly string[], jump: (event: HistoryEvent) => void, close: () => void, world = "") {
     this.#store = store;
@@ -66,14 +123,26 @@ export class Chronicle {
       this.#sort.textContent = this.#newestFirst ? "Newest first" : "Oldest first";
       this.#rebuild();
     });
-    element("export-log").addEventListener("click", () => {
-      const blob = new Blob([chronicleText(this.#store.events)], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "chronicle.txt";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.#exportMenu = this.#makeExportMenu();
+    this.#exportButton.textContent = "Export";
+    this.#exportButton.title = "Save the whole chronicle";
+    this.#exportButton.setAttribute("aria-haspopup", "true");
+    this.#exportButton.setAttribute("aria-expanded", "false");
+    this.#exportButton.addEventListener("click", () => {
+      if (this.#exportMenu.hidden) this.#openExport();
+      else this.#closeExport();
+    });
+    document.addEventListener("click", (event) => {
+      if (this.#exportMenu.hidden) return;
+      if (event.target instanceof Node && (this.#exportMenu.contains(event.target) || this.#exportButton.contains(event.target))) return;
+      this.#closeExport();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !this.#exportMenu.hidden) {
+        event.stopPropagation();
+        this.#closeExport();
+        this.#exportButton.focus();
+      }
     });
     // 0858: reading mode: the log in large serif type in the middle, the map dimmed behind it.
     // 0873 and 0926: further presses give an old book page, then a watch party layout.
@@ -112,6 +181,7 @@ export class Chronicle {
   }
 
   close(): void {
+    this.#closeExport();
     this.#drawer.hidden = true;
   }
 
@@ -325,6 +395,51 @@ export class Chronicle {
       more > 0 && chip(`+ ${more} more`, "civ-more", null, () => toggle(true)),
       this.#allCivs && realms.length > CIV_CHIPS && chip("Show fewer", "civ-fewer", null, () => toggle(false)),
     );
+  }
+
+  /** The format menu that hangs under the Export button. Its items are real buttons, so keyboard and screen readers get them. */
+  #makeExportMenu(): HTMLElement {
+    const menu = make("div", { class: "export-menu", role: "group", "aria-label": "Export format", hidden: true });
+    style(menu, MENU_STYLE);
+    for (const choice of EXPORT_CHOICES) {
+      const item = make(
+        "button",
+        { type: "button", "data-format": choice.format, "data-key": `export-${choice.format}` },
+        make("strong", {}, choice.label),
+        make("span", { class: "caption" }, choice.note),
+      );
+      style(item, ITEM_STYLE);
+      item.addEventListener("click", () => {
+        this.#export(choice.format);
+        this.#closeExport();
+        this.#exportButton.focus();
+      });
+      menu.append(item);
+    }
+    const actions = this.#exportButton.closest<HTMLElement>(".found-actions");
+    // The menu hangs under the button, so the row needs to be its positioning parent.
+    if (actions) {
+      style(actions, { position: "relative" });
+      actions.append(menu);
+    }
+    return menu;
+  }
+
+  /** Saves the whole chronicle, not just the filtered rows: every view holds the same world log. */
+  #export(format: ExportFormat): void {
+    const details: BookDetails = { info: worldFromBadge(), store: this.#store };
+    saveFile(chronicleFile(format, details));
+  }
+
+  #openExport(): void {
+    this.#exportMenu.hidden = false;
+    this.#exportButton.setAttribute("aria-expanded", "true");
+    this.#exportMenu.querySelector<HTMLButtonElement>("button")?.focus();
+  }
+
+  #closeExport(): void {
+    this.#exportMenu.hidden = true;
+    this.#exportButton.setAttribute("aria-expanded", "false");
   }
 }
 

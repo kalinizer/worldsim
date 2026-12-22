@@ -323,7 +323,7 @@ impl History {
                 _ => format!("Ships from *{name}* landed at *{place}* and stayed."),
             };
             self.log(event::FOUNDING, &[id], region, false, text);
-            self.set_why(0, "settlers crossed the sea for new land");
+            self.set_last_why(0, "settlers crossed the sea for new land");
         }
         true
     }
@@ -444,7 +444,7 @@ impl History {
             format!("Masons finished a great stone castle at *{place}* in *{name}*.")
         };
         self.log(event::FOUNDING, &[id], region, false, text);
-        self.set_why(
+        self.set_last_why(
             0,
             if size == size::WALLED_TOWN {
                 "a growing town worth defending"
@@ -480,7 +480,7 @@ impl History {
             _ => format!("A market grew into the town of *{place}* in *{name}*."),
         };
         self.log(event::FOUNDING, &[id], region, false, text);
-        self.set_why(0, "a crowded countryside needed a market");
+        self.set_last_why(0, "a crowded countryside needed a market");
     }
 
     fn rise_in_rank(&mut self, id: u16) {

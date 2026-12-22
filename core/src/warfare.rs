@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    contract::{biome, event, path, status},
+    contract::{biome, bloc_kind, event, government as gov, path, person_kind, status},
     economy::Good,
     effects::Effect,
     hash::StateHasher,
@@ -16,6 +16,20 @@ use crate::{
 
 /// Marks a realm whose level has not been set yet.
 const UNSET: u8 = 255;
+
+/// The note campaigns.rs leaves on the general it appoints. It is the only way to
+/// find that person from here, and a realm keeps one general at a time.
+const GENERAL_NOTE: &str = "general of ";
+/// Battles won before the world calls a general great.
+const FAMOUS_WINS: u16 = 20;
+/// Battles won before a general's first battle is told by name.
+const FIRST_STORY_WINS: u16 = 5;
+/// Odds that a general's first telling happens at all.
+const STORY_ODDS: f64 = 0.5;
+/// Odds that a beaten general falls in a battle.
+const FALL_ODDS: f64 = 0.008;
+/// Most renown that counts towards a general's edge in battle.
+const RENOWN_CAP: u16 = 20;
 
 struct Kind {
     name: &'static str,
@@ -55,6 +69,25 @@ const TANKS: usize = 10;
 /// How many realms get an event for taking up a kind.
 const LOGGED: u8 = 3;
 
+/// Kinds of host a realm keeps, in `WarfareState::host`.
+const HOST_NONE: u8 = 0;
+/// Lords and their men, called for a season and gone when it ends.
+const HOST_LEVY: u8 = 1;
+/// Soldiers kept in pay, in peace as in war.
+const HOST_STANDING: u8 = 2;
+/// Years between two stories about the soldiers of one realm.
+const HOST_QUIET: i32 = 80;
+/// Years at war before levies start to melt away.
+const LEVY_PATIENCE: i32 = 4;
+/// Strength of a levy host in its first year of war, and how fast it fades.
+const LEVY_ARMS: f64 = 1.10;
+const LEVY_FADE: f64 = 0.025;
+const LEVY_FLOOR: f64 = 0.96;
+/// A paid army is smaller, but it drills in peace and is always ready.
+const STANDING_ARMS: f64 = 1.18;
+/// Its pay and its stores come out of the treasury every year.
+const STANDING_UPKEEP: f64 = 0.92;
+
 #[derive(Default)]
 pub struct WarfareState {
     /// By civ id. `UNSET` until the realm is first seen.
@@ -63,6 +96,27 @@ pub struct WarfareState {
     adopters: [u8; 13],
     /// Per civ: who took its capital, when, and the town's name.
     grudges: BTreeMap<u16, (u16, i32, String)>,
+    /// The named general leading each realm's war, by civ. At most one per realm.
+    captains: BTreeMap<u16, u32>,
+    /// What each general has done, by person id.
+    records: BTreeMap<u32, Record>,
+    /// Per civ: the kind of host it keeps. See `favored_host`.
+    host: Vec<u8>,
+    /// Per civ: the year of its last story about soldiers.
+    told: Vec<i32>,
+    /// Whether the world has seen its first standing army.
+    first_standing: bool,
+}
+
+/// A general's battles and the name he made from them.
+#[derive(Default)]
+struct Record {
+    won: u16,
+    lost: u16,
+    /// Two for every battle won, less one for each defeat. 0 to 255.
+    renown: u16,
+    /// Whether the world has already called him its greatest captain.
+    famed: bool,
 }
 
 impl WarfareState {
@@ -75,6 +129,22 @@ impl WarfareState {
             hasher.i32(*year);
             hasher.str(place);
         }
+        for (&civ, &person) in &self.captains {
+            hasher.u16(civ);
+            hasher.u32(person);
+        }
+        for (&person, record) in &self.records {
+            hasher.u32(person);
+            hasher.u16(record.won);
+            hasher.u16(record.lost);
+            hasher.u16(record.renown);
+            hasher.bytes(&[u8::from(record.famed)]);
+        }
+        hasher.bytes(&self.host);
+        for year in &self.told {
+            hasher.i32(*year);
+        }
+        hasher.u16(u16::from(self.first_standing));
     }
 }
 
@@ -109,6 +179,10 @@ impl History {
         if self.warfare.arms.len() < wanted {
             self.warfare.arms.resize(wanted, UNSET);
         }
+        if self.warfare.host.len() < wanted {
+            self.warfare.host.resize(wanted, HOST_NONE);
+            self.warfare.told.resize(wanted, 0);
+        }
         self.warfare
             .grudges
             .retain(|&civ, _| self.alive.contains(&civ));
@@ -117,6 +191,8 @@ impl History {
                 self.inherit_arms(id);
             }
             self.advance_arms(id);
+            self.keep_host(id);
+            self.keep_levies(id);
         }
     }
 
@@ -319,13 +395,171 @@ impl History {
             let gap = f64::from(self.arms_level(civ)) - average;
             effect.arms *= 1.0 + (0.15 * gap).clamp(-0.2, 0.35);
         }
+        // Partners from the same alliance or coalition share staffs, maps and depots.
+        effect.arms *= 1.0 + self.web_edge(civ);
         // Realms at the edge of the steppe breed horse peoples and big empires.
         if matches!(self.civ(civ).age, 1 | 2) {
             let bonus = 0.2 * (2.0 * self.steppe_share(civ)).min(1.0);
             effect.arms *= 1.0 + bonus;
             effect.governs *= 1.0 + bonus;
         }
+        let host = host_effect(
+            self.warfare
+                .host
+                .get(civ as usize)
+                .copied()
+                .unwrap_or(HOST_NONE),
+            self.war_years(civ),
+        );
+        effect.arms *= host.arms;
+        effect.wealth *= host.wealth;
+        effect.stability += host.stability;
         effect
+    }
+
+    /// The edge of fighting beside alliance or coalition partners that share a war: up to 6%.
+    fn web_edge(&self, id: u16) -> f64 {
+        let enemies = self.wars_of(id);
+        if enemies.is_empty() {
+            return 0.0;
+        }
+        let mut partners = 0;
+        for bloc in &self.blocs.blocs {
+            if bloc.ended_year.is_some()
+                || !matches!(bloc.kind, bloc_kind::ALLIANCE | bloc_kind::COALITION)
+                || !bloc.members.contains(&id)
+            {
+                continue;
+            }
+            partners += bloc
+                .members
+                .iter()
+                .filter(|&&member| {
+                    member != id
+                        && self.is_alive(member)
+                        && enemies
+                            .iter()
+                            .any(|&foe| self.status_between(member, foe) == status::WAR)
+                })
+                .count();
+        }
+        partners.min(3) as f64 * 0.02
+    }
+
+    /// How long the realm has fought in its longest running war, or 0 in peace.
+    fn war_years(&self, id: u16) -> i32 {
+        let mut longest = 0;
+        for (&(a, b), pact) in &self.pacts {
+            if a != id && b != id {
+                continue;
+            }
+            if let Some(war) = &pact.war {
+                longest = longest.max(self.year - war.started);
+            }
+        }
+        longest
+    }
+
+    /// Keeps each realm's host in line with its government, and tells of a change now
+    /// and then. Crowns trust levies; republics and empires pay soldiers who stay.
+    fn keep_host(&mut self, id: u16) {
+        let favored = favored_host(self.civ(id).government);
+        let slot = id as usize;
+        let before = self.warfare.host[slot];
+        if before == favored {
+            return;
+        }
+        // A new government does not change its soldiers overnight.
+        let odds = if self.war_years(id) > 0 { 0.5 } else { 0.25 };
+        if before != HOST_NONE && !self.dice.warfare.chance(odds) {
+            return;
+        }
+        self.warfare.host[slot] = favored;
+        let first = favored == HOST_STANDING && !self.warfare.first_standing;
+        let quiet = self.year - self.warfare.told[slot] >= HOST_QUIET;
+        if before == HOST_NONE {
+            self.warfare.told[slot] = self.year;
+            if !first {
+                return;
+            }
+        } else if !quiet && !first {
+            return;
+        }
+        self.warfare.told[slot] = self.year;
+        if first {
+            self.warfare.first_standing = true;
+        }
+        self.tell_host(id, favored, first);
+    }
+
+    /// Levies are farmers. A war that runs past the harvest bleeds them away, and
+    /// the realm that keeps them out pays for it.
+    fn keep_levies(&mut self, id: u16) {
+        if self.warfare.host[id as usize] != HOST_LEVY {
+            return;
+        }
+        if self.war_years(id) < LEVY_PATIENCE {
+            return;
+        }
+        if self.year - self.warfare.told[id as usize] < HOST_QUIET {
+            return;
+        }
+        self.warfare.told[id as usize] = self.year;
+        let (name, region) = self.host_seat(id);
+        let text = match self.dice.warfare.below(4) {
+            0 => format!("*{name}* kept its levies in the field past the harvest."),
+            1 => format!("The farms of *{name}* went untended while its levies stayed at war."),
+            2 => format!("Levies of *{name}* grumbled as the war outlasted their season."),
+            _ => format!("*{name}* held its levies together through another winter of war."),
+        };
+        self.log_why(
+            event::WAR,
+            &[id],
+            region,
+            false,
+            text,
+            0,
+            "a war that would not end",
+        );
+    }
+
+    /// Tells of a realm raising levies or taking soldiers into permanent pay.
+    fn tell_host(&mut self, id: u16, kind: u8, first: bool) {
+        let (name, region) = self.host_seat(id);
+        let text = if kind == HOST_STANDING {
+            match self.dice.warfare.below(4) {
+                0 => format!("*{name}* hired a standing army of paid soldiers."),
+                1 => format!("*{name}* kept its standing army in pay through every season."),
+                2 => format!("A standing army took service under *{name}*."),
+                _ => format!("*{name}* set up a standing army, ready in peace or war."),
+            }
+        } else {
+            match self.dice.warfare.below(4) {
+                0 => format!("*{name}* called its levies to the banners."),
+                1 => format!("The lords of *{name}* brought their levies to the field."),
+                2 => format!("*{name}* mustered its levies from farms and towns."),
+                _ => format!("War drums gathered the levies of *{name}*."),
+            }
+        };
+        let why = if kind == HOST_STANDING {
+            "a state rich enough to pay its soldiers"
+        } else {
+            "a crown that trusts its lords and their men"
+        };
+        let event = self.log_why(event::WAR, &[id], region, first, text, 0, why);
+        if first {
+            self.mark_epoch(event);
+        }
+    }
+
+    /// A realm's capital region, or its home if the court has no seat.
+    fn host_seat(&self, id: u16) -> (String, u16) {
+        let civ = self.civ(id);
+        let region = match self.settlements.get(civ.capital as usize) {
+            Some(town) if civ.capital != 0 => town.region,
+            _ => civ.home,
+        };
+        (civ.name.clone(), region)
     }
 
     /// Who took this civ's capital in the last 40 years, if anyone.
@@ -363,6 +597,205 @@ impl History {
             .unwrap_or_else(|| "The fighting ended in a treaty.".to_owned());
         Some(text)
     }
+
+    // ---- Named generals ----
+
+    /// Takes up the generals the wars appoint and lets go of the fallen, once a year.
+    pub fn lead_the_war(&mut self) {
+        let stale: Vec<u16> = self
+            .warfare
+            .captains
+            .iter()
+            .filter(|&(&civ, &person)| !self.is_alive(civ) || !self.is_general(person))
+            .map(|(&civ, _)| civ)
+            .collect();
+        for civ in stale {
+            if let Some(person) = self.warfare.captains.remove(&civ) {
+                self.warfare.records.remove(&person);
+            }
+        }
+        for civ in self.realms() {
+            if self.warfare.captains.contains_key(&civ) {
+                continue;
+            }
+            if let Some(person) = self.appointed_general(civ) {
+                self.warfare.captains.insert(civ, person);
+                self.warfare.records.entry(person).or_default();
+            }
+        }
+    }
+
+    /// Whether a person is a general in command: alive, in the army, and still honored.
+    fn is_general(&self, id: u32) -> bool {
+        self.persons.get(id as usize).is_some_and(|person| {
+            person.died_year.is_none()
+                && person.kind == person_kind::CONQUEROR
+                && person.note.starts_with(GENERAL_NOTE)
+        })
+    }
+
+    /// The general campaigns.rs appointed for a realm. It keeps one at a time, and
+    /// leaves only a note on the person to find him by.
+    fn appointed_general(&self, civ: u16) -> Option<u32> {
+        self.living
+            .iter()
+            .copied()
+            .find(|&id| self.person(id).civ == civ && self.is_general(id))
+    }
+
+    /// The general in command of a realm's war, if it has one.
+    fn captain(&self, civ: u16) -> Option<u32> {
+        self.warfare
+            .captains
+            .get(&civ)
+            .copied()
+            .filter(|&id| self.is_general(id))
+    }
+
+    /// The name of a realm's general, for events. None when it has none.
+    pub fn captain_name(&self, civ: u16) -> Option<String> {
+        self.captain(civ).map(|id| self.full_name(id))
+    }
+
+    /// How much a general and the name he has made sway a battle, 1.0 to 1.2.
+    pub fn captain_edge(&self, civ: u16) -> f64 {
+        1.0 + 0.01 * f64::from(self.captain_renown(civ).min(RENOWN_CAP))
+    }
+
+    /// The renown a realm's general has won, or 0 when it has none.
+    pub fn captain_renown(&self, civ: u16) -> u16 {
+        self.captain(civ)
+            .and_then(|id| self.warfare.records.get(&id))
+            .map_or(0, |record| record.renown)
+    }
+
+    /// One battle between two realms. The general who led the winning side earns
+    /// renown, the beaten one may fall, and now and then the battle is told by name.
+    /// `taken` is true when the attacker carried the region.
+    pub fn lead_battle(&mut self, attacker: u16, defender: u16, region: u16, taken: bool) {
+        let (winner, loser) = if taken {
+            (attacker, defender)
+        } else {
+            (defender, attacker)
+        };
+        if !self.is_alive(winner) || !self.is_alive(loser) {
+            return;
+        }
+        let champion = self.captain(winner);
+        let beaten = self.captain(loser);
+        if let Some(person) = champion {
+            let record = self.warfare.records.entry(person).or_default();
+            record.won = record.won.saturating_add(1);
+            record.renown = record.renown.saturating_add(2);
+        }
+        if let Some(person) = beaten {
+            let record = self.warfare.records.entry(person).or_default();
+            record.lost = record.lost.saturating_add(1);
+            record.renown = record.renown.saturating_sub(1);
+        }
+        if let Some(person) = beaten {
+            let lost = self
+                .warfare
+                .records
+                .get(&person)
+                .map_or(0, |record| record.lost);
+            // A general who keeps losing is likelier to die in the field.
+            let odds = FALL_ODDS * (1.0 + 0.05 * f64::from(lost));
+            if self.dice.warfare.chance(odds) {
+                self.fall_in_battle(person, loser, region, winner);
+            }
+        }
+        if let Some(person) = champion {
+            let (won, famed) = self
+                .warfare
+                .records
+                .get(&person)
+                .map_or((0, false), |record| (record.won, record.famed));
+            if won == FAMOUS_WINS && !famed {
+                self.fame_of(person, winner);
+                if let Some(record) = self.warfare.records.get_mut(&person) {
+                    record.famed = true;
+                }
+            } else if won == FIRST_STORY_WINS && self.dice.warfare.chance(STORY_ODDS) {
+                self.tell_battle(person, winner, loser, region, taken);
+            }
+        }
+    }
+
+    /// Tells of one battle, named for its place and for the general who won it.
+    fn tell_battle(&mut self, person: u32, civ: u16, foe: u16, region: u16, taken: bool) {
+        let general = self.full_name(person);
+        let name = self.civ(civ).name.clone();
+        let enemy = self.civ(foe).name.clone();
+        let place = self.region_name(region).to_owned();
+        let texts = if taken {
+            vec![
+                format!("*{general}* won the Battle of {place} for *{name}* against *{enemy}*."),
+                format!("The Battle of {place} went to *{general}* and *{name}*."),
+                format!("*{general}* led *{name}* at {place}, and *{enemy}* broke."),
+                format!("*{general}* of *{name}* held the field at {place} against *{enemy}*."),
+            ]
+        } else {
+            vec![
+                format!("*{enemy}* broke against *{general}* at the Battle of {place}."),
+                format!(
+                    "The Battle of {place} went to *{general}*, who kept the field for *{name}*."
+                ),
+                format!("*{general}* of *{name}* threw back *{enemy}* at {place}."),
+                format!("*{general}* kept {place}, and the host of *{enemy}* fell back."),
+            ]
+        };
+        if let Some(text) = self.tell_one(&texts) {
+            self.log(event::WAR, &[civ, foe], region, false, text);
+        }
+    }
+
+    /// A beaten general dies of the battle. The war goes on without him.
+    fn fall_in_battle(&mut self, person: u32, civ: u16, region: u16, foe: u16) {
+        let general = self.full_name(person);
+        let name = self.civ(civ).name.clone();
+        let enemy = self.civ(foe).name.clone();
+        let place = self.region_name(region).to_owned();
+        let texts = vec![
+            format!("*{general}*, general of *{name}*, fell at the Battle of {place}."),
+            format!("The Battle of {place} killed *{general}*, who led the armies of *{name}*."),
+            format!("*{general}* of *{name}* died of wounds taken at {place} against *{enemy}*."),
+        ];
+        if let Some(text) = self.tell_one(&texts) {
+            let event = self.log(event::WAR, &[civ, foe], region, false, text);
+            self.mark_key(civ, event);
+        }
+        self.end_person(person);
+        self.warfare.captains.remove(&civ);
+        self.warfare.records.remove(&person);
+    }
+
+    /// A general has won enough battles to be spoken of as great.
+    fn fame_of(&mut self, person: u32, civ: u16) {
+        let general = self.full_name(person);
+        let name = self.civ(civ).name.clone();
+        let home = self.civ(civ).home;
+        let texts = vec![
+            format!("*{general}* of *{name}* was called the greatest captain of the age."),
+            format!(
+                "{FAMOUS_WINS} battles won, and *{general}* of *{name}* had a name armies feared."
+            ),
+            format!("Soldiers of *{name}* followed *{general}* and asked no further questions."),
+        ];
+        if let Some(text) = self.tell_one(&texts) {
+            let event = self.log(event::WAR, &[civ], home, true, text);
+            self.mark_key(civ, event);
+        }
+    }
+
+    /// Picks one of the texts that fits in an event, starting from a roll of the warfare dice.
+    fn tell_one(&mut self, texts: &[String]) -> Option<String> {
+        let start = self.dice.warfare.below(texts.len() as u32) as usize;
+        (0..texts.len())
+            .map(|i| &texts[(start + i) % texts.len()])
+            .find(|text| text.chars().count() <= 120)
+            .cloned()
+    }
 }
 
 fn capital(text: &str) -> String {
@@ -370,6 +803,48 @@ fn capital(text: &str) -> String {
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
     })
+}
+
+/// The kind of host a government leans towards. Crowns trust lords and their men;
+/// republics and the states that copy them pay for soldiers who stay.
+fn favored_host(government: u8) -> u8 {
+    match government {
+        gov::REPUBLIC | gov::EMPIRE | gov::DEMOCRACY | gov::DICTATORSHIP => HOST_STANDING,
+        _ => HOST_LEVY,
+    }
+}
+
+/// What a kind of host does to a realm's strength and its purse.
+fn host_effect(kind: u8, war_years: i32) -> Effect {
+    let mut effect = Effect::NONE;
+    let years = f64::from(war_years.max(0));
+    match kind {
+        HOST_LEVY => {
+            // Farmers with spears: many in the first season, fewer every year after,
+            // while the harvest they left behind pays the bill.
+            effect.arms = if war_years == 0 {
+                1.02
+            } else {
+                (LEVY_ARMS - LEVY_FADE * (years - 1.0).max(0.0)).max(LEVY_FLOOR)
+            };
+            effect.wealth = 1.0 - 0.01 * (years - 1.0).clamp(0.0, 6.0);
+            if war_years >= 3 {
+                effect.stability = -0.01;
+            }
+        }
+        HOST_STANDING => {
+            // Paid, drilled and ready on any day of the year, at a price.
+            effect.arms = if war_years > 0 {
+                STANDING_ARMS + 0.02
+            } else {
+                STANDING_ARMS
+            };
+            effect.wealth = STANDING_UPKEEP;
+            effect.stability = 0.01;
+        }
+        _ => {}
+    }
+    effect
 }
 
 /// Texts per kind of line and era 1 (medieval) to 5 (drones). `{p}` in capture lines is a town.
@@ -581,6 +1056,40 @@ mod tests {
             .iter()
             .take_while(|k| knowledge >= k.knowledge - 0.3)
             .count() as u8
+    }
+
+    #[test]
+    fn levies_fade_while_standing_armies_hold() {
+        let levy_first = host_effect(HOST_LEVY, 1);
+        let levy_long = host_effect(HOST_LEVY, 10);
+        let standing = host_effect(HOST_STANDING, 0);
+        assert!(
+            levy_first.arms > levy_long.arms,
+            "levies never fade: {} then {}",
+            levy_first.arms,
+            levy_long.arms
+        );
+        assert!(
+            standing.arms > levy_long.arms,
+            "spent levies outfight a paid army"
+        );
+        assert!(standing.wealth < 1.0, "a standing army costs nothing");
+        assert!(
+            levy_long.wealth < levy_first.wealth,
+            "long levies cost nothing"
+        );
+        assert_eq!(host_effect(HOST_NONE, 5).arms, 1.0);
+    }
+
+    #[test]
+    fn crowns_trust_levies_and_republics_pay_soldiers() {
+        assert_eq!(favored_host(gov::CHIEFDOM), HOST_LEVY);
+        assert_eq!(favored_host(gov::MONARCHY), HOST_LEVY);
+        assert_eq!(favored_host(gov::THEOCRACY), HOST_LEVY);
+        assert_eq!(favored_host(gov::REPUBLIC), HOST_STANDING);
+        assert_eq!(favored_host(gov::EMPIRE), HOST_STANDING);
+        assert_eq!(favored_host(gov::DEMOCRACY), HOST_STANDING);
+        assert_eq!(favored_host(gov::DICTATORSHIP), HOST_STANDING);
     }
 
     #[test]

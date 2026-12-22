@@ -1,5 +1,8 @@
 import type { HistoryEvent, Stat } from "../contract";
-import { centuryOf } from "../year";
+import type { Store } from "../store";
+import { make, refill } from "../ui/dom";
+import { AGES, formatPeople, paletteColor, plural } from "../ui/text";
+import { centuryOf, formatCentury, formatYear } from "../year";
 
 /** Key events a chapter card shows unless told otherwise. */
 export const DEFAULT_KEY_EVENTS = 5;
@@ -239,4 +242,182 @@ export function storyCards(
   return [...centuries]
     .sort((a, b) => a - b)
     .map((century) => buildCard(century, grouped.get(century) ?? [], stats, civName, limit));
+}
+
+// ---- The chapter panel ----
+// Story and places lists the chapter names; this panel is where a chapter is opened and read as a cover card.
+
+/** A realm as the chapter panel needs it: its name for subtitles and its color for event dots. */
+export interface ChapterCiv {
+  readonly name: string;
+  readonly color: number;
+}
+
+/** What the chapter panel reads. Nothing here is written. */
+export interface ChapterSource {
+  readonly events: readonly HistoryEvent[];
+  readonly stats: readonly Stat[];
+  readonly year: number;
+  readonly civs: ReadonlyMap<number, ChapterCiv>;
+}
+
+/** The name of a realm for chapter subtitles, or a plain stand-in when the store has not got it. */
+export function civNamer(civs: ReadonlyMap<number, ChapterCiv>): (id: number) => string {
+  return (id) => civs.get(id)?.name ?? "an unknown realm";
+}
+
+/** Every chapter the world has so far, oldest first. The current century is included while it is being lived. */
+export function chaptersOf(source: ChapterSource, limit = DEFAULT_KEY_EVENTS): StoryCard[] {
+  return storyCards(source.events, source.stats, civNamer(source.civs), limit);
+}
+
+/**
+ * The chapter a panel opens on: the one being lived, or the last one that has been written when the current
+ * century has nothing in it yet. Null before any century has a record.
+ */
+export function currentChapter(cards: readonly StoryCard[], year: number): StoryCard | null {
+  const now = centuryOf(year);
+  return cards.find((card) => card.century === now) ?? cards.filter((card) => card.century <= now).at(-1) ?? cards[0] ?? null;
+}
+
+/** The chapter the pager moves to, wrapping round at both ends. Null only when nothing has been written. */
+export function stepChapter(cards: readonly StoryCard[], current: StoryCard | null, by: number): StoryCard | null {
+  if (cards.length === 0) return null;
+  const at = current ? cards.findIndex((card) => card.century === current.century) : -1;
+  const next = at < 0 ? (by > 0 ? 0 : cards.length - 1) : (((at + by) % cards.length) + cards.length) % cards.length;
+  return cards[next] ?? null;
+}
+
+/** One line for the numbers the century's decade records reached. Empty when no decade was recorded. */
+export function chapterNumbersLine(numbers: ChapterNumbers | null): string {
+  if (!numbers) return "";
+  const parts = [
+    `Peak population ${formatPeople(numbers.populationPeak)} in ${formatYear(numbers.populationPeakYear)}`,
+    `${plural(numbers.mostWars, "war")} at the worst`,
+    plural(numbers.mostCivs, "realm"),
+    plural(numbers.mostSettlements, "settlement"),
+    `furthest age: ${AGES[numbers.furthestAge] ?? "unknown"}`,
+  ];
+  return parts.join(" · ");
+}
+
+/** The realm color for a key event: the first realm named in it that the store knows, else the default color. */
+export function eventColorOf(event: StoryEvent, civs: ReadonlyMap<number, ChapterCiv>): string {
+  const first = event.civs.map((id) => civs.get(id)).find((civ) => civ !== undefined);
+  return paletteColor(first?.color ?? 0);
+}
+
+/** The cover card for one chapter as elements. Text is never treated as HTML. */
+export function cardFor(card: StoryCard, year: number, civs: ReadonlyMap<number, ChapterCiv>): HTMLElement {
+  const live = card.century === centuryOf(year);
+  const span = `${formatYear(card.fromYear)} to ${formatYear(card.toYear)}`;
+  const parts: Node[] = [
+    make(
+      "header",
+      { class: "sc-head" },
+      make("p", { class: "label" }, formatCentury(card.century)),
+      make("h3", { class: "sc-title" }, card.title),
+      make("p", { class: "caption" }, `${span}${live ? " · so far" : ""} · ${plural(card.eventCount, "event")}`),
+    ),
+  ];
+  if (card.subtitle) parts.push(make("p", { class: "sc-sub" }, card.subtitle));
+  if (card.keyEvents.length > 0) {
+    parts.push(
+      make(
+        "ol",
+        { class: "sc-events" },
+        ...card.keyEvents.map((event) => {
+          const row = make(
+            "li",
+            { class: "sc-event" },
+            make("span", { class: "sc-dot", "aria-hidden": "true" }),
+            make("span", { class: "sc-year" }, formatYear(event.year)),
+            make("span", { class: "sc-text" }, event.text),
+          );
+          row.style.setProperty("--color", eventColorOf(event, civs));
+          if (event.epoch || event.major) row.append(make("span", { class: "label sc-mark" }, event.epoch ? "World first" : "Major"));
+          return row;
+        }),
+      ),
+    );
+  }
+  if (card.eventCount === 0) parts.push(make("p", { class: "sc-sub" }, "Nothing was written down this century."));
+  const numbers = chapterNumbersLine(card.numbers);
+  if (numbers) parts.push(make("p", { class: "caption sc-numbers" }, numbers));
+  return make("article", { class: "sc-card", "data-century": String(card.century) }, ...parts);
+}
+
+/**
+ * Wires the key-event rows of a drawn card so a row opens the event behind it, by click, Enter or Space.
+ * Rows are in the order of `card.keyEvents`, so the n-th row opens the n-th key event. A row is not a
+ * `<button>` because it holds a block of text; `role="button"` and a tab stop make it reachable.
+ */
+export function wireCard(card: HTMLElement, keyEvents: readonly StoryEvent[], open: (event: StoryEvent) => void): void {
+  const rows = card.querySelectorAll<HTMLElement>(".sc-event");
+  rows.forEach((row, index) => {
+    const event = keyEvents[index];
+    if (!event) return;
+    row.setAttribute("tabindex", "0");
+    row.setAttribute("role", "button");
+    const press = (): void => open(event);
+    row.addEventListener("click", press);
+    row.addEventListener("keydown", (domEvent) => {
+      if (domEvent.key !== "Enter" && domEvent.key !== " ") return;
+      domEvent.preventDefault();
+      press();
+    });
+  });
+}
+
+/** A short key that changes whenever the card, or the year it is read against, changes. */
+function cardKey(card: StoryCard | null, year: number): string {
+  if (!card) return "none";
+  const events = card.keyEvents.map((event) => `${event.id}:${event.year}`).join(",");
+  const n = card.numbers;
+  const numbers = n ? `${n.populationPeak},${n.populationPeakYear},${n.mostWars},${n.mostCivs},${n.mostSettlements},${n.furthestAge}` : "";
+  return `${card.century}|${card.title}|${card.subtitle}|${card.eventCount}|${events}|${numbers}|${centuryOf(year)}`;
+}
+
+/** Shown in place of a card before any century has an event or a stat record. */
+export const NO_CHAPTER_YET = "No chapter has been written yet. Let the world run.";
+
+/** The pair of elements that draw the chapter card: one filled and one empty. */
+export interface ChapterView {
+  readonly host: HTMLElement;
+  readonly empty: HTMLElement;
+}
+
+/** Makes the chapter view: an empty host that `showChapter` fills, and the message shown when there is no card. */
+export function chapterView(): ChapterView {
+  return { host: make("div", { class: "sc-host" }), empty: make("p", { class: "sc-empty" }, NO_CHAPTER_YET) };
+}
+
+/**
+ * Draws the chapter card inside `view.host`, or the empty message when no card is there. Skips the work when
+ * nothing changed since `last`, so a frame can call it freely. Returns the new key. `open` is called with the
+ * key event behind a row when the watcher opens it, by click, Enter or Space.
+ */
+export function showChapter(
+  view: ChapterView,
+  card: StoryCard | null,
+  year: number,
+  civs: ReadonlyMap<number, ChapterCiv>,
+  last: string,
+  open: (event: StoryEvent) => void = () => {},
+): string {
+  const key = cardKey(card, year);
+  if (key === last) return last;
+  if (!card) {
+    refill(view.host, view.empty);
+    return key;
+  }
+  const element = cardFor(card, year, civs);
+  wireCard(element, card.keyEvents, open);
+  refill(view.host, element);
+  return key;
+}
+
+/** The original event behind a key event, or undefined when the store has not got it yet. */
+export function originalOf(event: StoryEvent, store: Pick<Store, "event">): HistoryEvent | undefined {
+  return store.event(event.id);
 }

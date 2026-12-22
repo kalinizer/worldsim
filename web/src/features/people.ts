@@ -10,6 +10,7 @@ import {
   ageOf, buildTree, fullName, kindName, NO_ONE_YET, NO_RULERS_YET, noteSentence, PAGE, PeopleIndex, reignText, reignYears, type HouseRow,
 } from "./people-logic";
 import { PERSON_KINDS } from "../ui/text";
+import { languageSection } from "./language-tree";
 import "./people.css";
 
 const ICON = "M9 8a2.6 2.6 0 1 0 0-5.2A2.6 2.6 0 0 0 9 8zM3.5 15.5c.4-3 2.5-4.7 5.5-4.7s5.1 1.7 5.5 4.7";
@@ -45,6 +46,8 @@ export function setUp(world: World): Feature {
 
   const { panel, body, heading } = world.panels.make("people-panel", "People");
   const tool = world.addTool("People", "p", ICON, () => (open ? world.panels.close() : show()));
+  const languages = languageSection(world);
+  let languagesKey = "";
 
   function show(next?: Page): void {
     if (next) page = next;
@@ -111,7 +114,8 @@ export function setUp(world: World): Feature {
       renderResults(results);
     });
     const results = make("div", { class: "people-results" });
-    refill(body, make("div", { class: "people" }, tabs, search, results));
+    refill(body, make("div", { class: "people" }, tabs, search, results, languages.element));
+    syncLanguages();
     renderResults(results);
   }
 
@@ -306,6 +310,23 @@ export function setUp(world: World): Feature {
     refill(body, make("div", { class: "people" }, ...parts));
   }
 
+  /** Changes whenever the year or a people's name, tongue, colour or lifetime changes. */
+  function languageKey(): string {
+    let key = String(store.year);
+    for (const folk of store.folks.values()) {
+      key += `|${folk.id}:${folk.name}:${folk.language}:${folk.color}:${folk.foundedYear}:${folk.endedYear ?? ""}`;
+    }
+    return key;
+  }
+
+  /** Redraws the language section only when its data changed. */
+  function syncLanguages(): void {
+    const key = languageKey();
+    if (key === languagesKey) return;
+    languagesKey = key;
+    languages.update();
+  }
+
   function render(): void {
     if (page.kind === "person") renderPerson(page.id);
     else if (page.kind === "house") renderHouse(page.name);
@@ -330,12 +351,16 @@ export function setUp(world: World): Feature {
         index.noteRuler(civ.id, civ.endedYear === null && civ.stage > 0 ? civ.ruler : 0, now.year, changes === null);
       }
       if (!open) return;
-      const key = `${index.version}|${year}|${store.events.length}`;
       const typing = document.activeElement instanceof HTMLInputElement && panel.contains(document.activeElement);
-      if (key !== drawnKey && performance.now() - lastDraw > 700 && !typing) {
+      const key = `${index.version}|${year}|${store.events.length}`;
+      const quiet = performance.now() - lastDraw > 700 && !typing;
+      if (key !== drawnKey && quiet) {
         const at = body.scrollTop;
         render();
         body.scrollTop = at;
+      } else if (page.kind === "list" && languages.element.isConnected && quiet) {
+        // The list stayed on screen; keep its language tree in step with the store.
+        syncLanguages();
       }
     },
   };

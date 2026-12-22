@@ -1,0 +1,162 @@
+/* The language family tree lives inside the people panel and uses its `.people` styles. */
+.people .language-section {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.people .language-section summary {
+  cursor: pointer;
+  font: 600 11px/1.4 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.people .language-section[open] summary {
+  color: var(--brass);
+}
+
+.language-count {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.people .language-as-of,
+.people .language-keys,
+.people .language-caption {
+  margin: 4px 0 0;
+}
+
+.language-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.language-key {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--brass);
+}
+
+.language-key.dead {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--text-muted);
+}
+
+.language-frame {
+  margin: 8px 0 4px;
+  overflow-x: auto;
+}
+
+.language-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.language-edge {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.language-mark {
+  fill: var(--color, var(--brass));
+  stroke: var(--surface);
+  stroke-width: 1;
+}
+
+.language-mark.dead {
+  fill: var(--surface);
+  stroke: var(--text-muted);
+}
+
+.language-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.language-family {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 8px;
+  border-left: 2px solid var(--color, var(--border));
+}
+
+.language-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.language-head .language-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color, var(--brass));
+}
+
+.language-root {
+  font: 500 16px/1.2 var(--serif);
+  color: var(--text-primary);
+}
+
+.language-stat {
+  color: var(--text-secondary);
+}
+
+.language-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  padding: 1px 0 1px 10px;
+  border-left: 1px solid var(--border);
+  font: 500 13px/1.35 var(--sans);
+  color: var(--text-primary);
+}
+
+.language-row .language-name {
+  overflow-wrap: anywhere;
+}
+
+.language-row .caption {
+  color: var(--text-secondary);
+}
+
+.language-row.dead .language-name {
+  color: var(--text-muted);
+}
+
+.language-row .language-year {
+  margin-left: auto;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.language-empty {
+  margin: 8px 0;
+  color: var(--text-muted);
+  font: 500 13px/1.4 var(--sans);
+}
+
+@media (max-width: 760px) {
+  .people .language-section summary {
+    min-height: 32px;
+  }
+
+  .language-row {
+    min-height: 28px;
+  }
+}

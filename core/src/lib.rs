@@ -175,7 +175,7 @@ impl Sim {
 
     /// A one-line score of the map: land share, rivers and biome spread (0061).
     pub fn map_quality(&self) -> String {
-        self.history.world.quality()
+        self.history.world.quality_line()
     }
 
     pub fn world_json(&self) -> String {
@@ -208,6 +208,12 @@ impl Sim {
         })
     }
 
+    /// A read-only score of the generated map, as its own JSON object and not part of the
+    /// contract: land share, rivers, biome spread, livable land, landmasses and regions.
+    pub fn quality_report(&self) -> String {
+        to_json(&self.history.world.quality())
+    }
+
     /// Everything that changed since the last call. Clears the list.
     pub fn take_changes_json(&mut self) -> String {
         to_json(&self.history.take_changes())
@@ -232,6 +238,11 @@ impl Sim {
     /// Details for one settlement, or "null" if the id was never used.
     pub fn city_detail_json(&self, id: u16) -> String {
         to_json(&self.history.city_detail(id))
+    }
+
+    /// A realm's rulers as plain text, oldest first. Empty when it never had one.
+    pub fn genealogy_text(&self, civ: u16) -> String {
+        self.history.genealogy_text(civ)
     }
 
     // ---- The god game. Nothing here changes a world that nobody plays god in. ----

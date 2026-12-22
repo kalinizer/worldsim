@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    contract::{age, biome, event, land_state, size, stage, status},
+    contract::{START_YEAR, age, biome, event, land_state, size, stage, status},
     effects::Effect,
     hash::StateHasher,
     history::History,
@@ -98,6 +98,63 @@ const FACTORY: u8 = 8;
 /// Marks on a region: a find was already told.
 const FOUND: u8 = 1;
 
+/// No year yet, for records that start empty.
+const NONE: i32 = i32::MIN;
+/// Years before the same realm dares to debase its coin again.
+const DEBASE_GAP: i32 = 120;
+/// Share of the debasement that wears off each year as good coin returns.
+const COIN_RECOVERS: f64 = 0.994;
+/// Years between one telling of rising prices or lost trust and the next.
+const COIN_TROUBLE_GAP: i32 = 80;
+
+// ---- Economic golden ages ----
+
+/// Years of peace, strong trade and wealth a realm needs before a golden age.
+const BOOM_YEARS: u32 = 25;
+/// Years between two economic golden ages of one realm, start to start.
+const GOLDEN_GAP: i32 = 160;
+/// Most economic golden ages one world has.
+const MOST_GOLDEN: u32 = 20;
+/// One more golden age may begin per this many years of history.
+const GOLDEN_PACE: i32 = 250;
+/// Chance per ready realm and year.
+const GOLDEN_RATE: f64 = 0.015;
+/// Foreign trade routes, or trade partners, that count as strong trade.
+const STRONG_TRADE: u8 = 2;
+/// How much a golden age multiplies the wealth a realm aims for. The design
+/// allows 1.1 to 1.3.
+const GOLDEN_LIFT: f64 = 1.2;
+/// Shortest and longest an economic golden age lasts.
+const GOLDEN_YEARS: (i32, i32) = (30, 80);
+
+/// Why a realm's boom began, and why it ended, as the event log tells it.
+const GOLDEN_START_WHY: &str = "long peace and strong trade";
+const GOLDEN_END_WHY: &str = "the boom ran its course";
+const GOLDEN_WAR_WHY: &str = "war scattered its trade";
+const GOLDEN_FALL_WHY: &str = "the realm fell";
+
+const GOLDEN_START: [&str; 4] = [
+    "*{c}* entered an economic golden age. Its markets and trade roads flourished.",
+    "Long peace and busy trade began an economic golden age in *{c}*.",
+    "Wealth poured into *{c}*, and an economic golden age began in *{t}*.",
+    "Merchants of *{c}* prospered, and the realm entered a golden age of trade.",
+];
+const GOLDEN_END: [&str; 3] = [
+    "The economic golden age of *{c}* ended, and its markets grew quiet.",
+    "The boom in *{c}* passed, and prices settled.",
+    "Traders of *{c}* saw the golden years end, and the roads grew thin.",
+];
+const GOLDEN_WAR: [&str; 3] = [
+    "War with *{e}* ended the economic golden age of *{c}*.",
+    "The war with *{e}* scattered the trade and wealth of *{c}*.",
+    "Fighting *{e}* drained the markets of *{c}*, and the boom ended.",
+];
+const GOLDEN_FALL: [&str; 3] = [
+    "With the fall of *{c}*, its economic golden age ended.",
+    "The markets of *{c}* did not outlive the realm.",
+    "The wealth of *{c}* was lost with the realm.",
+];
+
 #[derive(Clone)]
 struct Books {
     /// Multiplies the wealth a civ aims for. Below 1 after a crash, above in a boom.
@@ -115,14 +172,30 @@ struct Books {
     insured: bool,
     /// Year of the last logged insurance claim, or 0 for none.
     claim_year: i32,
-    /// 0321, 0322: how much the coin has lost to debasement, 0 for honest money. It eats the income
-    /// and fades by a twentieth a year.
-    inflation: f64,
-    /// No second debasement before this year.
-    debased_until: i32,
     /// 0362: year of the last fair in one of its market towns, and the last one told.
     fair_year: i32,
     fair_told: i32,
+    /// Share of base metal in the coin, 0 for sound money. Prices are read from it too:
+    /// they rise with it and fall again as it wears off.
+    debase: f64,
+    /// Year of the last debasement, or NONE.
+    debased_year: i32,
+    /// The event of the last debasement, so later troubles can name their cause.
+    coin_event: u32,
+    /// Year prices were last told to be rising, or NONE.
+    prices_told: i32,
+    /// Year merchants were last told to have lost trust in the coin, or NONE.
+    trust_told: i32,
+    /// Years in a row of peace, strong trade and wealth.
+    boom: u32,
+    /// Year its economic golden age began, or 0 for none.
+    golden_since: i32,
+    /// Year its economic golden age ends.
+    golden_until: i32,
+    /// Year of its last economic golden age, so two stay far apart.
+    last_golden: i32,
+    /// A golden age was chosen last year and waits for this year's war count.
+    golden_ready: bool,
 }
 
 impl Default for Books {
@@ -139,10 +212,18 @@ impl Default for Books {
             rel: 1.0,
             insured: false,
             claim_year: 0,
-            inflation: 0.0,
-            debased_until: 0,
             fair_year: 0,
             fair_told: 0,
+            debase: 0.0,
+            debased_year: NONE,
+            coin_event: 0,
+            prices_told: NONE,
+            trust_told: NONE,
+            boom: 0,
+            golden_since: 0,
+            golden_until: 0,
+            last_golden: 0,
+            golden_ready: false,
         }
     }
 }
@@ -162,6 +243,8 @@ pub struct EconomyState {
     firsts: u8,
     /// How many insurance notes have been logged so far.
     insurance_told: u8,
+    /// How many economic golden ages have begun, keeping them rare.
+    golden_total: u32,
 }
 
 impl EconomyState {
@@ -171,6 +254,7 @@ impl EconomyState {
         }
         hasher.bytes(&self.marks);
         hasher.f64(self.seen);
+        hasher.u32(self.books.len() as u32);
         for b in &self.books {
             hasher.f64(b.dip);
             hasher.i32(b.shame_until);
@@ -179,14 +263,23 @@ impl EconomyState {
             hasher.bytes(&[b.money, b.deeds, b.partners, b.wars, u8::from(b.seen)]);
             hasher.bytes(&[u8::from(b.insured)]);
             hasher.i32(b.claim_year);
-            hasher.f64(b.inflation);
-            hasher.i32(b.debased_until);
             hasher.i32(b.fair_year);
             hasher.i32(b.fair_told);
+            hasher.f64(b.debase);
+            hasher.i32(b.debased_year);
+            hasher.u32(b.coin_event);
+            hasher.i32(b.prices_told);
+            hasher.i32(b.trust_told);
+            hasher.u32(b.boom);
+            hasher.i32(b.golden_since);
+            hasher.i32(b.golden_until);
+            hasher.i32(b.last_golden);
+            hasher.bytes(&[u8::from(b.golden_ready)]);
         }
         hasher.i32(self.next_crash);
         hasher.u16(self.bubble);
         hasher.bytes(&[self.firsts, self.insurance_told]);
+        hasher.u32(self.golden_total);
     }
 }
 
@@ -446,7 +539,6 @@ impl History {
     }
 
     /// Whether a region holds a good that people already know about.
-    #[allow(dead_code)] // Used by learning.rs once it is merged.
     pub fn has_good(&self, region: u16, good: Good) -> bool {
         let code = good as u8 + 1;
         self.visible(good)
@@ -464,6 +556,17 @@ impl History {
             .goods
             .get(region as usize)
             .is_some_and(|slot| slot.contains(&code))
+    }
+
+    /// One bit per good a region holds that people already know about, indexed by
+    /// `Good` as a number. Cheaper than `goods_of` when only the presence matters.
+    pub fn known_goods(&self, region: u16) -> u32 {
+        let Some(slot) = self.economy.goods.get(region as usize) else {
+            return 0;
+        };
+        slot.iter()
+            .filter(|&&code| code != 0 && self.visible(Good::ALL[code as usize - 1]))
+            .fold(0, |bits, &code| bits | 1 << (code - 1))
     }
 
     /// What a region is known for, best first, such as "Iron".
@@ -537,9 +640,11 @@ impl History {
         self.settle_accounts();
         self.insure_cargo();
         self.invent_money();
+        self.debase_coins();
         self.run_bubbles();
         self.do_deeds();
         self.develop_regions();
+        self.watch_economic_golden_ages();
     }
 
     /// 0362: a realm at peace holds a fair now and then in a market town where three routes meet,
@@ -587,7 +692,7 @@ impl History {
                 _ => format!("The fair at {place} drew traders from every road into *{name}*."),
             };
             self.log(event::ECONOMY, &[id], region, false, text);
-            self.set_why(0, "three trade roads met in one market town");
+            self.set_last_why(0, "three trade roads met in one market town");
         }
     }
 
@@ -635,24 +740,32 @@ impl History {
             let usual = typical(k);
             let books = &self.economy.books[id as usize];
             let insured = books.insured;
+            let debase = books.debase;
+            // Merchants turn away from a coin nobody trusts, losing one partner's worth.
+            let partners = if debase >= 0.3 {
+                books.partners.saturating_sub(1)
+            } else {
+                books.partners
+            };
             let mut target = usual * libm::pow(vigor, 1.2);
             if !tribe {
                 let average = goods[id as usize] / regions;
-                target *= (1.0 + 0.05 * f64::from(books.partners.min(5)))
+                target *= (1.0 + 0.05 * f64::from(partners.min(5)))
                     * (1.0 + 0.4 * average.min(1.5))
                     * (0.7 + 0.5 * stability)
                     * (1.0 + 0.05 * f64::from(books.money.count_ones()))
                     * (1.0 + 0.04 * libm::log(regions))
                     / (1.0 + 0.4 * weariness);
             }
-            if books.partners > 0 {
+            if partners > 0 {
                 // Trade with richer lands lifts laggards.
                 target = target.max(0.06 * leader);
             }
             if books.fair_year == self.year {
                 target *= 1.08;
             }
-            target *= self.effect(id).wealth * books.dip;
+            // Debasement raises prices, so the same coin buys less: real wealth falls.
+            target *= self.effect(id).wealth * books.dip / (1.0 + 0.5 * debase);
             let fresh = !books.seen;
             let civ = &mut self.civs[id as usize];
             if fresh {
@@ -672,51 +785,17 @@ impl History {
                     + 0.0006 * (regions - 10.0).max(0.0)
                     + 0.015 * weariness.min(2.0)
                     + 0.08 * civ.treasury.min(0.0)
-                    + 0.03 * books.inflation
                     + if insured { 0.002 } else { 0.0 };
                 civ.treasury = (civ.treasury + change).clamp(-3.0, 6.0);
             }
             let b = &mut self.economy.books[id as usize];
-            b.inflation *= 0.95;
             b.seen = true;
             b.rel = wealth / usual;
             b.dip += (1.0 - b.dip) * 0.05;
             if !tribe {
-                self.maybe_debase(id);
                 self.maybe_default(id);
             }
         }
-    }
-
-    /// 0321: a ruler deep in debt mixes base metal into the coin. The debt shrinks at once, and
-    /// inflation eats the income for decades after (0322).
-    fn maybe_debase(&mut self, id: u16) {
-        let b = &self.economy.books[id as usize];
-        if self.civs[id as usize].treasury > -1.0
-            || b.money & COINS == 0
-            || self.year < b.debased_until
-            || !self.dice.economy.chance(0.04)
-        {
-            return;
-        }
-        let year = self.year;
-        let b = &mut self.economy.books[id as usize];
-        b.inflation += 0.6;
-        b.debased_until = year + 40;
-        self.civs[id as usize].treasury += 0.8;
-        let (name, home) = (
-            self.civs[id as usize].name.clone(),
-            self.civs[id as usize].home,
-        );
-        let text = match self.dice.economy.below(3) {
-            0 => format!("*{name}* mixed copper into its silver coin to pay its debts."),
-            1 => format!(
-                "The mint of *{name}* struck thinner coins, and prices rose in every market."
-            ),
-            _ => format!("*{name}* paid its soldiers in debased coin, and bread grew dear."),
-        };
-        self.log(event::ECONOMY, &[id], home, false, text);
-        self.set_why(0, "the debts were larger than the treasury");
     }
 
     /// How many trade partners a realm has, as the economy counts them.
@@ -727,12 +806,10 @@ impl History {
             .map_or(0, |b| b.partners)
     }
 
-    /// 0322: how much a realm's coin has lost to debasement, 0 for honest money.
+    /// 0322: how much a realm's coin has lost to debasement, 0 for honest money. Since the merge
+    /// with main this reads main's debasement share.
     pub fn inflation_of(&self, id: u16) -> f64 {
-        self.economy
-            .books
-            .get(id as usize)
-            .map_or(0.0, |b| b.inflation)
+        self.debasement(id)
     }
 
     fn maybe_default(&mut self, id: u16) {
@@ -757,7 +834,7 @@ impl History {
             _ => format!("*{name}* defaulted, and lenders in every town lost their savings."),
         };
         self.log(event::ECONOMY, &[id], home, false, text);
-        self.set_why(0, "debts larger than the treasury could carry");
+        self.set_last_why(0, "debts larger than the treasury could carry");
     }
 
     fn invent_money(&mut self) {
@@ -816,6 +893,175 @@ impl History {
         }
     }
 
+    /// How debased a realm's coin is, 0 for sound money. Read by unrest and customs.
+    pub fn debasement(&self, civ: u16) -> f64 {
+        self.economy
+            .books
+            .get(civ as usize)
+            .map_or(0.0, |b| b.debase)
+    }
+
+    /// Broke rulers put base metal in the coin. It fills the treasury for a while, then
+    /// prices rise and real wealth falls. Good money returns slowly, or at once by reform.
+    fn debase_coins(&mut self) {
+        for id in self.realms() {
+            self.wear_coin(id);
+            self.maybe_debase(id);
+            self.tell_coin_troubles(id);
+        }
+    }
+
+    /// Bad coin wears out of use over generations. A treasury in surplus may call it in sooner.
+    fn wear_coin(&mut self, id: u16) {
+        let year = self.year;
+        let treasury = self.civs[id as usize].treasury;
+        let now = self.economy.books[id as usize].debase;
+        if now <= 0.0 {
+            return;
+        }
+        let left = if now < 0.01 { 0.0 } else { now * COIN_RECOVERS };
+        self.economy.books[id as usize].debase = left;
+        let debased = self.economy.books[id as usize].debased_year;
+        let ready = left > 0.15 && treasury > 0.1 && (debased == NONE || year >= debased + 15);
+        if !ready || !self.dice.economy.chance(0.025) {
+            return;
+        }
+        self.economy.books[id as usize].debase = 0.0;
+        let (name, home) = (
+            self.civs[id as usize].name.clone(),
+            self.civs[id as usize].home,
+        );
+        let text = match self.dice.economy.below(3) {
+            0 => format!("The rulers of *{name}* called in the bad coin and struck it true again."),
+            1 => format!("*{name}* recoined its money, and merchants took it at its weight."),
+            _ => format!("Good silver returned to the mints of *{name}*, and prices fell."),
+        };
+        self.log(event::ECONOMY, &[id], home, false, text);
+    }
+
+    /// A ruler deep in debt may stretch the coin rather than default.
+    fn maybe_debase(&mut self, id: u16) {
+        let year = self.year;
+        let (treasury, home) = {
+            let civ = &self.civs[id as usize];
+            (civ.treasury, civ.home)
+        };
+        let b = &self.economy.books[id as usize];
+        let ready = treasury < -0.35
+            && b.money & COINS != 0
+            && b.debase < 0.7
+            && (b.debased_year == NONE || year >= b.debased_year + DEBASE_GAP);
+        if !ready || !self.dice.economy.chance(0.02) {
+            return;
+        }
+        let step = self.dice.economy.range(0.12, 0.28);
+        let text = {
+            let name = self.civs[id as usize].name.clone();
+            match self.dice.economy.below(3) {
+                0 => {
+                    format!(
+                        "*{name}*'s ruler debased the coin, mixing base metal into every stamp."
+                    )
+                }
+                1 => {
+                    format!("Short of money, the rulers of *{name}* put less silver in each coin.")
+                }
+                _ => {
+                    format!("The mint of *{name}* struck thin coins, and the treasury was filled.")
+                }
+            }
+        };
+        {
+            let b = &mut self.economy.books[id as usize];
+            b.debase = (b.debase + step).min(1.0);
+            b.debased_year = year;
+        }
+        self.civs[id as usize].treasury = (treasury + 0.9).clamp(-3.0, 6.0);
+        let event = self.log_why(
+            event::ECONOMY,
+            &[id],
+            home,
+            false,
+            text,
+            0,
+            "a treasury that could not pay",
+        );
+        self.economy.books[id as usize].coin_event = event;
+    }
+
+    /// Rising prices and merchants' mistrust follow a debasement, some years later.
+    fn tell_coin_troubles(&mut self, id: u16) {
+        let year = self.year;
+        let (home, name) = {
+            let civ = &self.civs[id as usize];
+            (civ.home, civ.name.clone())
+        };
+        let b = &self.economy.books[id as usize];
+        let (debase, coin_event, debased, prices, trust) = (
+            b.debase,
+            b.coin_event,
+            b.debased_year,
+            b.prices_told,
+            b.trust_told,
+        );
+        if debase < 0.2 || coin_event == 0 {
+            return;
+        }
+        let quiet = |told: i32| told == NONE || year - told >= COIN_TROUBLE_GAP;
+        if debased != NONE && year >= debased + 8 && quiet(prices) && self.dice.economy.chance(0.05)
+        {
+            self.economy.books[id as usize].prices_told = year;
+            let text = match self.dice.economy.below(3) {
+                0 => {
+                    format!("Prices rose across *{name}* as debased coin passed from hand to hand.")
+                }
+                1 => format!("In *{name}*, bread and cloth grew dear, and the coin bought less."),
+                _ => {
+                    format!("Merchants in *{name}* raised their prices, blaming the thin new coin.")
+                }
+            };
+            self.log_why(
+                event::ECONOMY,
+                &[id],
+                home,
+                false,
+                text,
+                coin_event,
+                "debased coin bought less",
+            );
+            return;
+        }
+        if debase >= 0.3
+            && debased != NONE
+            && year >= debased + 8
+            && quiet(trust)
+            && self.dice.economy.chance(0.05)
+        {
+            self.economy.books[id as usize].trust_told = year;
+            let town = self.capital_of(id).0;
+            let text = match self.dice.economy.below(3) {
+                0 => format!(
+                    "Merchants of *{town}* would not take the coin of *{name}*, and trade fell off."
+                ),
+                1 => {
+                    format!("Few traders would take the coin of *{name}*, and its markets quieted.")
+                }
+                _ => format!(
+                    "The coin of *{name}* was refused in *{town}*, and goods were sold for grain."
+                ),
+            };
+            self.log_why(
+                event::ECONOMY,
+                &[id],
+                home,
+                false,
+                text,
+                coin_event,
+                "merchants would not take the coin",
+            );
+        }
+    }
+
     /// Picks the richest realm of the Sail age or later, with some luck.
     fn pick_rich(&mut self) -> Option<u16> {
         let mut best = (0.0, 0);
@@ -857,7 +1103,7 @@ impl History {
             };
             if self.dice.economy.chance(0.5) {
                 self.log(event::ECONOMY, &[id], home, false, text);
-                self.set_why(0, "easy money and rising prices");
+                self.set_last_why(0, "easy money and rising prices");
             }
         }
         let bubble = self.economy.bubble;
@@ -943,7 +1189,7 @@ impl History {
         named.extend(others);
         if world || named.len() > 1 || self.dice.economy.chance(0.5) {
             self.log(event::ECONOMY, &named, home, world, text);
-            self.set_why(
+            self.set_last_why(
                 0,
                 if world {
                     "a bubble burst where all trade met"
@@ -954,11 +1200,177 @@ impl History {
         }
     }
 
+    // ---- Economic golden ages ----
+
+    /// Notices realms with years of peace, strong trade and wealth, and begins or
+    /// ends their economic golden ages.
+    fn watch_economic_golden_ages(&mut self) {
+        let year = self.year;
+        let realms = self.realms();
+        let average =
+            realms.iter().map(|&id| self.civ(id).wealth).sum::<f64>() / realms.len().max(1) as f64;
+        for &id in &realms {
+            if self.economy.books[id as usize].golden_until > year {
+                continue;
+            }
+            let (wealth, stability) = {
+                let civ = self.civ(id);
+                (civ.wealth, civ.stability)
+            };
+            let (wars, partners) = {
+                let books = &self.economy.books[id as usize];
+                (books.wars, books.partners)
+            };
+            let foreign = self.routes.foreign_routes(id);
+            let busy = foreign >= STRONG_TRADE || partners >= STRONG_TRADE;
+            let booming = wealth >= 1.15 * average && stability > 0.55 && busy;
+            let (boom, spaced) = {
+                let books = &mut self.economy.books[id as usize];
+                books.boom = if wars > 0 {
+                    0
+                } else if booming {
+                    books.boom.saturating_add(1)
+                } else {
+                    books.boom.saturating_sub(2)
+                };
+                (
+                    books.boom,
+                    books.last_golden == 0 || year - books.last_golden >= GOLDEN_GAP,
+                )
+            };
+            let allowed = self.economy.golden_total < MOST_GOLDEN
+                && i32::try_from(self.economy.golden_total).unwrap_or(i32::MAX)
+                    <= (year - START_YEAR) / GOLDEN_PACE;
+            if boom < BOOM_YEARS || !spaced || !allowed {
+                self.economy.books[id as usize].golden_ready = false;
+                continue;
+            }
+            // Chosen one year, begun the next, so a war declared later in the
+            // chosen year still keeps the boom from starting.
+            if self.economy.books[id as usize].golden_ready {
+                self.economy.books[id as usize].golden_ready = false;
+                if wars == 0 {
+                    self.begin_economic_golden(id);
+                }
+            } else if self.dice.economy.chance(GOLDEN_RATE) {
+                self.economy.books[id as usize].golden_ready = true;
+            }
+        }
+        self.end_economic_golden_ages();
+    }
+
+    fn begin_economic_golden(&mut self, id: u16) {
+        let year = self.year;
+        let length = self.dice.economy.between(GOLDEN_YEARS.0, GOLDEN_YEARS.1);
+        let (name, town, region) = {
+            let civ = self.civ(id);
+            let (town, region) = if civ.capital != 0 {
+                let seat = &self.settlements[civ.capital as usize];
+                (seat.name.clone(), seat.region)
+            } else {
+                (self.region_name(civ.home).to_owned(), civ.home)
+            };
+            (civ.name.clone(), town, region)
+        };
+        let pick = self.dice.economy.below(GOLDEN_START.len() as u32) as usize;
+        let text = fill(GOLDEN_START[pick], &name, &town, "");
+        let event = self.log_why(
+            event::ECONOMY,
+            &[id],
+            region,
+            true,
+            text,
+            0,
+            GOLDEN_START_WHY,
+        );
+        self.mark_key(id, event);
+        let books = &mut self.economy.books[id as usize];
+        books.boom = 0;
+        books.golden_since = year;
+        books.golden_until = year + length;
+        books.last_golden = year;
+        self.economy.golden_total += 1;
+    }
+
+    /// Ends golden ages that ran their course, met a war or lost their realm.
+    fn end_economic_golden_ages(&mut self) {
+        let year = self.year;
+        let ending: Vec<u16> = self
+            .economy
+            .books
+            .iter()
+            .enumerate()
+            .filter(|(index, books)| {
+                books.golden_until != 0
+                    && (self.civs[*index].ended.is_some()
+                        || books.golden_until <= year
+                        || books.wars > 0)
+            })
+            .map(|(index, _)| index as u16)
+            .collect();
+        for id in ending {
+            self.close_economic_golden(id);
+        }
+    }
+
+    fn close_economic_golden(&mut self, id: u16) {
+        let alive = self.is_alive(id);
+        let enemy = if alive && self.economy.books[id as usize].wars > 0 {
+            self.war_enemy(id)
+        } else {
+            0
+        };
+        let (name, town, region) = if alive {
+            let name = self.civ(id).name.clone();
+            let (town, region, _) = self.capital_of(id);
+            (name, town, region)
+        } else {
+            let civ = self.civ(id);
+            (
+                civ.name.clone(),
+                self.region_name(civ.home).to_owned(),
+                civ.home,
+            )
+        };
+        let enemy_name = if enemy != 0 {
+            self.civ(enemy).name.clone()
+        } else {
+            String::new()
+        };
+        let (set, why): (&[&str], &str) = if !alive {
+            (&GOLDEN_FALL, GOLDEN_FALL_WHY)
+        } else if enemy != 0 {
+            (&GOLDEN_WAR, GOLDEN_WAR_WHY)
+        } else {
+            (&GOLDEN_END, GOLDEN_END_WHY)
+        };
+        let pick = self.dice.economy.below(set.len() as u32) as usize;
+        let text = fill(set[pick], &name, &town, &enemy_name);
+        self.log_why(event::ECONOMY, &[id], region, false, text, 0, why);
+        let books = &mut self.economy.books[id as usize];
+        books.golden_since = 0;
+        books.golden_until = 0;
+    }
+
+    /// The civ this one is at war with, lowest pair key first, or 0.
+    fn war_enemy(&self, id: u16) -> u16 {
+        self.pacts
+            .iter()
+            .find_map(|(&(a, b), pact)| {
+                (pact.status == status::WAR && (a == id || b == id)).then_some(if a == id {
+                    b
+                } else {
+                    a
+                })
+            })
+            .unwrap_or(0)
+    }
+
     /// Logs a small event, but only now and then: most such deeds happen unremarked.
     fn say(&mut self, id: u16, region: u16, text: String, why: &str) {
         if self.dice.economy.chance(0.3) {
             self.log(event::ECONOMY, &[id], region, false, text);
-            self.set_why(0, why);
+            self.set_last_why(0, why);
         }
     }
 
@@ -1030,7 +1442,7 @@ impl History {
                 };
                 if first || self.dice.economy.chance(0.3) {
                     let event = self.log(event::ECONOMY, &[id], region, first, text);
-                    self.set_why(0, "machines and coal made mills pay");
+                    self.set_last_why(0, "machines and coal made mills pay");
                     if first {
                         self.mark_epoch(event);
                     }
@@ -1054,7 +1466,7 @@ impl History {
                     _ => format!("Dockers and weavers of *{town}* struck for better pay."),
                 };
                 self.log(event::ECONOMY, &[id], region, false, text);
-                self.set_why(0, "low pay and unrest in the mills");
+                self.set_last_why(0, "low pay and unrest in the mills");
             }
         }
     }
@@ -1176,7 +1588,7 @@ impl History {
                 }
             };
             self.log(event::ECONOMY, &[id], home, false, text);
-            self.set_why(0, "too many cargoes lost at sea");
+            self.set_last_why(0, "too many cargoes lost at sea");
         }
     }
 
@@ -1221,7 +1633,7 @@ impl History {
                 }
             };
             self.log(event::DISASTER, &[id], home, false, text);
-            self.set_why(0, "a storm at sea");
+            self.set_last_why(0, "a storm at sea");
             break;
         }
     }
@@ -1250,7 +1662,7 @@ impl History {
             _ => format!("Covered cargo softened the loss when routes closed for *{name}*."),
         };
         self.log(event::ECONOMY, &[id], home, false, text);
-        self.set_why(0, "trade routes closed with goods on the way");
+        self.set_last_why(0, "trade routes closed with goods on the way");
     }
 
     /// Development and smog for a tenth of the regions each year, plus finds of ore and gold.
@@ -1363,7 +1775,7 @@ impl History {
                 return;
             }
             let event = self.log(event::ECONOMY, &[owner], region, first, text);
-            self.set_why(0, "prospectors searching new ground");
+            self.set_last_why(0, "prospectors searching new ground");
             if first {
                 self.mark_epoch(event);
             }
@@ -1389,9 +1801,11 @@ impl History {
             stability -= 0.04;
         }
         let arms = if c.treasury < 0.0 { 0.9 } else { 1.0 } * (1.0 + 0.1 * rich);
+        let golden = b.golden_until > self.year;
         Effect {
             stability: stability.clamp(-0.2, 0.08),
             arms: arms.clamp(0.8, 1.15),
+            wealth: if golden { GOLDEN_LIFT } else { 1.0 },
             ..Effect::NONE
         }
     }
@@ -1418,4 +1832,11 @@ impl History {
         }
         food
     }
+}
+
+/// Fills a realm, town and enemy into an event text. Templates keep the asterisks.
+fn fill(text: &str, civ: &str, town: &str, enemy: &str) -> String {
+    text.replace("{c}", civ)
+        .replace("{t}", town)
+        .replace("{e}", enemy)
 }
