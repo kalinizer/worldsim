@@ -189,6 +189,8 @@ pub struct History {
     pub knowledge: Vec<f64>,
     /// Years of drought left.
     pub drought: Vec<u8>,
+    /// 0360: open routes ending at each settlement, counted once a year before growth.
+    pub route_hubs: Vec<u8>,
     /// 0090: droughts that were written down: their center, the year they should end and the event.
     pub droughts_logged: Vec<(u16, i32, u32)>,
     /// Damage from war, 0 to 1.
@@ -341,6 +343,7 @@ impl History {
             knowledge: vec![0.0; slots],
             drought: vec![0; slots],
             droughts_logged: Vec::new(),
+            route_hubs: Vec::new(),
             ruin: vec![0.0; slots],
             loose: BTreeMap::new(),
             settled: vec![0; slots],
@@ -461,6 +464,7 @@ impl History {
         self.change_climate();
         self.strike();
         self.shape_the_land();
+        self.count_route_hubs();
         self.grow_population();
         // Peoples and realms.
         self.live_as_tribes();

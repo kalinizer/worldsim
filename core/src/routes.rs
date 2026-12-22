@@ -1340,3 +1340,56 @@ mod tests {
         assert!(seen > 0, "no sea routes at all");
     }
 }
+
+impl History {
+    /// 0360: counts the open routes that end at each settlement, so market towns where several
+    /// routes meet can feed more people.
+    pub(crate) fn count_route_hubs(&mut self) {
+        let mut hubs = vec![0u8; self.settlements.len()];
+        for &id in &self.routes.live {
+            let route = &self.routes.routes[id as usize];
+            for end in [route.from, route.to] {
+                if let Some(count) = hubs.get_mut(end as usize) {
+                    *count = count.saturating_add(1);
+                }
+            }
+        }
+        self.route_hubs = hubs;
+    }
+}
+
+#[cfg(test)]
+mod hub_tests {
+    use crate::{
+        history::History,
+        names::Namer,
+        rng::{Rng, Stream},
+        worldgen::World,
+    };
+
+    /// 0360: once routes meet at a town, its region feeds more people than the same town without them.
+    #[test]
+    fn market_towns_feed_more() {
+        let mut namer = Namer::new(Rng::new(42, Stream::Names));
+        namer.world();
+        let world = World::generate(&mut Rng::new(42, Stream::Terrain), &mut namer);
+        let mut h = History::new(42, world, namer);
+        for _ in 0..2_500 {
+            h.tick();
+        }
+        h.count_route_hubs();
+        let hub = (1..h.settlements.len())
+            .find(|&s| h.route_hubs[s] >= 3 && h.settlements[s].ended.is_none());
+        let Some(hub) = hub else {
+            panic!("no town where three routes meet after 2,500 years");
+        };
+        let region = h.settlements[hub].region;
+        let with = h.capacity(region);
+        h.route_hubs[hub] = 0;
+        let without = h.capacity(region);
+        assert!(
+            (with / without - 1.15).abs() < 1e-9,
+            "{with} against {without}"
+        );
+    }
+}

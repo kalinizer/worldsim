@@ -60,6 +60,14 @@ impl History {
             if civ.capital == settlement && civ.stage > stage::TRIBE {
                 food *= 1.6;
             }
+            // 0360: a market town where three routes or more meet brings in food from afar.
+            if self
+                .route_hubs
+                .get(settlement as usize)
+                .is_some_and(|&n| n >= 3)
+            {
+                food *= 1.15;
+            }
         }
         if self.drought[slot] > 0 {
             food *= 0.6;
