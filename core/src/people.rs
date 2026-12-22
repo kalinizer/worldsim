@@ -1,7 +1,7 @@
 //! Population in every region, and the tribes that wander, settle, split and fade.
 
 use crate::{
-    contract::{event, size, stage},
+    contract::{age, event, size, stage},
     history::{Civ, History},
     worldgen::Region,
 };
@@ -178,7 +178,44 @@ impl History {
                 self.people[n as usize] += moving;
             }
         }
+        self.drain_cities();
         self.speak_last_words();
+    }
+
+    /// 0167: before sanitation a big town buries more people than are born in it, and the
+    /// countryside of the same realm sends its young to fill the gap. Ends with the industrial age.
+    pub(crate) fn drain_cities(&mut self) {
+        let mut cities: Vec<u16> = self
+            .settlements
+            .iter()
+            .filter(|s| {
+                s.ended.is_none()
+                    && s.size >= size::WALLED_TOWN
+                    && s.civ != 0
+                    && self.owner[s.region as usize] == s.civ
+                    && self.civ(s.civ).age < age::INDUSTRIAL
+                    && self.people[s.region as usize] >= 12_000.0
+            })
+            .map(|s| s.region)
+            .collect();
+        cities.sort_unstable();
+        cities.dedup();
+        for city in cities {
+            let slot = city as usize;
+            let lost = self.people[slot] * 0.012;
+            self.people[slot] -= lost;
+            let owner = self.owner[slot];
+            let mut wanted = lost * 1.1;
+            for &n in &self.world.regions[slot].neighbors.clone() {
+                if wanted <= 0.0 || self.owner[n as usize] != owner {
+                    continue;
+                }
+                let moving = (self.people[n as usize] * 0.006).min(wanted);
+                self.people[n as usize] -= moving;
+                self.people[slot] += moving;
+                wanted -= moving;
+            }
+        }
     }
 
     /// Records the last words of notable people who died the year before.
@@ -416,5 +453,66 @@ mod boom_tests {
         assert!((h.boom_of(civ) - 1.4).abs() < 1e-12);
         h.booms.insert(civ, h.year);
         assert!((h.boom_of(civ) - 1.0).abs() < 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod sink_tests {
+    use crate::{
+        contract::size,
+        history::History,
+        names::Namer,
+        rng::{Rng, Stream},
+        worldgen::World,
+    };
+
+    #[test]
+    fn old_cities_are_filled_from_the_countryside() {
+        let mut namer = Namer::new(Rng::new(42, Stream::Names));
+        namer.world();
+        let world = World::generate(&mut Rng::new(42, Stream::Terrain), &mut namer);
+        let mut h = History::new(42, world, namer);
+        let mut found = None;
+        for _ in 0..3_000 {
+            h.tick();
+            found = h
+                .settlements
+                .iter()
+                .find(|s| {
+                    s.ended.is_none()
+                        && s.size >= size::WALLED_TOWN
+                        && h.owner[s.region as usize] == s.civ
+                        && h.civ(s.civ).age < crate::contract::age::INDUSTRIAL
+                        && h.people[s.region as usize] >= 12_000.0
+                })
+                .map(|s| s.region);
+            if found.is_some() {
+                break;
+            }
+        }
+        let city = found.expect("no big walled town before the industrial age in 3,000 years");
+        let before: f64 = h.people.iter().sum();
+        let near: f64 = h.world.regions[city as usize]
+            .neighbors
+            .iter()
+            .filter(|&&n| h.owner[n as usize] == h.owner[city as usize])
+            .map(|&n| h.people[n as usize])
+            .sum();
+        h.drain_cities();
+        let after: f64 = h.people.iter().sum();
+        let near_after: f64 = h.world.regions[city as usize]
+            .neighbors
+            .iter()
+            .filter(|&&n| h.owner[n as usize] == h.owner[city as usize])
+            .map(|&n| h.people[n as usize])
+            .sum();
+        assert!(
+            after < before,
+            "cities should cost lives: {before} -> {after}"
+        );
+        assert!(
+            near_after < near,
+            "the countryside should send people: {near} -> {near_after}"
+        );
     }
 }
