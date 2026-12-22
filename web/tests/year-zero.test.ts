@@ -20,7 +20,8 @@ describe("counting years from the first written records (0010)", () => {
     expect(formatYear(-1801)).toBe("1 BW");
     expect(formatYear(200)).toBe("2,001 AW");
     expect(formatCentury(centuryOf(-1800))).toBe("1st century AW");
-    expect(centuryStart(centuryOf(-1650))).toBe(-1800);
+    expect(centuryStart(centuryOf(-1750))).toBe(-1800);
+    expect(centuryStart(centuryOf(-1650))).toBe(-1700);
     setYearZero(null);
     expect(formatYear(-1800)).toBe("1,801 BCE");
     expect(centuryStart(1)).toBe(1);
