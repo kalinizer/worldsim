@@ -194,6 +194,9 @@ pub struct History {
     pub route_hubs: Vec<u8>,
     /// 0090: droughts that were written down: their center, the year they should end and the event.
     pub droughts_logged: Vec<(u16, i32, u32)>,
+    /// 0172: realms whose people have more children than usual, until the year given, after a
+    /// long war or a drought ends.
+    pub booms: BTreeMap<u16, i32>,
     /// Damage from war, 0 to 1.
     pub ruin: Vec<f64>,
     /// Land of fallen realms that its heirs cannot hold for long: the heir and the year it is lost.
@@ -345,6 +348,7 @@ impl History {
             knowledge: vec![0.0; slots],
             drought: vec![0; slots],
             droughts_logged: Vec::new(),
+            booms: BTreeMap::new(),
             route_hubs: Vec::new(),
             ruin: vec![0.0; slots],
             loose: BTreeMap::new(),
@@ -1251,6 +1255,10 @@ impl History {
             hasher.u16(center);
             hasher.i32(end);
             hasher.u32(event);
+        }
+        for (&civ, &until) in &self.booms {
+            hasher.u16(civ);
+            hasher.i32(until);
         }
         for region in 0..self.owner.len() {
             hasher.u16(self.owner[region]);

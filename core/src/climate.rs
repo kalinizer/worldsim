@@ -809,6 +809,7 @@ impl History {
             if owner == 0 {
                 continue;
             }
+            self.start_boom(owner, 10);
             let name = self.civ(owner).name.clone();
             let place = self.region_name(center).to_owned();
             let text = match self.dice.climate.below(2) {

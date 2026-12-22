@@ -725,6 +725,10 @@ impl History {
         );
         self.trace_set(trace::DEFEAT, u32::from(loser), peace);
         self.note_peace(winner, loser, gained, years);
+        if years >= 4 {
+            self.start_boom(winner, 15);
+            self.start_boom(loser, 15);
+        }
         self.envoys_after_peace(winner, loser, gained, years, peace);
     }
 

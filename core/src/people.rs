@@ -123,14 +123,36 @@ impl History {
         Some(id)
     }
 
+    /// 0172: after a long war or a drought ends, a realm's people have more children for a
+    /// generation's start.
+    pub fn start_boom(&mut self, civ: u16, years: i32) {
+        if civ == 0 || !self.is_alive(civ) {
+            return;
+        }
+        let until = self.year + years;
+        let entry = self.booms.entry(civ).or_insert(until);
+        *entry = (*entry).max(until);
+    }
+
+    /// Births run this much faster in the realm's lands this year.
+    pub fn boom_of(&self, civ: u16) -> f64 {
+        match self.booms.get(&civ) {
+            Some(&until) if until > self.year => 1.4,
+            _ => 1.0,
+        }
+    }
+
     pub fn grow_population(&mut self) {
+        let year = self.year;
+        self.booms.retain(|_, until| *until > year);
         for region in 1..self.owner.len() as u16 {
             let slot = region as usize;
             self.ruin[slot] = (self.ruin[slot] - 0.02).max(0.0);
             let limit = self.capacity(region);
             let people = self.people[slot];
+            let rate = 0.013 * self.boom_of(self.owner[slot]);
             self.people[slot] = if people < limit {
-                people + 0.013 * people * (1.0 - people / limit) + 0.02
+                people + rate * people * (1.0 - people / limit) + 0.02
             } else {
                 people + 0.07 * (limit - people)
             };
@@ -365,5 +387,34 @@ impl History {
         );
         self.end_settlement(camp);
         self.end_civ(id);
+    }
+}
+
+#[cfg(test)]
+mod boom_tests {
+    use crate::{
+        history::History,
+        names::Namer,
+        rng::{Rng, Stream},
+        worldgen::World,
+    };
+
+    #[test]
+    fn booms_follow_wars_and_quicken_births() {
+        let mut namer = Namer::new(Rng::new(42, Stream::Names));
+        namer.world();
+        let world = World::generate(&mut Rng::new(42, Stream::Terrain), &mut namer);
+        let mut h = History::new(42, world, namer);
+        let mut seen = 0;
+        for _ in 0..2_000 {
+            h.tick();
+            seen += h.booms.len();
+        }
+        assert!(seen > 0, "no realm had a baby boom in 2,000 years");
+        let civ = h.alive[0];
+        h.booms.insert(civ, h.year + 5);
+        assert!((h.boom_of(civ) - 1.4).abs() < 1e-12);
+        h.booms.insert(civ, h.year);
+        assert!((h.boom_of(civ) - 1.0).abs() < 1e-12);
     }
 }
