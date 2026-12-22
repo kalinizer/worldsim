@@ -1,4 +1,5 @@
 import { Container, Sprite, Texture } from "pixi.js";
+import { addPage, albumHtml, type AlbumPage } from "./album-logic";
 import { RELATIONS, civColor } from "../ui/text";
 import { currentTies, ringPlaces, TIE_REALMS } from "./ties-graph-logic";
 import { bugReport } from "../ui/bug-report";
@@ -50,6 +51,9 @@ export function setUp(world: World): Feature {
   const regionName = (id: number) => info.regions[id - 1]?.name ?? "the sea";
 
   applyAccess(access);
+  let albumOn = false;
+  let albumYear = Number.NaN;
+  let album: AlbumPage[] = [];
   // 1261: stop the clock while the window is in the background, if asked to.
   let held: number | null = null;
   const focusChanged = (focused: boolean) => {
@@ -186,6 +190,18 @@ export function setUp(world: World): Feature {
         button("Statistics as CSV", () => download(`${info.name}-statistics.csv`, statsCsv(store.stats), "text/csv")),
         button("Realms as CSV", () => download(`${info.name}-realms.csv`, civsCsv(store.civs), "text/csv")),
         button("Royal houses as text", () => download(`${info.name}-houses.txt`, genealogyText(store.persons.values()), "text/plain")),
+      ),
+      // 1158: a picture of the map at each turn of a century, saved together as one page.
+      make("h4", {}, "Century album"),
+      make("p", { class: "caption" }, album.length ? `${album.length} ${album.length === 1 ? "picture" : "pictures"} so far.` : "Turn it on and the map is pictured as each century begins, as you see it then."),
+      make(
+        "div",
+        { class: "row" },
+        button(albumOn ? "Stop the album" : "Start the album", () => {
+          albumOn = !albumOn;
+          render();
+        }),
+        ...(album.length ? [button("Save the album", () => download(`${info.name}-album.html`, albumHtml(`${info.name}, century by century`, album), "text/html"))] : []),
       ),
     );
     const houses = housesOf(store.persons.values());
@@ -361,6 +377,20 @@ export function setUp(world: World): Feature {
 
   return {
     frame() {
+      if (albumOn && store.year % 100 === 0 && store.year !== albumYear) {
+        albumYear = store.year;
+        const year = store.year;
+        void world.map.picture(true).then(async (blob) => {
+          if (!blob) return;
+          const picture = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.readAsDataURL(blob);
+          });
+          album = addPage(album, { year, picture, caption: `${formatYear(year)}: ${store.realms().slice(0, 3).map((r) => r.name).join(", ") || "no realms yet"}` });
+          if (open && section === "share") render();
+        });
+      }
       if (open && (section === "heat" || section === "languages" || section === "cities") && store.year % 25 === 0) render();
       if (heat && store.year % 25 === 0) drawHeat();
     },
