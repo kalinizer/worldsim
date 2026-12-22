@@ -120,6 +120,9 @@ struct Books {
     inflation: f64,
     /// No second debasement before this year.
     debased_until: i32,
+    /// 0362: year of the last fair in one of its market towns, and the last one told.
+    fair_year: i32,
+    fair_told: i32,
 }
 
 impl Default for Books {
@@ -138,6 +141,8 @@ impl Default for Books {
             claim_year: 0,
             inflation: 0.0,
             debased_until: 0,
+            fair_year: 0,
+            fair_told: 0,
         }
     }
 }
@@ -176,6 +181,8 @@ impl EconomyState {
             hasher.i32(b.claim_year);
             hasher.f64(b.inflation);
             hasher.i32(b.debased_until);
+            hasher.i32(b.fair_year);
+            hasher.i32(b.fair_told);
         }
         hasher.i32(self.next_crash);
         hasher.u16(self.bubble);
@@ -526,12 +533,62 @@ impl History {
         self.economy.seen = best;
         self.economy.books.resize(self.civs.len(), Books::default());
         self.count_ties();
+        self.hold_fairs();
         self.settle_accounts();
         self.insure_cargo();
         self.invent_money();
         self.run_bubbles();
         self.do_deeds();
         self.develop_regions();
+    }
+
+    /// 0362: a realm at peace holds a fair now and then in a market town where three routes meet,
+    /// and its trade does better that year. Fairs belong to the ages between the first towns and
+    /// the railways.
+    fn hold_fairs(&mut self) {
+        let year = self.year;
+        for id in self.alive.clone() {
+            let civ = &self.civs[id as usize];
+            if civ.stage == stage::TRIBE
+                || !(age::ANCIENT..=age::SAIL).contains(&civ.age)
+                || self.economy.books[id as usize].wars > 0
+            {
+                continue;
+            }
+            let towns: Vec<usize> = (0..self.settlements.len())
+                .filter(|&s| {
+                    self.settlements[s].civ == id
+                        && self.settlements[s].ended.is_none()
+                        && self.route_hubs.get(s).is_some_and(|&n| n >= 3)
+                })
+                .collect();
+            if towns.is_empty() || !self.dice.economy.chance(0.08) {
+                continue;
+            }
+            let town = towns[self.dice.economy.below(towns.len() as u32) as usize];
+            let b = &mut self.economy.books[id as usize];
+            b.fair_year = year;
+            if b.fair_told != 0 && year - b.fair_told < 600 {
+                continue;
+            }
+            b.fair_told = year;
+            let (place, region) = (
+                self.settlements[town].name.clone(),
+                self.settlements[town].region,
+            );
+            let name = self.civs[id as usize].name.clone();
+            let text = match self.dice.economy.below(3) {
+                0 => format!(
+                    "Merchants from three roads came to the great fair at {place} in *{name}*."
+                ),
+                1 => {
+                    format!("*{name}* held a great fair at {place}, and the stalls ran for a mile.")
+                }
+                _ => format!("The fair at {place} drew traders from every road into *{name}*."),
+            };
+            self.log(event::ECONOMY, &[id], region, false, text);
+            self.set_why(0, "three trade roads met in one market town");
+        }
     }
 
     fn count_ties(&mut self) {
@@ -591,6 +648,9 @@ impl History {
             if books.partners > 0 {
                 // Trade with richer lands lifts laggards.
                 target = target.max(0.06 * leader);
+            }
+            if books.fair_year == self.year {
+                target *= 1.08;
             }
             target *= self.effect(id).wealth * books.dip;
             let fresh = !books.seen;

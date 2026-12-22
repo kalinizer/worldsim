@@ -102,8 +102,9 @@ fn economy_follows_the_ages() {
         assert!(r.crashes >= 1, "seed {seed}: no crash");
         // The 18 Dec feature waves (insurance, guilds, cattle plagues) added economy lines: ceiling 620 -> 760.
         // 21 Dec: debasements of the coin (0321) add a few more: ceiling 760 -> 820.
+        // 22 Dec: fairs in market towns (0362) add some 50 more: ceiling 820 -> 880.
         assert!(
-            (40..=820).contains(&r.economy_events),
+            (40..=880).contains(&r.economy_events),
             "seed {seed}: {} events",
             r.economy_events
         );
