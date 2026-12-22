@@ -4,7 +4,7 @@ import { EVENT_COLORS } from "../map/palette";
 import type { Store } from "../store";
 import { centuryOf, formatCentury, formatYear } from "../year";
 import { centuryStart, emptyTally, headlineOf, tallyEvent, voiceLine, voiceOf, type Tally } from "./chronicle-voice";
-import { BIG_EVENTS, matches, type Filter } from "./chronicle-filter";
+import { BIG_EVENTS, firstMet, matches, type Filter } from "./chronicle-filter";
 import { dot, element, make, refill } from "./dom";
 import { eventIcon, pinIcon } from "./icons";
 import { EVENT_TYPES, civColor, eventText, plural } from "./text";
@@ -100,6 +100,7 @@ export class Chronicle {
   open(civ?: number): void {
     if (civ !== undefined) {
       this.#filter.civ = civ;
+      delete this.#filter.knownBy;
       this.#filter.type = null;
       this.#filter.turning = false;
       this.#filter.search = this.#search.value = "";
@@ -296,11 +297,20 @@ export class Chronicle {
     const picked = this.#filter.civ === null ? undefined : this.#store.civs.get(this.#filter.civ);
     if (picked && !shown.includes(picked)) shown.unshift(picked);
     const more = realms.filter((civ) => !shown.includes(civ)).length;
-    const key = `${this.#filter.civ}|${more}|${shown.map((civ) => civ.id).join()}`;
+    const key = `${this.#filter.civ}|${this.#filter.knownBy ? 1 : 0}|${more}|${shown.map((civ) => civ.id).join()}`;
     if (key === this.#chips) return;
     this.#chips = key;
     const set = (civ: number | null) => {
       this.#filter.civ = civ;
+      delete this.#filter.knownBy;
+      this.#rebuild();
+    };
+    // 0919: the chronicle as the picked realm knew it.
+    const eyes = () => {
+      if (this.#filter.civ === null) return;
+      if (this.#filter.knownBy) delete this.#filter.knownBy;
+      else this.#filter.knownBy = { civ: this.#filter.civ, met: firstMet(this.#store.events, this.#filter.civ) };
+      this.#chips = "";
       this.#rebuild();
     };
     const toggle = (all: boolean) => {
@@ -311,6 +321,7 @@ export class Chronicle {
       element("civ-chips"),
       chip("All civs", "civ-all", this.#filter.civ === null, () => set(null)),
       ...shown.map((civ) => chip(civ.name, `civ-${civ.id}`, this.#filter.civ === civ.id, () => set(civ.id), civColor(civ))),
+      picked !== undefined && chip(`As ${picked.name} knew it`, "civ-eyes", this.#filter.knownBy !== undefined, eyes),
       more > 0 && chip(`+ ${more} more`, "civ-more", null, () => toggle(true)),
       this.#allCivs && realms.length > CIV_CHIPS && chip("Show fewer", "civ-fewer", null, () => toggle(false)),
     );
