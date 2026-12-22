@@ -340,6 +340,7 @@ impl History {
     /// places the first tribes and herders, because the starting peoples belong to the map: the same map
     /// starts with the same peoples whatever its history seed. With both seeds the same, the
     /// tribes' dice simply run on, so one-seed worlds are exactly as before.
+    #[cfg(test)]
     pub fn with_map_seed(seed: u32, map_seed: u32, world: World, namer: Namer) -> History {
         Self::with_tuning(seed, map_seed, world, namer, Tuning::default())
     }

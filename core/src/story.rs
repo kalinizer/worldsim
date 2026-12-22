@@ -153,6 +153,14 @@ pub struct StoryState {
     collapse_told: i32,
     /// 0742: pairs whose stronger side's scribes have called the other barbarians.
     barbarians: BTreeSet<(u16, u16)>,
+    /// 0494: faiths whose followers were tried as heretics, so it is told once per faith.
+    heresies: BTreeSet<u16>,
+    /// 0501: the year each realm's end-of-the-world preachers were last told.
+    doom_told: BTreeMap<u16, i32>,
+    /// 0501: the last year each realm was at war, and the last year it had a disaster or a fall.
+    hard_years: BTreeMap<u16, (i32, i32)>,
+    /// 0506: tribes whose shamans have been told.
+    shamans: BTreeSet<u16>,
     /// 0814: realms that nearly fell and held on: the year of their last stand and their peak lands then.
     near_falls: BTreeMap<u16, (i32, u32)>,
     /// 0816: the year each great realm was last at war, or was founded.
@@ -430,6 +438,9 @@ impl History {
         self.story_near_falls();
         self.story_rumors(&ranks);
         self.story_collapses();
+        self.story_heresies();
+        self.story_doom();
+        self.story_shamans();
         self.story_fields();
         self.story_relations();
         self.story_tension();
@@ -2165,6 +2176,172 @@ impl History {
                 0,
                 0,
                 9,
+                line,
+            );
+        }
+    }
+
+    /// 0494: when a faith breaks away, the biggest realm that keeps the old faith puts its
+    /// followers on trial. Told once per new faith, plainly.
+    fn story_heresies(&mut self) {
+        let year = self.year;
+        let splits: Vec<(u16, u16)> = self
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.year == year)
+            .filter(|e| e.why == "a quarrel over what the old faith taught")
+            .filter_map(|e| Some((*e.civs.first()?, e.region)))
+            .collect();
+        for (civ, seat) in splits {
+            let new = self.faith_of[seat as usize];
+            let Some(faith) = self.faith.faiths.get(new as usize) else {
+                continue;
+            };
+            let parent = faith.parent;
+            if new == 0 || parent == 0 || !self.story.heresies.insert(new) {
+                continue;
+            }
+            let judge = self
+                .alive
+                .iter()
+                .copied()
+                .filter(|&c| {
+                    c != civ && self.civ(c).faith == parent && self.civ(c).stage >= stage::KINGDOM
+                })
+                .max_by_key(|&c| (self.civ(c).regions, std::cmp::Reverse(c)));
+            let Some(judge) = judge else {
+                continue;
+            };
+            let (j, new_ref) = (
+                self.civ(judge).name.clone(),
+                crate::faith::faith_ref(&self.faith.faiths[new as usize]),
+            );
+            let line = self.story_say(
+                "heresy",
+                &format!("[In *{j}*, followers of {new_ref} were put on trial as heretics, and some were put to death.|The priests of *{j}* called {new_ref} a heresy. Its followers there were tried, fined or driven out.|*{j}* hunted the followers of {new_ref} as heretics, and many fled.]"),
+            );
+            self.story_note(
+                note_kind::ARC,
+                &[judge, civ],
+                self.civ(judge).home,
+                &[],
+                0,
+                0,
+                8,
+                line,
+            );
+        }
+    }
+
+    /// 0501: in a realm worn down by war, sickness and failing order, preachers cry that the end
+    /// of the world is near. Once in three centuries per realm at most.
+    fn story_doom(&mut self) {
+        let year = self.year;
+        // This year's wars and hard years, kept in the story, since older events may already
+        // have been taken by the page.
+        for e in self.events.iter().rev().take_while(|e| e.year == year) {
+            for &c in &e.civs {
+                let entry = self
+                    .story
+                    .hard_years
+                    .entry(c)
+                    .or_insert((i32::MIN, i32::MIN));
+                if e.kind == event::WAR {
+                    entry.0 = year;
+                }
+                // Plague, famine, quakes and fallen order all count as hard years.
+                if matches!(e.kind, event::DISASTER | event::COLLAPSE) {
+                    entry.1 = year;
+                }
+            }
+        }
+        // At most one such movement in the world in fifty years.
+        let last = self.story.doom_told.values().copied().max().unwrap_or(i32::MIN);
+        if year.rem_euclid(5) != 0 || (last != i32::MIN && year - last < 50) {
+            return;
+        }
+        let recent = |when: i32| when != i32::MIN && year - when <= 10;
+        let war: BTreeSet<u16> = self
+            .story
+            .hard_years
+            .iter()
+            .filter(|(_, (w, _))| recent(*w))
+            .map(|(&c, _)| c)
+            .collect();
+        let sick: BTreeSet<u16> = self
+            .story
+            .hard_years
+            .iter()
+            .filter(|(_, (_, h))| recent(*h))
+            .map(|(&c, _)| c)
+            .collect();
+        let doomed: Vec<u16> = war
+            .intersection(&sick)
+            .copied()
+            .filter(|&c| {
+                self.is_alive(c)
+                    && self.civ(c).stage >= stage::CHIEFDOM
+                    && self.civ(c).stability < 0.4
+                    && self
+                        .story
+                        .doom_told
+                        .get(&c)
+                        .is_none_or(|&told| year - told >= 500)
+            })
+            .collect();
+        for civ in doomed.into_iter().take(1) {
+            self.story.doom_told.insert(civ, year);
+            let name = self.civ(civ).name.clone();
+            let line = self.story_say(
+                "doom",
+                &format!("[With war and ruin on every road, preachers in *{name}* cried that the end of the world was near, and crowds followed them.|In *{name}* the hard years bred prophets of doom, who told the people to sell their fields and wait for the last day.|Bands of the penitent walked the roads of *{name}*, sure the world would end within the year.]"),
+            );
+            self.story_note(
+                note_kind::ARC,
+                &[civ],
+                self.civ(civ).home,
+                &[],
+                0,
+                0,
+                7,
+                line,
+            );
+        }
+    }
+
+    /// 0506: the first holy men and women were shamans of the tribes. A few tribes have theirs
+    /// told in the first age.
+    fn story_shamans(&mut self) {
+        let year = self.year;
+        if self.story.shamans.len() >= 6 {
+            return;
+        }
+        let tribes: Vec<u16> = self
+            .alive
+            .iter()
+            .copied()
+            .filter(|&c| self.civ(c).age == 0 && !self.story.shamans.contains(&c))
+            .filter(|&c| mix(&[u64::from(self.seed), u64::from(c), year as u64, 0x5a4a]) % 400 == 0)
+            .collect();
+        for civ in tribes.into_iter().take(1) {
+            self.story.shamans.insert(civ);
+            let (name, place) = (
+                self.civ(civ).name.clone(),
+                self.region_name(self.civ(civ).home).to_owned(),
+            );
+            let line = self.story_say(
+                "shaman",
+                &format!("[The shamans of the *{name}* spoke with the spirits of {place}, and the people did nothing great without them.|Among the *{name}*, a shaman drummed through the night to call the herds back to {place}.|The *{name}* buried their shamans with masks and bones, so the spirits of {place} would know them.]"),
+            );
+            self.story_note(
+                note_kind::LEGEND,
+                &[civ],
+                self.civ(civ).home,
+                &[],
+                0,
+                0,
+                6,
                 line,
             );
         }
