@@ -57,6 +57,7 @@ describe("accessibility settings", () => {
       panels: "normal",
       bigCursor: false,
       pauseOnBlur: false,
+      autoSpeed: false,
     });
     expect(Object.isFrozen(DEFAULT_SETTINGS)).toBe(true);
   });
@@ -77,9 +78,9 @@ describe("accessibility settings", () => {
 
     const input = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid", extra: 3 };
     const clean = cleanAccessibilitySettings(input);
-    expect(clean).toEqual({ textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid", bigCursor: false, pauseOnBlur: false });
+    expect(clean).toEqual({ textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid", bigCursor: false, pauseOnBlur: false, autoSpeed: false });
     expect(clean).not.toBe(input);
-    expect(Object.keys(clean).sort()).toEqual(["bigCursor", "dyslexiaFont", "highContrast", "motion", "panels", "pauseOnBlur", "textSize"]);
+    expect(Object.keys(clean).sort()).toEqual(["autoSpeed", "bigCursor", "dyslexiaFont", "highContrast", "motion", "panels", "pauseOnBlur", "textSize"]);
 
     for (const textSize of TEXT_SIZES) {
       expect(cleanAccessibilitySettings({ textSize }).textSize).toBe(textSize);
@@ -93,7 +94,7 @@ describe("accessibility settings", () => {
     const store = memoryStorage();
     expect(loadAccessibilitySettings(store)).toEqual(DEFAULT_SETTINGS);
 
-    const chosen = { textSize: "large", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "clear", bigCursor: true, pauseOnBlur: true } as const;
+    const chosen = { textSize: "large", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "clear", bigCursor: true, pauseOnBlur: true, autoSpeed: true } as const;
     saveAccessibilitySettings(chosen, store);
     expect(loadAccessibilitySettings(store)).toEqual(chosen);
     expect(JSON.parse(store.items.get(STORAGE_KEY)!)).toEqual(chosen);
@@ -160,7 +161,7 @@ describe("accessibility settings", () => {
     });
     expect(cssVariables(DEFAULT_SETTINGS)).toEqual({ "--ui-text-scale": "1", "--panel-opacity": "88%" });
 
-    const all = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid", bigCursor: true, pauseOnBlur: false } as const;
+    const all = { textSize: "largest", highContrast: true, motion: "reduce", dyslexiaFont: true, panels: "solid", bigCursor: true, pauseOnBlur: false, autoSpeed: false } as const;
     expect(rootAttributes(all)).toEqual({
       "data-text-size": "largest",
       "data-high-contrast": "true",

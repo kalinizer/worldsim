@@ -3,6 +3,7 @@ import { addPage, albumHtml, type AlbumPage } from "./album-logic";
 import { RELATIONS, civColor } from "../ui/text";
 import { currentTies, ringPlaces, TIE_REALMS } from "./ties-graph-logic";
 import { bugReport } from "../ui/bug-report";
+import { autoSpeedStep, suggestedSpeed } from "../ui/auto-speed";
 import { genealogyText, houseText, housesOf } from "./genealogy";
 import type { Feature, World } from "../feature";
 import { getRequested } from "../settings";
@@ -61,6 +62,8 @@ export function setUp(world: World): Feature {
     held = next.held;
     if (next.speed !== null) world.setSpeed(next.speed as Parameters<typeof world.setSpeed>[0]);
   };
+  // 0009: auto speed, until the watcher picks a speed of their own.
+  let autoLast: number | null = null;
   window.addEventListener("blur", () => focusChanged(false));
   window.addEventListener("focus", () => focusChanged(true));
 
@@ -366,6 +369,10 @@ export function setUp(world: World): Feature {
       toggle("Easier to read font in the chronicle", access.dyslexiaFont, (v) => (access = { ...access, dyslexiaFont: v })),
       toggle("Big cursor", access.bigCursor, (v) => (access = { ...access, bigCursor: v })),
       toggle("Pause when the window is in the background", access.pauseOnBlur, (v) => (access = { ...access, pauseOnBlur: v })),
+      toggle("Speed follows the age until I pick one", access.autoSpeed, (v) => {
+        access = { ...access, autoSpeed: v };
+        autoLast = null;
+      }),
       // 1165: the seeds, settings and year someone needs to see the same world.
       button("Copy a bug report", () => {
         const text = bugReport({ seed: info.seed, settings: info.settings, year: store.year, origin: location.origin + location.pathname.replace(/\/[^/]*$/, ""), agent: navigator.userAgent });
@@ -377,6 +384,13 @@ export function setUp(world: World): Feature {
 
   return {
     frame() {
+      const auto = autoSpeedStep(access.autoSpeed, world.speed(), suggestedSpeed(store.civs.values()), autoLast);
+      autoLast = auto.last;
+      if (auto.off) {
+        access = { ...access, autoSpeed: false };
+        saveAccessibilitySettings(access);
+      }
+      if (auto.speed !== null) world.setSpeed(auto.speed);
       if (albumOn && store.year % 100 === 0 && store.year !== albumYear) {
         albumYear = store.year;
         const year = store.year;

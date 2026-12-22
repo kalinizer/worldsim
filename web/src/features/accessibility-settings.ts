@@ -18,6 +18,8 @@ export interface AccessibilitySettings {
   readonly bigCursor: boolean;
   /** 1261: the clock stops while the window is in the background, and runs again on return. */
   readonly pauseOnBlur: boolean;
+  /** 0009: the clock follows the age until the watcher picks a speed. */
+  readonly autoSpeed: boolean;
 }
 
 export const PANEL_OPACITIES: readonly PanelOpacity[] = ["clear", "normal", "solid"];
@@ -49,6 +51,7 @@ export const DEFAULT_SETTINGS: AccessibilitySettings = Object.freeze({
   panels: "normal",
   bigCursor: false,
   pauseOnBlur: false,
+  autoSpeed: false,
 });
 
 export const STORAGE_KEY = "world-history.accessibility";
@@ -91,6 +94,7 @@ export function cleanAccessibilitySettings(raw: unknown): AccessibilitySettings 
     panels: typeof saved.panels === "string" && (PANEL_OPACITIES as readonly string[]).includes(saved.panels) ? (saved.panels as PanelOpacity) : DEFAULT_SETTINGS.panels,
     bigCursor: typeof saved.bigCursor === "boolean" ? saved.bigCursor : DEFAULT_SETTINGS.bigCursor,
     pauseOnBlur: typeof saved.pauseOnBlur === "boolean" ? saved.pauseOnBlur : DEFAULT_SETTINGS.pauseOnBlur,
+    autoSpeed: typeof saved.autoSpeed === "boolean" ? saved.autoSpeed : DEFAULT_SETTINGS.autoSpeed,
   };
 }
 
