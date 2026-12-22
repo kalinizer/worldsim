@@ -294,6 +294,9 @@ impl History {
                     * civ.vigor;
             // 0385: a schooled people reads, writes and finds things out faster.
             gain *= 1.0 + 0.25 * self.schooling_of(id);
+            // 0386: where the priests rule, new ideas that question the old order come slower,
+            // until the industrial age makes them too useful to forbid.
+            gain *= faith_brake(civ.government, civ.knowledge);
             // Alone, without a single neighbor to learn from, ideas come slowly.
             if civ.knowledge >= 1.0 && self.contacts_of(id).is_empty() {
                 gain *= 0.8;
@@ -851,4 +854,26 @@ fn path_text(kind: u8, name: &str, variant: u32) -> String {
 /// The key of a civ reaching an age, for `History::traces`.
 fn age_key(civ: u16, age: u8) -> u32 {
     u32::from(civ) << 8 | u32::from(age)
+}
+
+/// 0386: how much a priestly government slows discovery: by 15% until the industrial age.
+pub(crate) fn faith_brake(government: u8, knowledge: f64) -> f64 {
+    if government == crate::contract::government::THEOCRACY && knowledge < 4.0 {
+        0.85
+    } else {
+        1.0
+    }
+}
+
+#[cfg(test)]
+mod faith_brake_tests {
+    use super::faith_brake;
+    use crate::contract::government;
+
+    #[test]
+    fn priests_slow_discovery_until_industry() {
+        assert_eq!(faith_brake(government::THEOCRACY, 2.0), 0.85);
+        assert_eq!(faith_brake(government::THEOCRACY, 4.2), 1.0);
+        assert_eq!(faith_brake(government::MONARCHY, 2.0), 1.0);
+    }
 }
