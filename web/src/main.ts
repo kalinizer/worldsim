@@ -22,6 +22,7 @@ import { Ticker } from "./ui/ticker";
 import { Tooltip } from "./ui/tooltip";
 import { setUpWorldBadge, showClimate } from "./ui/world-badge";
 import { splitYear } from "./year";
+import { PageHistory, type Page, type PageKind } from "./ui/page-history";
 
 type Ready = Extract<FromWorker, { kind: "ready" }>;
 type Frame = Extract<FromWorker, { kind: "frame" }>;
@@ -94,6 +95,10 @@ const civPanel = new CivPanel(store, {
 });
 
 function select(civ: number): void {
+  if (civ && !walking) {
+    pages.visit({ kind: "civ", id: civ });
+    drawTrail();
+  }
   if (civ) sidePanels.close();
   if (civ === selected) return;
   selected = civ;
@@ -209,10 +214,85 @@ function startFeatures(message: Ready, view: MapView): void {
     pickPlace,
   };
   for (const setUp of FEATURES) features.push(setUp(world));
+  // 0949, 0950: every page opened is remembered, for back, forward and the trail.
+  const opens: Record<PageKind, (id: number) => void> = { civ: select, city: world.openCity, person: world.openPerson, region: world.openRegion };
+  const remembered = (kind: PageKind) => (id: number) => {
+    if (!walking && id) pages.visit({ kind, id });
+    opens[kind](id);
+    drawTrail();
+  };
+  world.openCity = remembered("city");
+  world.openPerson = remembered("person");
+  world.openRegion = remembered("region");
+  openPage = (page) => {
+    walking = true;
+    try {
+      opens[page.kind](page.id);
+    } finally {
+      walking = false;
+    }
+    drawTrail();
+  };
   openCity = (id) => world.openCity(id);
   openRegion = (region) => world.openRegion(region);
   openPerson = (id) => world.openPerson(id);
 }
+
+// ---- Back, forward and the trail of pages (0949, 0950) ----
+
+const pages = new PageHistory();
+let walking = false;
+let openPage: (page: Page) => void = () => {};
+const trail = make("nav", { class: "panel page-trail", "aria-label": "Pages you came through", hidden: "" });
+element("tools").after(trail);
+
+function pageName(page: Page): string {
+  switch (page.kind) {
+    case "civ":
+      return store.civs.get(page.id)?.name ?? "A realm";
+    case "city":
+      return store.settlements.get(page.id)?.name ?? "A town";
+    case "person":
+      return store.persons.get(page.id)?.name ?? "Someone";
+    case "region":
+      return info?.regions[page.id - 1]?.name ?? "A place";
+  }
+}
+
+function drawTrail(): void {
+  const shown = pages.trail(4);
+  trail.hidden = shown.length < 2;
+  if (trail.hidden) return;
+  const start = pages.trailStart(4);
+  const back = make("button", { type: "button", class: "chip", title: "Back (Alt + left arrow)", "aria-label": "Back" }, "‹");
+  back.disabled = !pages.canBack;
+  back.addEventListener("click", () => walk(-1));
+  const forward = make("button", { type: "button", class: "chip", title: "Forward (Alt + right arrow)", "aria-label": "Forward" }, "›");
+  forward.disabled = !pages.canForward;
+  forward.addEventListener("click", () => walk(1));
+  const crumbs = shown.map((page, i) => {
+    const crumb = make("button", { type: "button", class: "crumb" }, pageName(page));
+    if (i === shown.length - 1) crumb.setAttribute("aria-current", "page");
+    else crumb.addEventListener("click", () => {
+      const to = pages.jump(start + i);
+      if (to) openPage(to);
+    });
+    return crumb;
+  });
+  trail.replaceChildren(back, forward, ...crumbs);
+}
+
+function walk(by: 1 | -1): void {
+  const to = by < 0 ? pages.back() : pages.forward();
+  if (to) openPage(to);
+}
+
+window.addEventListener("keydown", (event) => {
+  if (!event.altKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+  event.preventDefault();
+  walk(event.key === "ArrowLeft" ? -1 : 1);
+});
 
 let openCity: (id: number) => void = () => {};
 let openRegion: (region: number) => void = () => {};

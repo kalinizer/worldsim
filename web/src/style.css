@@ -1554,3 +1554,9 @@ body.party #chronicle .log-row { font: 22px/1.5 var(--serif); }
 /* 0464: when each people lived, on the world's time line. */
 .life-bar { display: block; position: relative; height: 3px; margin: 2px 0 4px; background: var(--border); border-radius: 2px; }
 .life-bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--left); width: var(--width); background: var(--brass); border-radius: 2px; }
+
+/* 0949, 0950: back, forward and the trail of pages opened. */
+.page-trail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px; font-size: 0.85em; }
+.page-trail .crumb { background: none; border: 0; padding: 0 2px; color: var(--text-secondary); cursor: pointer; font: inherit; }
+.page-trail .crumb + .crumb::before { content: "› "; color: var(--text-muted); }
+.page-trail .crumb[aria-current="page"] { color: var(--text-primary); cursor: default; }
