@@ -70,3 +70,36 @@ export function weatherByCentury(events: readonly Pick<HistoryEvent, "year" | "r
   }
   return counts;
 }
+
+/** 0182: how often the people of every region are written down for the graph, in years. */
+export const PEOPLE_EVERY = 25;
+/** The graph shows at most this many points. */
+export const PEOPLE_POINTS = 40;
+
+/** 0182: the people of every region every PEOPLE_EVERY years, kept from when the page opened. */
+export class RegionPeople {
+  #years: number[] = [];
+  #rows: Uint32Array[] = [];
+
+  /** Writes down a year's people, if the year is due and not written yet. */
+  record(year: number, population: Uint32Array): boolean {
+    if (year % PEOPLE_EVERY !== 0 || this.#years.at(-1) === year) return false;
+    if (this.#years.length > 0 && year < this.#years.at(-1)!) return false;
+    this.#years.push(year);
+    this.#rows.push(population.slice());
+    return true;
+  }
+
+  /** The people of one region at up to PEOPLE_POINTS of the written years, oldest first, spread evenly. */
+  series(region: number): { years: number[]; people: number[] } {
+    const n = this.#years.length;
+    const step = Math.max(1, Math.ceil(n / PEOPLE_POINTS));
+    const years: number[] = [];
+    const people: number[] = [];
+    for (let i = (n - 1) % step; i < n; i += step) {
+      years.push(this.#years[i]!);
+      people.push(this.#rows[i]![region] ?? 0);
+    }
+    return { years, people };
+  }
+}

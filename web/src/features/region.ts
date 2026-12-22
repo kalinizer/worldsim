@@ -5,7 +5,7 @@ import { eventIcon, sparkline } from "../ui/icons";
 import { civColor, eventText, formatPeople } from "../ui/text";
 import { formatYear } from "../year";
 import { FERTILITY_WORDS, fertilitySteps } from "./map-modes-data";
-import { BIOME_NAMES, droughtIndex, regionBiome, regionEvents, stateWords, weatherByCentury } from "./region-logic";
+import { BIOME_NAMES, droughtIndex, RegionPeople, regionBiome, regionEvents, stateWords, weatherByCentury } from "./region-logic";
 
 const SITE_WORDS = ["ruin", "wonder", "temple", "wall", "canal", "dam", "volcano", "crater", "dig", "monument", "launch pad", "satellite", "station", "moon base", "Mars colony", "colony ship"];
 
@@ -18,6 +18,8 @@ export function setUp(world: World): Feature {
   let current = 0;
   let view: View | null = null;
   let drawnYear = Number.NaN;
+  // 0182: the people of every region over time, for the graph.
+  const peopleLog = new RegionPeople();
 
   function fill(): void {
     const place = info.regions[current - 1];
@@ -53,6 +55,12 @@ export function setUp(world: World): Feature {
     refill(
       body,
       make("dl", { class: "city-facts" }, ...facts),
+      ...(() => {
+        const { years, people } = peopleLog.series(current);
+        return people.length >= 3 && people.some((n) => n > 0)
+          ? [make("h3", {}, `People since ${formatYear(years[0]!)}`), sparkline(people, `People of ${place.name} from ${formatYear(years[0]!)} to ${formatYear(years.at(-1)!)}`)]
+          : [];
+      })(),
       ...(weather.some((n) => n > 0) ? [make("h3", {}, "Hard weather, century by century"), sparkline(weather, `Droughts, frosts and floods in ${place.name} in each of the last ten centuries`)] : []),
       ...(sites.length
         ? [make("h3", {}, "Places here"), make("ul", { class: "city-list" }, ...sites.map((s) => make("li", {}, make("div", { class: "city-owner" }, `${s.name}, a ${SITE_WORDS[s.kind] ?? "site"}${s.endedYear !== null && s.endedYear <= view!.year ? ", now gone" : ""}`, make("time", {}, formatYear(s.builtYear))))))]
@@ -85,6 +93,9 @@ export function setUp(world: World): Feature {
   };
 
   return {
+    frame(_changes, now) {
+      if (now.live) peopleLog.record(now.year, now.lands.population);
+    },
     draw(next) {
       view = next;
       if (current && next.year !== drawnYear && next.year % 5 === 0) fill();
