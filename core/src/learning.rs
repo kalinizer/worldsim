@@ -297,6 +297,8 @@ impl History {
             // 0386: where the priests rule, new ideas that question the old order come slower,
             // until the industrial age makes them too useful to forbid.
             gain *= faith_brake(civ.government, civ.knowledge);
+            // 1093: the discovery slider.
+            gain *= self.tuning.discovery;
             // Alone, without a single neighbor to learn from, ideas come slowly.
             if civ.knowledge >= 1.0 && self.contacts_of(id).is_empty() {
                 gain *= 0.8;

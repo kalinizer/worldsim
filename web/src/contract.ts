@@ -32,6 +32,12 @@ export interface WorldSettings {
   age?: number;
   /** 1114: the seed of history, apart from the map's. Missing: the map's own seed. */
   history?: number;
+  /** 1090: how often quakes, waves, swarms, cattle plagues and great fires strike, 0.25 to 3. Default 1. */
+  disasters?: number;
+  /** 1091: how deadly plagues are, 0.25 to 3. Default 1. */
+  plagues?: number;
+  /** 1093: how fast realms learn, 0.5 to 2. Default 1. */
+  discovery?: number;
 }
 
 /** A piece of the crust, with its middle and the way it drifts. */

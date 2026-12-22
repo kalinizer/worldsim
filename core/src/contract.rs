@@ -65,6 +65,16 @@ pub struct WorldSettings {
     /// the same map can play out another way.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub history: Option<u32>,
+    /// 1090: how often quakes, waves, swarms, cattle plagues and great fires strike, 0.25 to 3.
+    /// Missing: 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disasters: Option<f64>,
+    /// 1091: how deadly plagues are, 0.25 to 3. Missing: 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plagues: Option<f64>,
+    /// 1093: how fast realms learn, 0.5 to 2. Missing: 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discovery: Option<f64>,
 }
 
 impl WorldSettings {
@@ -88,6 +98,9 @@ impl WorldSettings {
             rain: fit(self.rain, -1.0, 1.0),
             age: fit(self.age, 0.0, 1.0),
             history: self.history,
+            disasters: fit(self.disasters, 0.25, 3.0),
+            plagues: fit(self.plagues, 0.25, 3.0),
+            discovery: fit(self.discovery, 0.5, 2.0),
         }
     }
 }

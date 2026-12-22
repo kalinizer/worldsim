@@ -293,9 +293,10 @@ impl History {
         self.fade_pests();
         self.fade_cattle();
         self.wake_volcanoes();
+        let often = self.tuning.disasters;
         let (quake, wave) = (
-            self.dice.disasters.chance(0.012),
-            self.dice.disasters.chance(0.008),
+            self.dice.disasters.chance(0.012 * often),
+            self.dice.disasters.chance(0.008 * often),
         );
         if quake {
             self.shake(true);
@@ -306,10 +307,10 @@ impl History {
         self.start_plagues();
         self.run_plagues();
         self.measure_unrest();
-        if self.dice.disasters.chance(0.012) {
+        if self.dice.disasters.chance(0.012 * often) {
             self.swarm();
         }
-        if self.dice.disasters.chance(0.01) {
+        if self.dice.disasters.chance(0.01 * often) {
             self.cattle_plague();
         }
         self.burn_cities();
@@ -318,7 +319,7 @@ impl History {
     /// 0249: a great fire in a crowded city of timber houses. Brick, water mains and fire brigades
     /// end them in the industrial age; a city that burned is spared for 150 years.
     fn burn_cities(&mut self) {
-        if !self.dice.fires.chance(0.025) {
+        if !self.dice.fires.chance(0.025 * self.tuning.disasters) {
             return;
         }
         let year = self.year;
@@ -975,6 +976,16 @@ impl History {
             SMALL => ((0.05, 0.2), 0.12, 2, here * dice.range(0.003, 0.018)),
             GREAT => ((0.10, 0.35), 0.5, 3, here * dice.range(0.10, 0.30)),
             _ => ((0.01, 0.03), 0.9, 2, everywhere * dice.range(0.01, 0.03)),
+        };
+        // 1091: the plague slider scales how many a plague kills, never above nine in ten.
+        let deadly = self.tuning.plagues;
+        let (loss, target) = if deadly == 1.0 {
+            (loss, target)
+        } else {
+            (
+                ((loss.0 * deadly).min(0.9), (loss.1 * deadly).min(0.9)),
+                target * deadly,
+            )
         };
         let name = if kind == SMALL {
             String::new()

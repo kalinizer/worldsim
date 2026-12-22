@@ -108,6 +108,12 @@ interface WorldSettings {
    * core: the map's seed. The page gives every new run a fresh one unless the address, a save or a
    * share code names one, and `WorldInfo.settings.history` reports it so saves can keep it. */
   history?: number;
+  /** 1090: how often quakes, waves, swarms, cattle plagues and great fires strike, 0.25 to 3. Missing: 1. */
+  disasters?: number;
+  /** 1091: how deadly plagues are, 0.25 to 3. Missing: 1. */
+  plagues?: number;
+  /** 1093: how fast realms learn, 0.5 to 2. Missing: 1. Sliders left at 1 leave the history and `state_hash` exactly as without them. */
+  discovery?: number;
 }
 ```
 

@@ -286,6 +286,9 @@ impl Shape {
                 rain: Some(asked.rain.unwrap_or(0.0)),
                 age: Some(asked.age.unwrap_or(0.5)),
                 history: asked.history,
+                disasters: asked.disasters,
+                plagues: asked.plagues,
+                discovery: asked.discovery,
             },
         }
     }

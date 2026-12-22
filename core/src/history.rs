@@ -142,6 +142,35 @@ pub struct Settlement {
 }
 
 /// One independent random stream per system.
+/// 1090, 1091, 1093: multipliers set when the world is made. All 1 by default, which leaves the
+/// history exactly as it was before the sliders existed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tuning {
+    pub disasters: f64,
+    pub plagues: f64,
+    pub discovery: f64,
+}
+
+impl Default for Tuning {
+    fn default() -> Tuning {
+        Tuning {
+            disasters: 1.0,
+            plagues: 1.0,
+            discovery: 1.0,
+        }
+    }
+}
+
+impl Tuning {
+    pub fn from_settings(settings: &crate::contract::WorldSettings) -> Tuning {
+        Tuning {
+            disasters: settings.disasters.unwrap_or(1.0),
+            plagues: settings.plagues.unwrap_or(1.0),
+            discovery: settings.discovery.unwrap_or(1.0),
+        }
+    }
+}
+
 pub struct Dice {
     pub climate: Rng,
     pub tribes: Rng,
@@ -197,6 +226,8 @@ pub struct History {
     /// 0172: realms whose people have more children than usual, until the year given, after a
     /// long war or a drought ends.
     pub booms: BTreeMap<u16, i32>,
+    /// 1090, 1091, 1093: the world-making sliders for disasters, plagues and discovery.
+    pub tuning: Tuning,
     /// Damage from war, 0 to 1.
     pub ruin: Vec<f64>,
     /// Land of fallen realms that its heirs cannot hold for long: the heir and the year it is lost.
@@ -349,6 +380,7 @@ impl History {
             drought: vec![0; slots],
             droughts_logged: Vec::new(),
             booms: BTreeMap::new(),
+            tuning: Tuning::default(),
             route_hubs: Vec::new(),
             ruin: vec![0.0; slots],
             loose: BTreeMap::new(),
@@ -1259,6 +1291,12 @@ impl History {
         for (&civ, &until) in &self.booms {
             hasher.u16(civ);
             hasher.i32(until);
+        }
+        // Only sliders moved off their default enter the hash, so older hashes still hold.
+        if self.tuning != Tuning::default() {
+            hasher.f64(self.tuning.disasters);
+            hasher.f64(self.tuning.plagues);
+            hasher.f64(self.tuning.discovery);
         }
         for region in 0..self.owner.len() {
             hasher.u16(self.owner[region]);

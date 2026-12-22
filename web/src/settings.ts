@@ -7,12 +7,17 @@ export const LIMITS = {
   temperature: { min: -1, max: 1, step: 0.05 },
   rain: { min: -1, max: 1, step: 0.05 },
   age: { min: 0, max: 1, step: 0.05 },
+  disasters: { min: 0.25, max: 3, step: 0.25 },
+  plagues: { min: 0.25, max: 3, step: 0.25 },
+  discovery: { min: 0.5, max: 2, step: 0.1 },
 } as const;
 
 export type SettingName = keyof typeof LIMITS;
 const NAMES = Object.keys(LIMITS) as SettingName[];
 /** What the core uses when a setting is missing. Land and continents have none: the seed decides. */
-export const DEFAULTS = { temperature: 0, rain: 0, age: 0.5 } as const;
+export const DEFAULTS = { temperature: 0, rain: 0, age: 0.5, disasters: 1, plagues: 1, discovery: 1 } as const;
+/** 1090, 1091, 1093: the sliders that tune history rather than the map. */
+const TUNING = ["disasters", "plagues", "discovery"] as const;
 
 function clamp(name: SettingName, value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
@@ -78,15 +83,19 @@ export function settingsToken(settings: WorldSettings): string | null {
     settings[name] === undefined ? "" : String(Math.round(settings[name]! * scale) + shift);
   const parts = ["w", whole("land", 1000, 0), whole("continents", 1, 0), whole("temperature", 100, 100), whole("rain", 100, 100), whole("age", 100, 0)];
   // A seventh piece, the history seed in base 36, only when there is one. Older codes have six.
-  if (settings.history !== undefined) parts.push(settings.history.toString(36));
+  const tuned = TUNING.some((name) => settings[name] !== undefined);
+  if (settings.history !== undefined || tuned) parts.push(settings.history?.toString(36) ?? "");
+  // 1090, 1091, 1093: pieces eight to ten, the history sliders in hundredths, only when one is moved.
+  if (tuned) for (const name of TUNING) parts.push(whole(name, 100, 0));
   return parts.join(".");
 }
 
 /** The settings in a code piece, or null if the piece is not one. */
 export function settingsFromToken(token: string): WorldSettings | null {
   const parts = token.split(".");
-  if ((parts.length !== 6 && parts.length !== 7) || parts[0] !== "w" || !parts.slice(1, 6).every((part) => /^\d{0,4}$/.test(part))) return null;
+  if ((parts.length !== 6 && parts.length !== 7 && parts.length !== 10) || parts[0] !== "w" || !parts.slice(1, 6).every((part) => /^\d{0,4}$/.test(part))) return null;
   if (parts.length === 7 && !/^[0-9a-z]{1,7}$/.test(parts[6]!)) return null;
+  if (parts.length === 10 && (!/^[0-9a-z]{0,7}$/.test(parts[6]!) || !parts.slice(7).every((part) => /^\d{0,3}$/.test(part)))) return null;
   const read = (index: number, scale: number, shift: number) => (parts[index] ? (Number(parts[index]) - shift) / scale : undefined);
   return cleanSettings({
     land: read(1, 1000, 0),
@@ -94,6 +103,9 @@ export function settingsFromToken(token: string): WorldSettings | null {
     temperature: read(3, 100, 100),
     rain: read(4, 100, 100),
     age: read(5, 100, 0),
-    history: parts[6] !== undefined ? Number.parseInt(parts[6], 36) : undefined,
+    history: parts[6] ? Number.parseInt(parts[6], 36) : undefined,
+    disasters: read(7, 100, 0),
+    plagues: read(8, 100, 0),
+    discovery: read(9, 100, 0),
   });
 }

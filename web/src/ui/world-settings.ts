@@ -18,6 +18,10 @@ const ROWS: Row[] = [
   { name: "temperature", label: "Temperature", open: false, show: (v) => (v === 0 ? "As the seed" : `${v > 0 ? "Warmer" : "Colder"} ${Math.abs(Math.round(v * 100))}`), hint: "Colder or warmer than the seed gives" },
   { name: "rain", label: "Rain", open: false, show: (v) => (v === 0 ? "As the seed" : `${v > 0 ? "Wetter" : "Drier"} ${Math.abs(Math.round(v * 100))}`), hint: "Drier or wetter than the seed gives" },
   { name: "age", label: "World age", open: false, show: (v) => (v < 0.35 ? "Young" : v > 0.65 ? "Old" : "Middle-aged"), hint: "Young land has sharp mountains, old land low hills" },
+  // 1090, 1091, 1093: sliders for the history itself.
+  { name: "disasters", label: "Disasters", open: false, show: (v) => (v === 1 ? "As usual" : `${v}x as often`), hint: "How often quakes, waves, swarms and great fires strike" },
+  { name: "plagues", label: "Plagues", open: false, show: (v) => (v === 1 ? "As usual" : `${v}x as deadly`), hint: "How many a plague kills" },
+  { name: "discovery", label: "Discovery", open: false, show: (v) => (v === 1 ? "As usual" : `${v}x as fast`), hint: "How fast realms learn new things" },
 ];
 
 /** The "World settings" part of the form that visits another seed. */
