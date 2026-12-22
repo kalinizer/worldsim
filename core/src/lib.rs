@@ -213,6 +213,12 @@ impl Sim {
         to_json(&self.history.detail(id))
     }
 
+    /// 0160: what a region yields, best first, as a JSON list of names such as `["Iron","Salt"]`.
+    /// Goods nobody knows of yet, such as coal before its age, are left out.
+    pub fn region_goods_json(&self, region: u16) -> String {
+        to_json(&self.history.goods_of(region))
+    }
+
     /// Family, allies and rivals of one person (`PersonTies`), or "null".
     pub fn person_ties_json(&self, id: u32) -> String {
         to_json(&self.history.person_ties(id))

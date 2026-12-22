@@ -759,6 +759,7 @@ export type ToWorker =
   | { kind: "drawn" }
   | { kind: "getCiv"; requestId: number; id: number }
   | { kind: "getTies"; requestId: number; id: number }
+  | { kind: "getRegionGoods"; requestId: number; region: number }
   | { kind: "getCity"; requestId: number; id: number };
 
 export type FromWorker =
@@ -782,5 +783,6 @@ export type FromWorker =
   | { kind: "whatIf"; requestId: number; here: Flock | null; there: Flock | null }
   | { kind: "civ"; requestId: number; detail: CivDetail | null }
   | { kind: "ties"; requestId: number; ties: PersonTies | null }
+  | { kind: "regionGoods"; requestId: number; goods: string[] }
   | { kind: "city"; requestId: number; detail: CityDetail | null }
   | { kind: "error"; message: string };

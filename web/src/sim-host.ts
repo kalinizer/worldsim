@@ -109,6 +109,11 @@ export class SimHost {
         this.#post({ kind: "civ", requestId: message.requestId, detail }, []);
         break;
       }
+      case "getRegionGoods": {
+        const goods = JSON.parse(sim.region_goods_json(message.region)) as string[] | null;
+        this.#post({ kind: "regionGoods", requestId: message.requestId, goods: goods ?? [] }, []);
+        break;
+      }
       case "getTies": {
         const ties = JSON.parse(sim.person_ties_json(message.id)) as PersonTies | null;
         this.#post({ kind: "ties", requestId: message.requestId, ties }, []);

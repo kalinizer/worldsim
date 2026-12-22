@@ -72,6 +72,7 @@ impl Sim {
     pub fn civ_detail_json(&self, id: u16) -> String; // CivDetail, or "null"
     pub fn city_detail_json(&self, id: u16) -> String; // CityDetail, or "null"
     pub fn person_ties_json(&self, id: u32) -> String; // PersonTies, or "null"
+    pub fn region_goods_json(&self, region: u16) -> String; // 0160: string[], what a region yields, best first; goods nobody knows of yet are left out
 
     // Array views: pointer into WebAssembly memory. Lengths are below.
     pub fn biome_ptr(&self) -> *const u8;

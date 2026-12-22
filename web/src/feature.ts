@@ -45,6 +45,8 @@ export interface World {
   askCiv(id: number): Promise<CivDetail | null>;
   /** Family, allies and rivals of one person, from the core's story layer. */
   askTies(id: number): Promise<PersonTies | null>;
+  /** 0160: what a region yields, best first, as names. */
+  askRegionGoods(region: number): Promise<string[]>;
   /** The god game: what the core says about it, and how to ask for something. */
   readonly god: GodLink;
   /** The saved game this page started from, or null. */

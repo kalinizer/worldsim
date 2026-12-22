@@ -137,6 +137,7 @@ const civRequests = new Map<number, (detail: Extract<FromWorker, { kind: "civ" }
 let featureRequestId = 1_000_000_000;
 const cityRequests = new Map<number, (detail: Extract<FromWorker, { kind: "city" }>["detail"]) => void>();
 const tiesRequests = new Map<number, (ties: Extract<FromWorker, { kind: "ties" }>["ties"]) => void>();
+const goodsRequests = new Map<number, (goods: string[]) => void>();
 
 function addTool(label: string, key: string, path: string, press: () => void): HTMLButtonElement {
   const button = make("button", { type: "button", title: key ? `${label} (${key})` : label, "aria-label": label, "aria-pressed": "false" });
@@ -208,6 +209,11 @@ function startFeatures(message: Ready, view: MapView): void {
       new Promise((resolve) => {
         tiesRequests.set(++featureRequestId, resolve);
         send({ kind: "getTies", requestId: featureRequestId, id });
+      }),
+    askRegionGoods: (region) =>
+      new Promise((resolve) => {
+        goodsRequests.set(++featureRequestId, resolve);
+        send({ kind: "getRegionGoods", requestId: featureRequestId, region });
       }),
     god: god!,
     loaded,
@@ -523,6 +529,10 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
     case "ties":
       tiesRequests.get(message.requestId)?.(message.ties);
       tiesRequests.delete(message.requestId);
+      break;
+    case "regionGoods":
+      goodsRequests.get(message.requestId)?.(message.goods);
+      goodsRequests.delete(message.requestId);
       break;
     case "error":
       showError(message.message);

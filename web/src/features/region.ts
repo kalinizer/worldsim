@@ -18,6 +18,20 @@ export function setUp(world: World): Feature {
   let current = 0;
   let view: View | null = null;
   let drawnYear = Number.NaN;
+  // 0160: what the open region yields, asked of the core when it opens and now and then after.
+  let goods: string[] = [];
+  let goodsFor = 0;
+  let goodsYear = Number.NaN;
+  function askGoods(region: number, year: number): void {
+    goodsYear = year;
+    void world.askRegionGoods(region).then((list) => {
+      if (region !== current) return;
+      const changed = goodsFor !== region || list.join() !== goods.join();
+      goods = list;
+      goodsFor = region;
+      if (changed) fill();
+    });
+  }
   // 0182: the people of every region over time, for the graph.
   const peopleLog = new RegionPeople();
 
@@ -49,6 +63,7 @@ export function setUp(world: World): Feature {
     if (faith) facts.push(make("dt", {}, "Faith"), make("dd", {}, dot(CIV_COLORS[faith.color]?.[0] ?? CIV_COLORS[0]![0]), faith.name));
     facts.push(make("dt", {}, "Now"), make("dd", {}, trouble ?? "Quiet"));
     facts.push(make("dt", {}, "Droughts"), make("dd", {}, drought.word));
+    if (goodsFor === current && goods.length > 0) facts.push(make("dt", {}, "Yields"), make("dd", {}, goods.join(", ")));
     const weather = weatherByCentury(store.events, current, view.year);
     const sites = [...store.sites.values()].filter((s) => s.region === current && s.builtYear <= view!.year).slice(-8);
     const events = regionEvents(store.events, current, view.year);
@@ -89,6 +104,7 @@ export function setUp(world: World): Feature {
       current = 0;
     });
     fill();
+    askGoods(region, view?.year ?? 0);
     body.focus({ preventScroll: true });
   };
 
@@ -99,6 +115,7 @@ export function setUp(world: World): Feature {
     draw(next) {
       view = next;
       if (current && next.year !== drawnYear && next.year % 5 === 0) fill();
+      if (current && next.live && Math.abs(next.year - goodsYear) >= 50) askGoods(current, next.year);
     },
   };
 }
