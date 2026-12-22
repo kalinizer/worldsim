@@ -41,3 +41,12 @@ describe("named presets (1095)", () => {
     expect(readPresets({ getItem: () => JSON.stringify([{ name: 3 }, { name: "Ok", settings: { land: 9 } }]) })).toEqual([{ name: "Ok", settings: { land: 0.6 } }]);
   });
 });
+
+describe("world templates (0056)", () => {
+  it("names shapes inside the setting limits", async () => {
+    const { WORLD_TEMPLATES } = await import("../src/ui/world-settings");
+    const { cleanSettings } = await import("../src/settings");
+    expect(WORLD_TEMPLATES.map((t) => t.name)).toEqual(["Pangaea", "Continents", "Archipelago", "Inland sea", "Single island"]);
+    for (const t of WORLD_TEMPLATES) expect(cleanSettings(t.settings as Record<string, number>)).toEqual(t.settings);
+  });
+});

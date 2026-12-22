@@ -31,6 +31,16 @@ export class WorldSettingsSection {
   constructor(settings: WorldSettings) {
     const reset = make("button", { type: "button", class: "settings-reset" }, "Reset to defaults");
     reset.addEventListener("click", () => this.#fill({}));
+    // 0056: named shapes of world, as land share and landmass count.
+    const shapes = make(
+      "div",
+      { class: "settings-buttons" },
+      ...WORLD_TEMPLATES.map((t) => {
+        const chip = make("button", { type: "button", class: "settings-reset", title: t.hint }, t.name);
+        chip.addEventListener("click", () => this.#fill({ ...this.value(), ...t.settings }));
+        return chip;
+      }),
+    );
     // 1104: a surprise: every slider somewhere random within its range.
     const random = make("button", { type: "button", class: "settings-reset" }, "Random settings");
     random.addEventListener("click", () => this.#fill(randomSettings(Math.random)));
@@ -60,6 +70,7 @@ export class WorldSettingsSection {
       "details",
       { class: "world-settings" },
       make("summary", { class: "caption" }, "World settings"),
+      shapes,
       ...rows,
       make("div", { class: "settings-buttons" }, reset, random),
       make("div", { class: "settings-buttons" }, name, keep),
@@ -163,3 +174,12 @@ function safe(): Storage | null {
     return null;
   }
 }
+
+/** 0056: world shapes by name. Only land and continents change; the rest stays as chosen. */
+export const WORLD_TEMPLATES: readonly { name: string; hint: string; settings: WorldSettings }[] = [
+  { name: "Pangaea", hint: "One great landmass", settings: { land: 0.42, continents: 1 } },
+  { name: "Continents", hint: "A few large landmasses", settings: { land: 0.35, continents: 4 } },
+  { name: "Archipelago", hint: "Many small islands", settings: { land: 0.24, continents: 8 } },
+  { name: "Inland sea", hint: "Much land around enclosed water", settings: { land: 0.58, continents: 1 } },
+  { name: "Single island", hint: "One island in a wide ocean", settings: { land: 0.2, continents: 1 } },
+];
