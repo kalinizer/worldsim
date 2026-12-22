@@ -4,7 +4,7 @@ import { seedWords } from "../seed-words";
 import { settingsSearch } from "../settings";
 import type { Store } from "../store";
 import { element, make } from "./dom";
-import { WorldSettingsSection } from "./world-settings";
+import { WorldSettingsSection, settingsSummary } from "./world-settings";
 import { CLIMATE_ERAS } from "./text";
 import { runEstimate } from "./run-estimate";
 import { seedOfTheDay } from "./seed-of-the-day";
@@ -27,6 +27,10 @@ export function setUpWorldBadge(seed: number, settings: WorldSettings): void {
   mirror.addEventListener("click", () => {
     location.search = mirrorSearch(seed, settings, freshHistorySeed());
   });
+  // 1105: what this world was made with, in a line.
+  const summary = settingsSummary(settings);
+  button.title = `This world: ${summary}`;
+  form.prepend(make("p", { class: "caption settings-summary" }, `This world: ${summary}.`));
   form.append(daily, mirror, section.element);
   form.append(make("p", { class: "caption run-estimate" }, runEstimate(5, "Chronicle"), " ", runEstimate(100, "Centuries")));
 

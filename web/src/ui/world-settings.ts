@@ -187,3 +187,10 @@ export const WORLD_TEMPLATES: readonly { name: string; hint: string; settings: W
   { name: "Inland sea", hint: "Much land around enclosed water", settings: { land: 0.58, continents: 1 } },
   { name: "Single island", hint: "One island in a wide ocean", settings: { land: 0.2, continents: 1 } },
 ];
+
+/** 1105: the settings of a world in a line, such as "Land 40%, Continents 3, Disasters 2x as often". */
+export function settingsSummary(settings: WorldSettings): string {
+  const parts = ROWS.filter((row) => settings[row.name] !== undefined).map((row) => `${row.label} ${row.show(settings[row.name]!)}`);
+  if (settings.history !== undefined) parts.push(`History seed ${settings.history}`);
+  return parts.length > 0 ? parts.join(", ") : "The seed's own world, every setting as it comes";
+}
