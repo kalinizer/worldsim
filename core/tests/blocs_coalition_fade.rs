@@ -3,7 +3,9 @@
 use serde_json::Value;
 use world_sim_core::Sim;
 
-const SEEDS: [u32; 5] = [1, 2, 3, 4, 5];
+// A coalition fading is rare (none in seeds 1 to 5 after the 22 Dec great fires, booms and city
+// drains moved history), so the test also watches seeds that had them then.
+const SEEDS: [u32; 7] = [1, 2, 3, 6, 7, 9, 10];
 const YEARS: u32 = 5_500;
 const COALITION_FADE: [&str; 3] = ["broke apart.", "no longer a threat, ", "lost its menace, "];
 const ALLIANCE_FADE: [&str; 3] = [
