@@ -23,6 +23,30 @@ export interface Save {
   rounds: Round[];
   /** The game it branched off from, or 0. */
   from: number;
+  /** 0026: the speeds the watcher ran at, as [year, years per second], oldest first. Missing in older saves. */
+  speeds?: [number, number][];
+}
+
+/** 0026: at most this many speed changes are kept in a save. */
+export const MOST_SPEEDS = 400;
+
+/** 0026: the log with one more speed change. A change in the same year replaces the last one; the same speed is not logged twice. */
+export function logSpeed(log: readonly [number, number][], year: number, speed: number): [number, number][] {
+  const last = log.at(-1);
+  if (last && last[1] === speed) return [...log];
+  const kept = last && last[0] === year ? log.slice(0, -1) : [...log];
+  if (kept.at(-1)?.[1] === speed) return kept;
+  return [...kept, [year, speed] as [number, number]].slice(-MOST_SPEEDS);
+}
+
+/** 0026: the speed the watcher ran at in this year, or null before the first change in the log. */
+export function speedAt(log: readonly [number, number][], year: number): number | null {
+  let speed: number | null = null;
+  for (const [at, value] of log) {
+    if (at > year) break;
+    speed = value;
+  }
+  return speed;
 }
 
 const KEY = "god-saves";
@@ -139,8 +163,23 @@ function write(shelf: Shelf, key: string, text: string): void {
 }
 
 /** 1169: the text of a save file: a small JSON object around the game code, readable by people too. */
-export function saveFileText(save: Pick<Save, "seed" | "year" | "acts" | "settings" | "world" | "god">): string {
-  return `${JSON.stringify({ kind: "worldsim-save", world: save.world, god: save.god, year: save.year, code: toCode(save) }, null, 2)}\n`;
+export function saveFileText(save: Pick<Save, "seed" | "year" | "acts" | "settings" | "world" | "god" | "speeds">): string {
+  const speeds = save.speeds && save.speeds.length > 0 ? { speeds: save.speeds } : {};
+  return `${JSON.stringify({ kind: "worldsim-save", world: save.world, god: save.god, year: save.year, code: toCode(save), ...speeds }, null, 2)}\n`;
+}
+
+/** 0026: a speed log read from a file, keeping only well-formed pairs in year order. */
+function cleanSpeeds(value: unknown): [number, number][] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: [number, number][] = [];
+  for (const pair of value) {
+    if (!Array.isArray(pair) || pair.length !== 2) continue;
+    const [year, speed] = pair as unknown[];
+    if (typeof year !== "number" || typeof speed !== "number" || !Number.isFinite(year) || !Number.isFinite(speed) || speed < 0) continue;
+    if (out.length > 0 && year < out.at(-1)![0]) continue;
+    out.push([year, speed]);
+  }
+  return out.slice(-MOST_SPEEDS);
 }
 
 /** 1169: a file name for a save, from its god and year, safe on every system. */
@@ -150,13 +189,19 @@ export function saveFileName(save: Pick<Save, "god" | "year">): string {
 }
 
 /** 1170: reads a dropped save file, or a file holding a bare game code. Null when it is neither. */
-export function readSaveFile(text: string): (Pick<Save, "seed" | "year" | "acts" | "settings"> & { world?: string; god?: string }) | null {
+export function readSaveFile(text: string): (Pick<Save, "seed" | "year" | "acts" | "settings"> & { world?: string; god?: string; speeds?: [number, number][] }) | null {
   try {
-    const data = JSON.parse(text) as { kind?: unknown; code?: unknown; world?: unknown; god?: unknown };
+    const data = JSON.parse(text) as { kind?: unknown; code?: unknown; world?: unknown; god?: unknown; speeds?: unknown };
     if (data && data.kind === "worldsim-save" && typeof data.code === "string") {
       const read = fromCode(data.code);
       if (!read) return null;
-      return { ...read, ...(typeof data.world === "string" ? { world: data.world } : {}), ...(typeof data.god === "string" ? { god: data.god } : {}) };
+      const speeds = cleanSpeeds(data.speeds);
+      return {
+        ...read,
+        ...(typeof data.world === "string" ? { world: data.world } : {}),
+        ...(typeof data.god === "string" ? { god: data.god } : {}),
+        ...(speeds && speeds.length > 0 ? { speeds } : {}),
+      };
     }
     return null;
   } catch {

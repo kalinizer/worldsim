@@ -2,7 +2,7 @@ import { Sprite } from "pixi.js";
 import type { ActView, Civ, Ending, GodAct, GodView, SkipGoal } from "../contract";
 import type { Feature, World } from "../feature";
 import type { SkipEnd } from "../god-link";
-import { askToLoad, branchAt, dropSave, fromCode, keepSave, nextId, autosaveDue, readSaveFile, readSaves, saveFileName, saveFileText, toCode, type Round, type Save } from "../god-saves";
+import { askToLoad, branchAt, dropSave, fromCode, keepSave, nextId, autosaveDue, logSpeed, speedAt, readSaveFile, readSaves, saveFileName, saveFileText, toCode, type Round, type Save } from "../god-saves";
 import { FIRST_LAND_BIOME } from "../map/palette";
 import { pixelTexture } from "../map/view";
 import { getRequested } from "../settings";
@@ -36,6 +36,12 @@ export function setUp(world: World): Feature {
 
   let save: Save | null = world.loaded;
   let rounds: Round[] = world.loaded?.rounds ?? [];
+  // 0026: the speeds the watcher ran at, saved with the game; a loaded game replays them until the watcher picks one.
+  let speeds: [number, number][] = [];
+  const replay: readonly [number, number][] = world.loaded?.speeds ?? [];
+  let replaying = replay.length > 0;
+  let lastSpeed: number = world.speed();
+  let replaySet: number | null = null;
   if (world.loaded) keepSave(localStorage, world.loaded);
 
   let savedYear = world.loaded?.year ?? 0;
@@ -44,7 +50,7 @@ export function setUp(world: World): Feature {
     if (!view || god.acts.length === 0) return;
     save = {
       id: save?.id ?? nextId(readSaves(localStorage)), seed: info.seed, settings: getRequested(), world: info.name, god: view.name, year: view.year,
-      acts: [...god.acts], rounds, from: save?.from ?? 0,
+      acts: [...god.acts], rounds, from: save?.from ?? 0, speeds,
     };
     keepSave(localStorage, save);
   }
@@ -742,6 +748,20 @@ export function setUp(world: World): Feature {
   return {
     frame(_changes, now) {
       lands = now.lands;
+      if (now.live) {
+        if (replaying) {
+          const want = speedAt(replay, store.year);
+          if (replaySet !== null && world.speed() !== replaySet && world.speed() !== 0) replaying = false;
+          else if (want !== null && want !== world.speed() && world.speed() !== 0) {
+            world.setSpeed(want as Parameters<typeof world.setSpeed>[0]);
+            replaySet = want;
+          } else if (want !== null) replaySet = want;
+        }
+        if (world.speed() !== lastSpeed) {
+          lastSpeed = world.speed();
+          speeds = logSpeed(speeds, store.year, lastSpeed);
+        }
+      }
       // 1159: keep the game saved as the years pass, not only when the player acts.
       if (now.live && god.acts.length > 0 && autosaveDue(savedYear, store.year)) {
         savedYear = store.year;
