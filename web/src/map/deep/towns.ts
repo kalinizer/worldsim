@@ -57,7 +57,12 @@ export interface TownLook extends Builders {
   group: number;
   color: number;
   capital: boolean;
+  /** 0228: open sea routes that call at the town; harbors grow with them. */
+  ships?: number;
 }
+
+/** 0228: piers a harbor town has: one, two with two sea routes, three with four or more. */
+export const piersFor = (ships: number): number => (ships >= 4 ? 3 : ships >= 2 ? 2 : 1);
 
 export interface TownPlan {
   things: Things;
@@ -265,9 +270,10 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
     }
   }
 
-  // A harbor where the sea comes close.
+  // A harbor where the sea comes close, with more piers where more ships call (0228).
   if (size >= 1) {
-    for (let i = 0; i < 12; i++) {
+    let piers = piersFor(town.ships ?? 0);
+    for (let i = 0; i < 12 && piers > 0; i++) {
       const angle = start + (i / 12) * 2 * Math.PI;
       let away = 1;
       while (away < radius + 3 && dry(x + Math.cos(angle) * away, y + Math.sin(angle) * away)) away += 0.25;
@@ -277,7 +283,9 @@ export function planTown(town: TownLook, dry: (x: number, y: number) => boolean,
       const side = angle + Math.PI / 2;
       const boat = group === 0 ? "boat" : "steamship";
       put(things, boat, { x: px + Math.cos(angle) * 1.7 + Math.cos(side) * 0.75, y: py + Math.sin(angle) * 1.7 + Math.sin(side) * 0.75, turn: angle, size: group === 0 ? 1.1 : 0.7, color });
-      break;
+      piers -= 1;
+      // The next pier is a little way round the shore.
+      i += 2;
     }
   }
   if (town.capital) put(things, "banner", { x: x + (size >= 5 ? 1.6 : 1.1), y: y + 0.9, color, size: size >= 6 ? 1.6 : 1.1 });

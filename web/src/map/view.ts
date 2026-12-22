@@ -584,12 +584,18 @@ export class MapView {
   #syncLand(): void {
     const moment = this.#moment;
     if (!moment) return;
+    // 0228: sea routes calling at each town, so harbors grow with trade.
+    const ships = new Map<number, number>();
+    for (const route of moment.routes?.values() ?? []) {
+      if (route.kind !== 1 || (route.closedYear !== null && route.closedYear <= moment.year) || route.openedYear > moment.year) continue;
+      for (const end of [route.from, route.to]) ships.set(end, (ships.get(end) ?? 0) + 1);
+    }
     const looks = [...this.#towns.values()].map(({ settlement, capital }) => {
       const civ = moment.civs.get(settlement.civ);
       const age = civ?.age ?? 0;
       return {
         id: settlement.id, x: settlement.x + 0.5, y: settlement.y + 0.5, size: settlement.size, age, group: ageGroup(age),
-        color: civ?.color ?? 0, capital, ...this.builders.of(settlement, civ, this.#lands),
+        color: civ?.color ?? 0, capital, ships: ships.get(settlement.id) ?? 0, ...this.builders.of(settlement, civ, this.#lands),
       };
     });
     this.#deep!.setTowns(looks);

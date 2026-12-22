@@ -10,7 +10,7 @@ import { PAIRS, SHADE } from "./palette-pairs";
 import { plantSquare } from "./plants";
 import { Program, plainUploads, textureOf } from "./program";
 import { LAND_FRAGMENT, LAND_VERTEX, LAST_FRAGMENT, LAST_VERTEX, THING_FRAGMENT, THING_VERTEX } from "./shaders";
-import { SMOKE, THING, planTown, put, type Placing, type Things, type TownLook, type TownPlan } from "./towns";
+import { SMOKE, THING, piersFor, planTown, put, type Placing, type Things, type TownLook, type TownPlan } from "./towns";
 
 /** A way across the map: a trail, a railway, a highway or a sea lane. */
 export interface Way {
@@ -129,7 +129,7 @@ export class DeepLand {
     const here = new Set<number>();
     for (const look of looks) {
       here.add(look.id);
-      const key = `${look.x},${look.y},${look.size},${look.age},${look.color},${look.capital},${look.folk},${look.ruler},${look.faith}${look.faithColor}`;
+      const key = `${look.x},${look.y},${look.size},${look.age},${look.color},${look.capital},${look.folk},${look.ruler},${look.faith}${look.faithColor},${piersFor(look.ships ?? 0)}`;
       const known = this.#towns.get(look.id);
       if (known?.key === key) continue;
       this.#towns.set(look.id, { look, key, near: null, far: null });

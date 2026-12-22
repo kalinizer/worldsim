@@ -13,6 +13,8 @@ export interface Moment {
   /** Settlements that stand at this moment. */
   readonly standing: ReadonlyMap<number, Settlement>;
   isCapital(settlement: Settlement): boolean;
+  /** 0228: trade routes, where known, so harbors can grow with the ships that call. */
+  readonly routes?: ReadonlyMap<number, Route>;
 }
 
 /** Everything the page has been told so far. A read-only copy of what the core owns. */
