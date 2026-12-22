@@ -28,7 +28,10 @@ fn run(settings: &str, years: u32) -> (usize, usize, String, f64) {
 #[test]
 fn defaults_change_nothing() {
     let plain = run("{}", 300);
-    let ones = run(r#"{"disasters":1,"plagues":1,"discovery":1}"#, 300);
+    let ones = run(
+        r#"{"disasters":1,"plagues":1,"discovery":1,"tribes":34}"#,
+        300,
+    );
     assert_eq!(
         plain.2, ones.2,
         "sliders left at 1 must not change the history"
@@ -59,4 +62,20 @@ fn faster_discovery_learns_more() {
         fast.3,
         slow.3
     );
+}
+
+#[test]
+fn tribe_count_sets_the_first_peoples() {
+    let count = |settings: &str| {
+        let mut sim = Sim::with_settings(42, settings);
+        let changes: serde_json::Value = serde_json::from_str(&sim.take_changes_json()).unwrap();
+        changes["civs"].as_array().unwrap().len()
+    };
+    let (few, usual, many) = (
+        count(r#"{"tribes":10}"#),
+        count("{}"),
+        count(r#"{"tribes":60}"#),
+    );
+    eprintln!("first civs: few {few} usual {usual} many {many}");
+    assert!(few < usual && usual < many, "{few} {usual} {many}");
 }

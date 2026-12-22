@@ -80,16 +80,23 @@ impl History {
             let slot = region as usize;
             self.people[slot] = self.capacity(region) * 0.08;
         }
-        // The first tribes start on good land, spread well apart.
+        // The first tribes start on good land, spread well apart. 1087: fewer tribes spread
+        // further apart, more crowd closer.
         let mut homes: Vec<u16> = Vec::new();
         let count = self.owner.len() as u32 - 1;
+        let wanted = usize::from(self.tuning.tribes);
+        let apart = if self.tuning.tribes == crate::history::FIRST_TRIBES {
+            42.0
+        } else {
+            42.0 * libm::sqrt(f64::from(crate::history::FIRST_TRIBES) / wanted as f64)
+        };
         for _ in 0..1_200 {
             let region = 1 + self.dice.tribes.below(count) as u16;
             let good = self.world.regions[region as usize].fertility > 6.0;
-            if good && homes.iter().all(|&h| self.distance(h, region) > 42.0) {
+            if good && homes.iter().all(|&h| self.distance(h, region) > apart) {
                 homes.push(region);
             }
-            if homes.len() == 34 {
+            if homes.len() == wanted {
                 break;
             }
         }

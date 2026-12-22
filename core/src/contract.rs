@@ -75,6 +75,9 @@ pub struct WorldSettings {
     /// 1093: how fast realms learn, 0.5 to 2. Missing: 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discovery: Option<f64>,
+    /// 1087: how many tribes the world starts with, 8 to 60. Missing: 34.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tribes: Option<u8>,
 }
 
 impl WorldSettings {
@@ -101,6 +104,7 @@ impl WorldSettings {
             disasters: fit(self.disasters, 0.25, 3.0),
             plagues: fit(self.plagues, 0.25, 3.0),
             discovery: fit(self.discovery, 0.5, 2.0),
+            tribes: self.tribes.map(|n| n.clamp(8, 60)),
         }
     }
 }

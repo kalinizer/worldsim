@@ -121,8 +121,13 @@ impl Sim {
             name,
             retries,
         } = build(seed, &settings);
-        let mut history = History::with_map_seed(history_seed.unwrap_or(seed), seed, world, namer);
-        history.tuning = history::Tuning::from_settings(&settings);
+        let mut history = History::with_tuning(
+            history_seed.unwrap_or(seed),
+            seed,
+            world,
+            namer,
+            history::Tuning::from_settings(&settings),
+        );
         history.write_prologue(&name);
         Sim {
             seed,

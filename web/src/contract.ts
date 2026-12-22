@@ -38,6 +38,8 @@ export interface WorldSettings {
   plagues?: number;
   /** 1093: how fast realms learn, 0.5 to 2. Default 1. */
   discovery?: number;
+  /** 1087: how many tribes the world starts with, 8 to 60. Default 34. */
+  tribes?: number;
 }
 
 /** A piece of the crust, with its middle and the way it drifts. */

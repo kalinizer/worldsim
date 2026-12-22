@@ -289,6 +289,7 @@ impl Shape {
                 disasters: asked.disasters,
                 plagues: asked.plagues,
                 discovery: asked.discovery,
+                tribes: asked.tribes,
             },
         }
     }

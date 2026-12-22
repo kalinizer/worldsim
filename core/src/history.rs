@@ -142,6 +142,9 @@ pub struct Settlement {
 }
 
 /// One independent random stream per system.
+/// How many tribes a world starts with unless the watcher asks for another number.
+pub const FIRST_TRIBES: u8 = 34;
+
 /// 1090, 1091, 1093: multipliers set when the world is made. All 1 by default, which leaves the
 /// history exactly as it was before the sliders existed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -149,6 +152,8 @@ pub struct Tuning {
     pub disasters: f64,
     pub plagues: f64,
     pub discovery: f64,
+    /// 1087: how many tribes the world starts with.
+    pub tribes: u8,
 }
 
 impl Default for Tuning {
@@ -157,6 +162,7 @@ impl Default for Tuning {
             disasters: 1.0,
             plagues: 1.0,
             discovery: 1.0,
+            tribes: FIRST_TRIBES,
         }
     }
 }
@@ -167,6 +173,7 @@ impl Tuning {
             disasters: settings.disasters.unwrap_or(1.0),
             plagues: settings.plagues.unwrap_or(1.0),
             discovery: settings.discovery.unwrap_or(1.0),
+            tribes: settings.tribes.unwrap_or(FIRST_TRIBES),
         }
     }
 }
@@ -334,6 +341,17 @@ impl History {
     /// starts with the same peoples whatever its history seed. With both seeds the same, the
     /// tribes' dice simply run on, so one-seed worlds are exactly as before.
     pub fn with_map_seed(seed: u32, map_seed: u32, world: World, namer: Namer) -> History {
+        Self::with_tuning(seed, map_seed, world, namer, Tuning::default())
+    }
+
+    /// As `with_map_seed`, with the world-making sliders set before the first peoples are placed.
+    pub fn with_tuning(
+        seed: u32,
+        map_seed: u32,
+        world: World,
+        namer: Namer,
+        tuning: Tuning,
+    ) -> History {
         let slots = world.regions.len();
         let mut history = History {
             seed,
@@ -457,6 +475,7 @@ impl History {
             army_count: 0,
             sent_armies: None,
         };
+        history.tuning = tuning;
         if map_seed == seed {
             history.first_people();
             history.begin_nomads();
@@ -1297,6 +1316,7 @@ impl History {
             hasher.f64(self.tuning.disasters);
             hasher.f64(self.tuning.plagues);
             hasher.f64(self.tuning.discovery);
+            hasher.bytes(&[self.tuning.tribes]);
         }
         for region in 0..self.owner.len() {
             hasher.u16(self.owner[region]);

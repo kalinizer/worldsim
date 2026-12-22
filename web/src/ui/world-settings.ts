@@ -21,6 +21,7 @@ const ROWS: Row[] = [
   // 1090, 1091, 1093: sliders for the history itself.
   { name: "disasters", label: "Disasters", open: false, show: (v) => (v === 1 ? "As usual" : `${v}x as often`), hint: "How often quakes, waves, swarms and great fires strike" },
   { name: "plagues", label: "Plagues", open: false, show: (v) => (v === 1 ? "As usual" : `${v}x as deadly`), hint: "How many a plague kills" },
+  { name: "tribes", label: "First tribes", open: false, show: (v) => String(v), hint: "How many tribes the world starts with" },
   { name: "discovery", label: "Discovery", open: false, show: (v) => (v === 1 ? "As usual" : `${v}x as fast`), hint: "How fast realms learn new things" },
 ];
 

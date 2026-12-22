@@ -11,6 +11,8 @@ describe("sliders for disasters, plagues and discovery (1090, 1091, 1093)", () =
   it("travels in game codes, old codes still read", () => {
     const tuned = { land: 0.4, disasters: 2.5, discovery: 0.7 };
     expect(settingsFromToken(settingsToken(tuned)!)).toEqual(tuned);
+    const tribes = { tribes: 12 };
+    expect(settingsFromToken(settingsToken(tribes)!)).toEqual(tribes);
     const both = { history: 77, plagues: 0.25 };
     expect(settingsFromToken(settingsToken(both)!)).toEqual(both);
     expect(settingsToken({ land: 0.4 })!.split(".").length).toBe(6);

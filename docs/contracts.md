@@ -115,6 +115,8 @@ interface WorldSettings {
   plagues?: number;
   /** 1093: how fast realms learn, 0.5 to 2. Missing: 1. Sliders left at 1 leave the history and `state_hash` exactly as without them. */
   discovery?: number;
+  /** 1087: how many tribes the world starts with, 8 to 60. Missing: 34. */
+  tribes?: number;
 }
 ```
 
