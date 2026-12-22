@@ -292,6 +292,8 @@ impl History {
                     * (0.55 + 0.75 * crowd)
                     * calm
                     * civ.vigor;
+            // 0385: a schooled people reads, writes and finds things out faster.
+            gain *= 1.0 + 0.25 * self.schooling_of(id);
             // Alone, without a single neighbor to learn from, ideas come slowly.
             if civ.knowledge >= 1.0 && self.contacts_of(id).is_empty() {
                 gain *= 0.8;

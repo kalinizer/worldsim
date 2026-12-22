@@ -121,6 +121,14 @@ fn hours_base(k: f64) -> f64 {
 }
 
 impl History {
+    /// 0385: the share of children schooled in a realm, 0 to 1.
+    pub fn schooling_of(&self, id: u16) -> f64 {
+        self.customs
+            .ways
+            .get(id as usize)
+            .map_or(0.0, |w| w.schooling)
+    }
+
     /// Once a year, after the totals.
     pub fn keep_customs(&mut self) {
         let slots = self.civs.len();
@@ -472,5 +480,38 @@ impl History {
                 .map(|f| f.staple.to_owned())
                 .unwrap_or_default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod schooling_tests {
+    use crate::{
+        history::History,
+        names::Namer,
+        rng::{Rng, Stream},
+        worldgen::World,
+    };
+
+    /// 0385: by the industrial age some realms school their children, and the learning code reads it.
+    #[test]
+    fn schooled_realms_exist_later() {
+        let mut namer = Namer::new(Rng::new(42, Stream::Names));
+        namer.world();
+        let world = World::generate(&mut Rng::new(42, Stream::Terrain), &mut namer);
+        let mut h = History::new(42, world, namer);
+        for _ in 0..4_800 {
+            h.tick();
+        }
+        let schooled = h
+            .realms()
+            .into_iter()
+            .filter(|&id| h.schooling_of(id) > 0.05)
+            .count();
+        assert!(schooled > 0, "no realm schools its children by year 1800");
+        assert!(
+            h.realms()
+                .into_iter()
+                .all(|id| (0.0..=1.0).contains(&h.schooling_of(id)))
+        );
     }
 }
