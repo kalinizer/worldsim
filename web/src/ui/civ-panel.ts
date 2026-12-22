@@ -13,6 +13,7 @@ import { whyLine } from "./why";
 import { topThree } from "./civ-mix";
 import { proverbOf } from "./proverbs";
 import { bannerPattern } from "./culture-flags";
+import { calendarText } from "./calendar";
 import { pinnedLines } from "./pinned-civ";
 import { PHASE_TEXT, phaseOf } from "./civ-phase";
 import { relationHistory, spanShares } from "./relation-history";
@@ -195,6 +196,9 @@ export class CivPanel {
       }
     }
     if (folk) row("Builds with", TRADITIONS[folk.culture]?.name ?? "");
+    // 0011: the realm's own count of years, with the global year beside it.
+    const own = folk ? calendarText(folk.culture, civ.foundedYear, civ.endedYear ?? store.year) : null;
+    if (own) row("Their calendar", own, make("span", { class: "caption" }, ` · ${formatYear(civ.endedYear ?? store.year)}`));
     if (folk) {
       // 0469: the people's animal, drawn in the realm's colors.
       const [main, dark] = CIV_COLORS[civ.color] ?? CIV_COLORS[0];
