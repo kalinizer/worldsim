@@ -26,7 +26,7 @@ export const CHIME_NOTES: readonly (readonly [number, number])[] = [
   [880, 0.14],
 ];
 
-export type Cue = "chime" | "fanfare" | "horn" | "bells" | "toll" | "click" | "grow" | "rumble";
+export type Cue = "chime" | "fanfare" | "horn" | "bells" | "toll" | "click" | "grow" | "rumble" | "clash";
 
 /** Each note of a cue: pitch in hertz, start in seconds, length in seconds, wave and level. */
 interface Note {
@@ -55,7 +55,14 @@ export const CUES: Readonly<Record<Cue, readonly Note[]>> = {
   // 0262: a very quiet rising pluck when a town grows into a city or a city into a bigger one.
   grow: [note(523.25, 0, 0.35, "sine", 0.05), note(783.99, 0.09, 0.45, "sine", 0.04)],
   toll: [0, 1.1, 2.2].flatMap((at) => [note(146.83, at, 1.8, "sine", 0.16), note(146.83 * 2.4, at, 0.8, "sine", 0.04)]),
+  // 1017: steel on steel when the camera is close on a battle: quick bright knocks over a low drum.
+  clash: [note(98, 0, 0.5, "triangle", 0.08), ...[0.05, 0.21, 0.34, 0.52].flatMap((at, i) => [note(2093 + 140 * i, at, 0.09, "square", 0.025), note(3136 - 90 * i, at + 0.01, 0.07, "sine", 0.03)])],
 };
+
+/** 1017: whether a battle this year is close in view, from each battle's place on the page. */
+export function battleInView(spots: readonly { x: number; y: number }[], zoom: number, width: number, height: number, slowdown: (zoom: number, at: { x: number; y: number }, w: number, h: number) => number): boolean {
+  return spots.some((spot) => slowdown(zoom, spot, width, height) > 1);
+}
 
 /** 1029: whether a sickness has spread enough to toll: from none to some, or to this many more lands. */
 export const TOLL_SPREAD = 8;

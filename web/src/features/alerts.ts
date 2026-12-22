@@ -8,7 +8,8 @@ import { formatYear } from "../year";
 import { endedIn, endText, glideAt, involves, type Follow, type Ground, placeOf, remember, successorOf, type Spot } from "./alerts-follow";
 import { type AlertSettings, counts, greatPowers, loadSettings, Moments, saveSettings, SHOW_MS } from "./alerts-logic";
 import { badgeText, Tray } from "./alerts-tray";
-import { CUE_GAP_MS, type Cue, grownCities, loadChime, rumbles, playChime, playCue, saveChime, tolls } from "./alerts-chime";
+import { CUE_GAP_MS, type Cue, battleInView, grownCities, loadChime, rumbles, playChime, playCue, saveChime, tolls } from "./alerts-chime";
+import { battleSlowdown } from "./battle-slowmo-logic";
 import "./alerts.css";
 
 const BELL = "M9 2.5a4 4 0 0 0-4 4c0 4-1.5 5-1.5 5h11s-1.5-1-1.5-5a4 4 0 0 0-4-4zM7.5 14a1.5 1.5 0 0 0 3 0";
@@ -457,7 +458,13 @@ export function setUp(world: World): Feature {
                 break;
               }
             }
-            if (grown.length > 0) sound("grow");
+            // 1017: battle sounds when the camera is close on a battle.
+            const spots = changes.battles.flatMap((b) => {
+              const place = world.info.regions[b.region - 1];
+              return place ? [world.map.toPage(place.x, place.y)] : [];
+            });
+            if (battleInView(spots, world.map.camera.scale, window.innerWidth, window.innerHeight, battleSlowdown)) sound("clash");
+            else if (grown.length > 0) sound("grow");
           }
         }
         age = store.furthestAge;
