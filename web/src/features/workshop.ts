@@ -30,7 +30,7 @@ import { eventHeatmaps, HEAT_KINDS, HEAT_TITLE, type HeatKind } from "./event-he
 import { buildLanguageTree, languageFamilies, lifeSpan } from "./language-tree";
 import { seedShareLink } from "./seed-share";
 import { civsCsv, statsCsv } from "./stats-csv";
-import { addNote, loadNotes, removeNote, saveNotes } from "./watch-notes";
+import { addNote, loadNotes, PLAYTEST_TEMPLATE, removeNote, saveNotes } from "./watch-notes";
 import "./workshop.css";
 
 const ICON = "M3 14.5l5.5-5.5M10 3.5a3 3 0 0 0 3.8 3.8L15 8.5l-2 2-1.2-1.2A3 3 0 0 0 8 13.1M4 4l3 3";
@@ -326,14 +326,22 @@ export function setUp(world: World): Feature {
   }
 
   function renderNotes(into: HTMLElement): void {
+    // The region panel adds notes too, so read them again.
+    notes = loadNotes(info.seed);
     const text = make("textarea", { rows: "3", maxlength: "500", "aria-label": "Your note", placeholder: "What you noticed this year" }) as HTMLTextAreaElement;
+    // 1249: a template for a playtest session.
+    const template = button("Playtest template", () => {
+      text.rows = 9;
+      text.value = PLAYTEST_TEMPLATE;
+      text.focus();
+    }, "link");
     const add = button("Add a note for this year", () => {
       if (!text.value.trim()) return;
       notes = addNote(notes, { text: text.value, year: store.year });
       saveNotes(info.seed, notes);
       render();
     });
-    into.append(make("p", { class: "caption" }, "Your own notes while watching, kept with this world on this computer."), text, add);
+    into.append(make("p", { class: "caption" }, "Your own notes while watching, kept with this world on this computer. Notes on a place are added from its land panel."), text, add, template);
     for (const note of [...notes].reverse()) {
       const where = [note.year !== null ? formatYear(note.year) : "", note.region ? regionName(note.region) : ""].filter(Boolean).join(", ");
       into.append(make("p", { class: "note" }, make("small", {}, where), ` ${note.text} `, button("Delete", () => {

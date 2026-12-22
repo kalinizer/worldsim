@@ -198,3 +198,15 @@ export function regionsWithNotes(notes: readonly WatchNote[]): number[] {
   for (const note of cleanList(notes)) if (note.region > 0) regions.add(note.region);
   return [...regions].sort((a, b) => a - b);
 }
+
+/** 1249: a template for a playtest session's notes, to fill in while watching. */
+export const PLAYTEST_TEMPLATE = [
+  "Seed and settings:",
+  "Speed I watched at:",
+  "Years watched, from and to:",
+  "What held my attention:",
+  "Where I got bored:",
+  "What I did not understand:",
+  "Anything that looked wrong:",
+  "One change I would make:",
+].join("\n");

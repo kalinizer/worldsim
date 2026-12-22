@@ -5,6 +5,7 @@ import { eventIcon, sparkline } from "../ui/icons";
 import { civColor, eventText, formatPeople } from "../ui/text";
 import { formatYear } from "../year";
 import { FERTILITY_WORDS, fertilitySteps } from "./map-modes-data";
+import { addNote, loadNotes, notesForRegion, removeNote, saveNotes } from "./watch-notes";
 import { BIOME_NAMES, droughtIndex, RegionPeople, regionBiome, regionEvents, stateWords, weatherByCentury } from "./region-logic";
 
 const SITE_WORDS = ["ruin", "wonder", "temple", "wall", "canal", "dam", "volcano", "crater", "dig", "monument", "launch pad", "satellite", "station", "moon base", "Mars colony", "colony ship"];
@@ -18,6 +19,8 @@ export function setUp(world: World): Feature {
   let current = 0;
   let view: View | null = null;
   let drawnYear = Number.NaN;
+  // 0912: a note being typed survives the panel being drawn again.
+  let draft = "";
   // 0160: what the open region yields, asked of the core when it opens and now and then after.
   let goods: string[] = [];
   let goodsFor = 0;
@@ -67,6 +70,32 @@ export function setUp(world: World): Feature {
     const weather = weatherByCentury(store.events, current, view.year);
     const sites = [...store.sites.values()].filter((s) => s.region === current && s.builtYear <= view!.year).slice(-8);
     const events = regionEvents(store.events, current, view.year);
+    // 0912: the watcher's own notes on this place.
+    const region = current;
+    const mine = notesForRegion(loadNotes(info.seed), region);
+    const noteText = make("textarea", { rows: "2", maxlength: "500", "aria-label": `Your note on ${place.name}`, placeholder: "What you noticed here" }) as HTMLTextAreaElement;
+    noteText.value = draft;
+    noteText.addEventListener("input", () => (draft = noteText.value));
+    const addHere = make("button", { type: "button", class: "chip" }, "Add a note about this place");
+    addHere.addEventListener("click", () => {
+      if (!noteText.value.trim()) return;
+      saveNotes(info.seed, addNote(loadNotes(info.seed), { text: noteText.value, region, year: view?.year ?? null }));
+      draft = "";
+      fill();
+    });
+    const notesBlock = [
+      make("h3", {}, "My notes"),
+      ...mine.map((note) => {
+        const drop = make("button", { type: "button", class: "link" }, "Delete");
+        drop.addEventListener("click", () => {
+          saveNotes(info.seed, removeNote(loadNotes(info.seed), note.id));
+          fill();
+        });
+        return make("p", { class: "note" }, make("small", {}, note.year !== null ? formatYear(note.year) : ""), ` ${note.text} `, drop);
+      }),
+      noteText,
+      addHere,
+    ];
     refill(
       body,
       make("dl", { class: "city-facts" }, ...facts),
@@ -94,11 +123,13 @@ export function setUp(world: World): Feature {
             ),
           ]
         : [make("p", { class: "caption" }, "Nothing written down has happened here yet.")]),
+      ...notesBlock,
     );
   }
 
   world.openRegion = (region: number): void => {
     if (!info.regions[region - 1]) return;
+    if (region !== current) draft = "";
     current = region;
     world.panels.open(panel, () => {
       current = 0;
@@ -114,7 +145,9 @@ export function setUp(world: World): Feature {
     },
     draw(next) {
       view = next;
-      if (current && next.year !== drawnYear && next.year % 5 === 0) fill();
+      // Not while the watcher is typing a note: drawing again would take the cursor away.
+      const typing = document.activeElement instanceof HTMLTextAreaElement && body.contains(document.activeElement);
+      if (current && !typing && next.year !== drawnYear && next.year % 5 === 0) fill();
       if (current && next.live && Math.abs(next.year - goodsYear) >= 50) askGoods(current, next.year);
     },
   };
