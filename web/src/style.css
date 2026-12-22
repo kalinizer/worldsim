@@ -1435,6 +1435,7 @@ body.shot #error {
 
 /* 0838: the voice a century of the chronicle is written in. */
 .log-voice { font-style: italic; }
+.log-headline { display: block; font-size: 0.78em; letter-spacing: 0.06em; color: var(--text-primary); border-bottom: 1px solid var(--border); margin-bottom: 2px; }
 
 /* 0858: reading mode: the log in large serif type in the middle, the map dimmed behind it. */
 body.reading #chronicle {

@@ -3,7 +3,7 @@ import { nextReading, type Reading, readingClasses, readingLabel } from "./readi
 import { EVENT_COLORS } from "../map/palette";
 import type { Store } from "../store";
 import { centuryOf, formatCentury, formatYear } from "../year";
-import { centuryStart, emptyTally, tallyEvent, voiceLine, voiceOf, type Tally } from "./chronicle-voice";
+import { centuryStart, emptyTally, headlineOf, tallyEvent, voiceLine, voiceOf, type Tally } from "./chronicle-voice";
 import { BIG_EVENTS, matches, type Filter } from "./chronicle-filter";
 import { dot, element, make, refill } from "./dom";
 import { eventIcon, pinIcon } from "./icons";
@@ -201,11 +201,14 @@ export class Chronicle {
     tallyEvent(century.tally, event);
     const line = voiceLine(century.said, century.tally);
     if (century.voice.textContent !== line) century.voice.textContent = line;
+    // 1070: newspaper headlines over major events once the record comes from the press.
+    const headline = headlineOf(century.said, event);
     const row = make(
       "button",
       { type: "button", class: event.epoch ? "log-row epoch" : "log-row", title: "Show on the map", "data-id": String(event.id), "aria-pressed": String(event.id === this.#picked) },
       make("span", { class: "caption when" }, formatYear(event.year)),
       eventIcon(event.type),
+      ...(headline ? [make("b", { class: "log-headline" }, headline)] : []),
       eventText(event.text),
       pinIcon() as unknown as HTMLElement,
     );

@@ -61,3 +61,28 @@ export const voiceLine = (voice: string, t: Tally): string => {
   const tone = toneOf(t);
   return tone ? `${voice}, ${tone}` : voice;
 };
+
+/** 1070: once the record comes from newspapers or the wires, a major event gets a headline over it. */
+const HEADLINE_VOICES: ReadonlySet<string> = new Set(["from the newspapers", "from the wire services"]);
+
+const HEADLINES: Readonly<Record<number, (realm: string) => string>> = {
+  0: (r) => `War! ${r} under arms`,
+  1: (r) => `A new nation: ${r}`,
+  2: (r) => `Treaty news from ${r}`,
+  3: (r) => `Breakthrough in ${r}`,
+  4: (r) => `${r} falls`,
+  5: (r) => `Faith and fury in ${r}`,
+  6: (r) => `Disaster strikes ${r}`,
+  7: (r) => `The talk of ${r}`,
+  8: (r) => `Markets shaken in ${r}`,
+  9: (r) => `Upheaval in ${r}`,
+  10: (r) => `${r} reaches new shores`,
+};
+
+/** The headline over an event, or null when the century's record is older than the newspapers or the event is minor. */
+export function headlineOf(voice: string, event: { type: number; major: boolean; text: string }): string | null {
+  if (!event.major || ![...HEADLINE_VOICES].some((v) => voice.startsWith(v))) return null;
+  const realm = /\*([^*]+)\*/.exec(event.text)?.[1];
+  const make = HEADLINES[event.type];
+  return realm && make ? make(realm).toUpperCase() : null;
+}
