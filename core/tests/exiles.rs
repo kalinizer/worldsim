@@ -89,10 +89,9 @@ fn watch(seed: u32, years: u32) -> Seen {
 #[test]
 fn heirs_flee_march_and_sometimes_win_their_thrones_back() {
     let (mut fled, mut marched, mut restored, mut crowned) = (0, 0, 0, 0);
-    // A restoration is rare (about one world in five), so the test watches six worlds. Every
-    // change to history moves which worlds have one; on 22 Dec seeds 3, 777 and 2024 held the
-    // marches after schooling and the faith brake moved 42 and 7 off theirs.
-    for seed in [3, 777, 2024, 23, 1234, 7] {
+    // A restoration is rare (about one world in four), so the test watches a dozen worlds rather
+    // than a few picked ones: every change to history moves which worlds have one.
+    for seed in [1, 2, 3, 5, 7, 11, 23, 99, 777, 1234, 2024, 31337] {
         let seen = watch(seed, 5_500);
         eprintln!(
             "seed {seed}: fled {} marched {} restored {}",
@@ -103,8 +102,8 @@ fn heirs_flee_march_and_sometimes_win_their_thrones_back() {
         restored += seen.restored;
         crowned += seen.crowned;
     }
-    assert!(fled >= 4, "only {fled} heirs fled");
-    assert!(marched >= 2, "only {marched} marches of return");
+    assert!(fled >= 10, "only {fled} heirs fled");
+    assert!(marched >= 3, "only {marched} marches of return");
     assert!(restored >= 1, "no realm was restored");
     assert_eq!(
         crowned, restored,

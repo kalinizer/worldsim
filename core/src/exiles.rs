@@ -235,10 +235,12 @@ impl History {
                 && pact.truce <= year
                 && !matches!(pact.status, status::WAR | status::ALLIED)
         });
-        if host_at_war
+        // A host busy with another war still marches if it is much the stronger.
+        let (ours, theirs) = (self.strength(e.host), self.strength(holder));
+        if (host_at_war && ours < 1.3 * theirs)
             || !ready
-            || self.strength(e.host) < 0.8 * self.strength(holder)
-            || !self.dice.exiles.chance(0.06)
+            || ours < 0.8 * theirs
+            || !self.dice.exiles.chance(0.08)
         {
             return Some(e);
         }
